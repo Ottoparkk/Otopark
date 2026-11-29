@@ -244,16 +244,6 @@ export function Gise({ s, git }: EkranOzellik) {
         {acikSayi > 0 && <Rozet metin={String(acikSayi)} ton="uyari" />}
       </button>
 
-      {/* 067: Personel see exits from today or the last 3 days — two chips, no calendar. */}
-      <div class="cipler">
-        <button type="button" class={donem === 'BUGUN' ? 'cip secili' : 'cip'} onClick={() => setDonem('BUGUN')}>
-          Bugün
-        </button>
-        <button type="button" class={donem === 'UC_GUN' ? 'cip secili' : 'cip'} onClick={() => setDonem('UC_GUN')}>
-          3 gün
-        </button>
-      </div>
-
       {aramaOdak.current && <p class="serit-vurgu">Çıkan aracı listeden seçin.</p>}
       <label class="arama">
         <span class="arama-simge">
@@ -282,8 +272,17 @@ export function Gise({ s, git }: EkranOzellik) {
           <span>Çıkanlar</span>
         </button>
       </div>
+      {/* 067: Personel see exits from today or the last 3 days — two chips, no
+          calendar. Owner 29.11: only on Çıkanlar, beside Ödeme; İçeride is the
+          cars inside now, and the cards above are always today. */}
       {filtre === 'CIKAN' && (
         <div class="cipler">
+          <button type="button" class={donem === 'BUGUN' ? 'cip secili' : 'cip'} onClick={() => setDonem('BUGUN')}>
+            Bugün
+          </button>
+          <button type="button" class={donem === 'UC_GUN' ? 'cip secili' : 'cip'} onClick={() => setDonem('UC_GUN')}>
+            3 gün
+          </button>
           <label class={odeme === 'TUMU' ? 'cip cip-menu' : 'cip cip-menu secili'}>
             <span>{odeme === 'TUMU' ? 'Ödeme' : odemeEtiket} ▾</span>
             <select aria-label="Ödeme" value={odeme} onChange={(e) => setOdeme(e.currentTarget.value as OdemeFiltre)}>

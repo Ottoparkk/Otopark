@@ -297,23 +297,16 @@ export default function Gise() {
           }
         />
 
-        {yonetici ? (
+        {/* Personel's Bugün / 3 gün live in the Çıkanlar filter row instead
+            (AracListesi's `cikisDonem`, owner 29.11): for them the chips only
+            scope exits — the card stays "bugün" and İçeride is right now. */}
+        {yonetici && (
           <DonemSecici
             value={donem}
             ozel={ozel}
             onChange={secim}
             secenekler={['TUMU', 'BUGUN', 'HAFTA']}
             takvimSatirda
-          />
-        ) : (
-          // 067: Personel see exits from today or the last 3 days, no further
-          // (RLS) — so two chips and no calendar. The card above stays
-          // "bugün", and its labels say so.
-          <DonemSecici
-            value={donem}
-            onChange={secim}
-            secenekler={['BUGUN', 'UC_GUN']}
-            takvim={false}
           />
         )}
 
@@ -372,6 +365,18 @@ export default function Gise() {
           }}
           aramaOdak={cikisAra !== null}
           cikisAralik={cikisAralik}
+          cikisDonem={
+            yonetici ? null : (
+              // 067: Personel see exits from today or the last 3 days, no
+              // further (RLS) — so two chips and no calendar.
+              <DonemSecici
+                value={donem}
+                onChange={secim}
+                secenekler={['BUGUN', 'UC_GUN']}
+                takvim={false}
+              />
+            )
+          }
           aramaSonucu={aranan.trim() !== '' && !isPlaceholderData}
         />
       </div>

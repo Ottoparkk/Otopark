@@ -224,7 +224,11 @@ export function AracListesi({
   aramaOdak = false,
   cikisAralik = null,
   aramaSonucu = false,
+  cikisDonem = null,
 }: {
+  /** Personel's Bugün / 3 gün chips (owner 29.11): shown only on Çıkanlar,
+   *  first in the exit filter row. İçeride is the cars inside now. */
+  cikisDonem?: ReactNode
   sorgu: string
   setSorgu: (v: string) => void
   biletler: AcikBilet[]
@@ -380,6 +384,7 @@ export function AracListesi({
           role="group"
           aria-label="Çıkış filtresi"
         >
+          {cikisDonem}
           <FiltreMenu
             deger={odeme}
             varsayilan="TUMU"
