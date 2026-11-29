@@ -1,0 +1,97 @@
+import type { ComponentChildren } from 'preact'
+
+// The main app's icons (src/components/ui/icons.tsx), same paths. Plain
+// inline SVG: Chrome 56 draws it.
+function Simge({ boyut = 21, children }: { boyut?: number; children: ComponentChildren }) {
+  return (
+    <svg
+      width={boyut}
+      height={boyut}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
+}
+
+type B = { boyut?: number }
+
+export const SimgeAraba = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="M5 17h14M6.5 17v1.5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V17M20.5 17v1.5a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1V17" />
+    <path d="M3 17v-3.6a2 2 0 0 1 .3-1L5.6 8A2 2 0 0 1 7.3 7h9.4a2 2 0 0 1 1.7 1l2.3 4.4a2 2 0 0 1 .3 1V17" />
+    <circle cx="7.5" cy="14" r="1" />
+    <circle cx="16.5" cy="14" r="1" />
+  </Simge>
+)
+
+export const SimgeCikis = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+    <path d="M16 17l5-5-5-5" />
+    <path d="M21 12H9" />
+  </Simge>
+)
+
+export const SimgeKasa = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+    <circle cx="10" cy="12" r="2.6" />
+    <path d="M16 10v4" />
+    <path d="M6.5 19.5V21" />
+    <path d="M17.5 19.5V21" />
+  </Simge>
+)
+
+export const SimgeYikama = ({ boyut = 13 }: B) => (
+  <Simge boyut={boyut}>
+    <path d="M12 3.5s-6 6.6-6 10.5a6 6 0 0 0 12 0c0-3.9-6-10.5-6-10.5Z" />
+    <path d="M9.3 14.2a2.8 2.8 0 0 0 2.7 2.8" />
+  </Simge>
+)
+
+export const SimgeAra = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.2-3.2" />
+  </Simge>
+)
+
+export const SimgeZil = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="M18 8.5a6 6 0 1 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 14.5 18 8.5" />
+    <path d="M13.7 19.5a2 2 0 0 1-3.4 0" />
+  </Simge>
+)
+
+export const SimgeIleri = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="m9.5 5 7 7-7 7" />
+  </Simge>
+)
+
+export const SimgeUyari = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="M10.3 3.9 2.4 17.2A2 2 0 0 0 4.1 20h15.8a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+    <path d="M12 9v4.5" />
+    <circle cx="12" cy="16.8" r="0.9" fill="currentColor" stroke="none" />
+  </Simge>
+)
+
+/** The camera, where the main app names who did it (OlusturanEtiketi). */
+export const SimgeKamera = ({ boyut = 16 }: B) => (
+  <Simge boyut={boyut}>
+    <g transform="rotate(14 11 8.5)">
+      <rect x="3" y="5.5" width="13.5" height="6" rx="1.5" />
+      <path d="M16.5 6.5h3v4h-3" />
+    </g>
+    <path d="M9 12.8 9.4 17H4.5" />
+    <path d="M4.5 14.5v5" />
+  </Simge>
+)

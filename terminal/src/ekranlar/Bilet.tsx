@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'preact/hooks'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
-import { formatTL, parseTLToKurus } from '../../../src/lib/money'
-import { formatSaat, formatTam } from '../../../src/lib/dates'
+import { formatTL, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
+import { formatGoreceli, formatSaat, formatTam } from '../../../src/lib/dates'
 import { sureMetni } from '../../../src/lib/sure'
+import { formatTel, normalizeTel, telGonderilebilir } from '../../../src/lib/telefon'
 import { biletBorcu, cikisGeriAlma, kapaliBiletIslemYapabilir, sureBitisi } from '../../../src/lib/bilet'
 import { UCRETSIZ_SEBEPLER, sonradanUcretsizMi, ucretsizEtiket, ucretsizHatasi } from '../../../src/lib/ucretsiz'
 import { asimDurumu, type AsimOnizleme } from '../../../src/features/gise/asim'
 import { anlasmaSaat, anlasmaSaatGecerli, bitisMetni, type AnlasmaBirim } from '../../../src/features/gise/anlasma'
+import {
+  degisiklikler,
+  degistirBaslangic,
+  type DegistirAlan,
+  type DegistirBaslangic,
+  type DegistirTaslak,
+} from '../../../src/features/gise/degistir'
 import { ODEME_ETIKET, type Bilet as BiletTipi, type OdemeYontemi, type UcretsizSebep } from '../../../src/lib/types'
 import {
   AltBar,
@@ -21,6 +29,7 @@ import {
   Ikili,
   Kart,
   OdemeCip,
+  Onay,
   PlakaBasligi,
   Satir,
   YontemSecici,
@@ -28,9 +37,12 @@ import {
   useYukle,
 } from '../parcalar'
 import * as G from '../giseIslem'
+import { Yapan } from './Gise'
+import { MusteriAlanlari } from './Giris'
 import type { EkranOzellik } from '../main'
 
 const PLAKA = { normalizePlaka, plakaGecerli }
+const DEGISTIR_ARACLARI = { normalizePlaka, plakaGecerli, parseTLToKurus, kurusToInput }
 
 interface Yuk {
   bilet: BiletTipi
@@ -38,30 +50,39 @@ interface Yuk {
   asim: AsimOnizleme | null
   yikamaTarife: number | null
   vardiyam: string | null
+  fisler: { tur: 'GIRIS' | 'CIKIS'; created_at: string }[]
+  adlar: Map<string, string>
+}
+
+// The extras never block the ticket: a failed name or bay lookup shows less, not nothing.
+function sessiz<T>(p: Promise<T>, yedek: T): Promise<T> {
+  return p.then(
+    (v) => v,
+    () => yedek,
+  )
 }
 
 async function yukle(s: EkranOzellik['s'], id: string): Promise<Yuk> {
   const bilet = await G.biletAl(s, id)
-  if (bilet.durum === 'ACIK') {
-    const [ucret, asim, yikamaTarife] = await Promise.all([G.ucretOnizle(s, id), G.asimOnizle(s, id), G.yikamaUcreti(s)])
-    return { bilet, ucret, asim, yikamaTarife, vardiyam: null }
-  }
-  return {
-    bilet,
-    ucret: null,
-    asim: null,
-    yikamaTarife: null,
-    vardiyam: await G.vardiyamId(s),
-  }
+  const acik = bilet.durum === 'ACIK'
+  const [ucret, asim, yikamaTarife, vardiyam, fisler, adlar] = await Promise.all([
+    acik ? G.ucretOnizle(s, id) : Promise.resolve(null),
+    acik ? G.asimOnizle(s, id) : Promise.resolve(null),
+    acik ? G.yikamaUcreti(s) : Promise.resolve(null),
+    acik ? Promise.resolve(null) : G.vardiyamId(s),
+    sessiz(G.fisBasimlari(s, id), []),
+    sessiz(G.adlar(s), new Map<string, string>()),
+  ])
+  return { bilet, ucret, asim, yikamaTarife, vardiyam, fisler, adlar }
 }
 
-type Acik = null | 'tahsil' | 'ucretsiz' | 'plaka' | 'iptal' | 'anlasma' | 'geriAl' | 'degistir'
+type Acik = null | 'tahsil' | 'ucretsiz' | 'iptal' | 'anlasma' | 'geriAl' | 'degistir' | 'musteri'
 
 /**
- * One ticket. Open: the main app's Tahsilat page (fee, Süre aşımı, services,
- * Tahsil Et ve Çıkış Ver, Ücretsiz, Plaka düzelt, İptal iste, entry fiş).
- * Closed: Ödeme topla, Ücretsiz çıkış, Araç çıkmadı and the exit fiş — own
- * shift only (067); the server re-checks every one.
+ * One ticket. Open: the main app's Tahsilat page (fee, Süre aşımı, Hizmetler,
+ * Bilet + Müşteri, entry fiş, Değiştir, İptal İste; Tahsil Et and Ücretsiz in
+ * the bar). Closed: Ödeme topla, Ücretsiz çıkış, Araç çıkmadı and the exit
+ * fiş — own shift only (067); the server re-checks every one.
  */
 export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
   const y = useYukle(() => yukle(s, biletId), [biletId], 30000)
@@ -71,10 +92,16 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
   const [yontem, setYontem] = useState<OdemeYontemi | null>(null)
   const [sebep, setSebep] = useState<UcretsizSebep | null>(null)
   const [metin, setMetin] = useState('')
-  const [plaka, setPlaka] = useState('')
   const [anlasmaTutar, setAnlasmaTutar] = useState('')
   const [anlasmaSayi, setAnlasmaSayi] = useState('1')
   const [anlasmaBirim, setAnlasmaBirim] = useState<AnlasmaBirim>('gun')
+  // Değiştir's fee: LOCAL, applied by bilet_kapat at exit with its reason (main app).
+  const [override, setOverride] = useState<{ kurus: number; sebep: string } | null>(null)
+  const [bas, setBas] = useState<DegistirBaslangic | null>(null)
+  const [taslak, setTaslak] = useState<DegistirTaslak>({ plaka: '', girisYerel: '', ucretMetni: '', sebep: '' })
+  const [alanHata, setAlanHata] = useState<{ alan: DegistirAlan; metin: string } | null>(null)
+  const [musteri, setMusteri] = useState({ arac: '', ad: '', tel: '', not: '' })
+  const [telHata, setTelHata] = useState<string | null>(null)
 
   // A panel opened from the bottom bar may be off-screen: bring it into view.
   useEffect(() => {
@@ -91,10 +118,11 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
       </Ekran>
     )
   }
-  const { bilet: b, ucret, asim, yikamaTarife, vardiyam } = y.veri
+  const { bilet: b, ucret, asim, yikamaTarife, vardiyam, fisler, adlar } = y.veri
   const acikBilet = b.durum === 'ACIK'
   const asimD = asimDurumu(b, asim)
-  const net = acikBilet ? (b.abonman_id ? b.yikama_kurus || 0 : Math.max(0, (ucret || 0) - b.indirim_kurus)) : biletBorcu(b)
+  const brut = override ? override.kurus : ucret || 0
+  const net = acikBilet ? (b.abonman_id ? b.yikama_kurus || 0 : Math.max(0, brut - b.indirim_kurus)) : biletBorcu(b)
   const odemeGerekli = net > 0
 
   function ac(a: Acik) {
@@ -113,39 +141,83 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
     calistir(f, sonra, setHata)
   }
 
-  // --- the panels a button opens -------------------------------------------------------
-  function tahsilPaneli(kapali: boolean) {
+  function degistirAc() {
+    const ilk = degistirBaslangic(b, b.abonman_id ? null : brut, DEGISTIR_ARACLARI)
+    setBas(ilk)
+    setTaslak({ plaka: ilk.plaka, girisYerel: ilk.girisYerel, ucretMetni: ilk.ucretMetni || '', sebep: '' })
+    setAlanHata(null)
+    ac('degistir')
+  }
+  function degistirKaydet() {
+    if (!bas) return
+    setHata(null)
+    setAlanHata(null)
+    const d = degisiklikler(bas, taslak, new Date(), DEGISTIR_ARACLARI)
+    if (d.hata !== null) return setAlanHata({ alan: d.alan, metin: d.hata })
+    if (d.bos) return ac(null)
+    // Plate → time → fee; the fee is local and only after the server steps landed.
+    is(async () => {
+      if (d.plaka !== null) {
+        await G.plakaDuzelt(s, b.id, d.plaka, PLAKA)
+        const p = d.plaka
+        setBas((x) => (x ? { ...x, plaka: p } : x))
+      }
+      if (d.girisISO !== null) {
+        await G.girisDuzelt(s, b.id, d.girisISO, d.sebep || '')
+        const g = taslak.girisYerel
+        setBas((x) => (x ? { ...x, girisYerel: g } : x))
+      }
+      if (d.ucretKurus !== null) setOverride({ kurus: d.ucretKurus, sebep: d.sebep || '' })
+    })
+  }
+  const alanHatasi = (a: DegistirAlan) => (alanHata && alanHata.alan === a ? <span class="alan-hata">{alanHata.metin}</span> : null)
+  const setT = (yama: Partial<DegistirTaslak>) => {
+    setTaslak((t) => ({ ...t, ...yama }))
+    setAlanHata(null)
+  }
+
+  function musteriAc() {
+    setMusteri({ arac: b.arac_bilgi || '', ad: b.musteri_ad || '', tel: b.musteri_tel || '', not: b.notlar || '' })
+    setTelHata(null)
+    ac('musteri')
+  }
+
+  // --- the panels and sheets a button opens -------------------------------------------
+  function tahsilSayfasi(kapali: boolean) {
     return (
-      <div class="panel">
-        <p class="panel-baslik">{odemeGerekli ? `${formatTL(net)} tahsil edilsin mi?` : 'Çıkış kaydedilsin mi?'}</p>
-        {odemeGerekli && (
+      <Onay
+        baslik={odemeGerekli ? 'Tahsilat onaylansın mı?' : 'Çıkış kaydedilsin mi?'}
+        onayMetni={odemeGerekli ? `${formatTL(net)} Tahsil Et` : 'Çıkışı Kaydet'}
+        hata={hata}
+        mesgul={mesgul}
+        onayKapali={odemeGerekli && !yontem}
+        onVazgec={() => ac(null)}
+        onOnay={() =>
+          kapali
+            ? is(() => G.biletTahsil(s, b.id, yontem as OdemeYontemi))
+            : is(
+                () => G.biletKapat(s, b.id, odemeGerekli ? yontem : null, override),
+                () => git({ ekran: 'cfis', biletId: b.id }),
+              )
+        }
+      >
+        <p class="buyuk-plaka">{formatPlaka(b.plaka)}</p>
+        {odemeGerekli ? (
           <>
-            <p class="alan-etiket">Ödeme yöntemi</p>
-            <YontemSecici deger={yontem} sec={setYontem} />
+            <p>
+              <b class="koyu">{formatTL(net)}</b>
+              {yontem ? ` · ${ODEME_ETIKET[yontem]}` : ''} — {kapali ? 'tahsil edilecek.' : 'tahsil edilip çıkış verilecek.'}
+            </p>
+            {override && !kapali && <p class="yazi-uyari">Ücret elle değiştirildi.</p>}
+            <p>{kapali ? 'Toplanan ödeme Yönetici onayına gider.' : 'Tahsilat sonradan değiştirilemez.'}</p>
+            <div style={{ marginTop: '12px' }}>
+              <YontemSecici deger={yontem} sec={setYontem} />
+            </div>
           </>
+        ) : (
+          <p>{b.abonman_id ? 'Abonman — ücretsiz çıkış.' : 'Ödenecek ücret yok — çıkış verilecek.'}</p>
         )}
-        <p class="bilgi">
-          {kapali
-            ? 'Toplanan ödeme Yönetici onayına gider.'
-            : 'Tahsilat kaydedildikten sonra bilet değiştirilemez, yalnız iptal edilebilir.'}
-        </p>
-        <Hata metin={hata} />
-        <Dugme
-          metin={odemeGerekli ? `${formatTL(net)} Tahsil et` : 'Çıkışı kaydet'}
-          mesgul={mesgul}
-          devreDisi={odemeGerekli && !yontem}
-          buyuk
-          onBas={() =>
-            kapali
-              ? is(() => G.biletTahsil(s, b.id, yontem as OdemeYontemi))
-              : is(
-                  () => G.biletKapat(s, b.id, odemeGerekli ? yontem : null),
-                  () => git({ ekran: 'cfis', biletId: b.id }),
-                )
-          }
-        />
-        <Dugme metin="Vazgeç" ikincil onBas={() => ac(null)} />
-      </div>
+      </Onay>
     )
   }
   function ucretsizPaneli() {
@@ -192,26 +264,165 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
       </div>
     )
   }
+  function degistirPaneli() {
+    return (
+      <div class="panel">
+        <p class="panel-baslik">Bileti değiştir</p>
+        <label class="alan">
+          <span class="alan-etiket">Plaka</span>
+          <input
+            class="alan-girdi plaka-girdi"
+            value={taslak.plaka}
+            placeholder="Plakayı yazın"
+            maxLength={15}
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellcheck={false}
+            onInput={(e) => setT({ plaka: normalizePlaka(e.currentTarget.value) })}
+          />
+          {alanHatasi('plaka')}
+        </label>
+        <label class="alan">
+          <span class="alan-etiket">Giriş tarihi ve saati</span>
+          <input
+            class="alan-girdi"
+            type="datetime-local"
+            value={taslak.girisYerel}
+            onInput={(e) => setT({ girisYerel: e.currentTarget.value })}
+          />
+          {alanHatasi('giris') || <span class="alan-ipucu">İstanbul saati. Değişirse ücret yeniden hesaplanır.</span>}
+        </label>
+        {bas && bas.ucretKurus !== null && (
+          <label class="alan">
+            <span class="alan-etiket">Ücret (₺)</span>
+            <input
+              class="alan-girdi"
+              inputMode="decimal"
+              value={taslak.ucretMetni}
+              onInput={(e) => setT({ ucretMetni: e.currentTarget.value })}
+            />
+            {alanHatasi('ucret') || (
+              <span class="alan-ipucu">
+                Hesaplanan ücret {formatTL(ucret || 0)}.
+                {b.indirim_kurus > 0 ? ` Kullanılan puan (−${formatTL(b.indirim_kurus)}) bundan ayrıca düşülür.` : ''}
+              </span>
+            )}
+          </label>
+        )}
+        <label class="alan">
+          <span class="alan-etiket">Sebep</span>
+          <input
+            class="alan-girdi"
+            value={taslak.sebep}
+            maxLength={200}
+            placeholder="Örn. kamera geç okudu, müşteri itirazı"
+            onInput={(e) => setT({ sebep: e.currentTarget.value })}
+          />
+          {alanHatasi('sebep') || <span class="alan-ipucu">Saat ya da ücret değişirse zorunlu — Yöneticiye bildirilir.</span>}
+        </label>
+        <Hata metin={hata} />
+        <Dugme metin="Kaydet" mesgul={mesgul} buyuk onBas={degistirKaydet} />
+        <Dugme metin="Vazgeç" ikincil onBas={() => ac(null)} />
+      </div>
+    )
+  }
+  function musteriPaneli() {
+    return (
+      <div class="panel">
+        <p class="panel-baslik">Müşteri bilgileri</p>
+        <MusteriAlanlari
+          deger={musteri}
+          set={(m) => {
+            setMusteri((x) => ({ ...x, ...m }))
+            setTelHata(null)
+          }}
+          telHata={telHata}
+        />
+        <Hata metin={hata} />
+        <Dugme
+          metin="Kaydet"
+          mesgul={mesgul}
+          buyuk
+          onBas={() => {
+            if (!telGonderilebilir(musteri.tel)) return setTelHata('10 hane girin ya da alanı boş bırakın.')
+            is(() => G.musteriGuncelle(s, b.id, musteri, normalizeTel))
+          }}
+        />
+        <Dugme metin="Vazgeç" ikincil onBas={() => ac(null)} />
+      </div>
+    )
+  }
 
-  // The ticket's facts, as the main app's "Bilet" card.
+  // The main app's BiletDetayKarti: the facts, who, then Müşteri (✎ while inside).
   function biletKarti() {
     const ucretsiz = ucretsizEtiket(b.ucretsiz_sebep)
+    const bos = !b.arac_bilgi && !b.musteri_ad && !b.musteri_tel && !b.notlar
     return (
       <Kart>
         <p class="kart-baslik">BİLET</p>
         <Satir k="Giriş" v={formatTam(b.giris_at)} />
-        {b.cikis_at && <Satir k="Çıkış" v={`${formatTam(b.cikis_at)}${b.cikis_kaynak === 'KAMERA' ? ' · kamera' : ''}`} />}
-        {!acikBilet && b.ucret_kurus > 0 && <Satir k="Ücret" v={formatTL(b.ucret_kurus)} />}
+        {b.cikis_at && <Satir k="Çıkış" v={formatTam(b.cikis_at)} />}
+        {b.ucret_kurus > 0 && <Satir k="Ücret" v={formatTL(b.ucret_kurus)} />}
         {!acikBilet && b.yikama_kurus ? <Satir k="Oto yıkama" v={formatTL(b.yikama_kurus)} /> : null}
         {b.odeme_yontemi && <Satir k="Ödeme" v={<OdemeCip yontem={b.odeme_yontemi} etiket={ODEME_ETIKET[b.odeme_yontemi]} />} />}
+        <Satir k="Girişi yapan" v={<Yapan id={b.giris_by} kaynak={b.giris_kaynak} adlar={adlar} />} />
+        {b.cikis_at && <Satir k="Çıkışı yapan" v={<Yapan id={b.cikis_by} kaynak={b.cikis_kaynak} adlar={adlar} />} />}
         {ucretsiz && <Satir k="Ücretsiz çıkış" v={`${ucretsiz}${b.ucretsiz_not ? ' — ' + b.ucretsiz_not : ''}`} />}
+        {b.gecikmeli_kayit && b.kaynak_zaman && (
+          <Satir k="Kameradan gelme" v={`${formatGoreceli(b.kaynak_zaman)} olayı, sonradan işlendi`} />
+        )}
         {b.abonman_id && <Satir k="Abonman" v="Ücretsiz giriş" />}
         {b.kayip_bilet && <Satir k="Kayıp bilet" v="Evet" />}
-        {(b.arac_bilgi || b.musteri_ad || b.notlar) && <div class="kart-ayrac" />}
-        {b.arac_bilgi && <Satir k="Araç" v={b.arac_bilgi} />}
-        {b.musteri_ad && <Satir k="Müşteri" v={b.musteri_ad} />}
-        {b.notlar && <Satir k="Not" v={b.notlar} />}
+        <div class="kart-ayrac" />
+        <div class="satir-ust bolum-kalem">
+          <p class="kart-baslik esnek">MÜŞTERİ</p>
+          {acikBilet && (
+            <button
+              type="button"
+              class="kalem"
+              aria-label="Müşteri bilgilerini düzenle"
+              title="Müşteri bilgilerini düzenle"
+              onClick={musteriAc}
+            >
+              ✎
+            </button>
+          )}
+        </div>
+        {bos ? (
+          <p class="kucuk" style={{ margin: 0 }}>
+            Bilgi eklenmemiş
+          </p>
+        ) : (
+          <>
+            {b.musteri_ad && <Satir k="Ad" v={b.musteri_ad} />}
+            {b.musteri_tel && (
+              <Satir
+                k="Telefon"
+                v={
+                  <a class="tel-bag" href={`tel:+90${b.musteri_tel}`}>
+                    {formatTel(b.musteri_tel)}
+                  </a>
+                }
+              />
+            )}
+            {b.arac_bilgi && <Satir k="Araç" v={b.arac_bilgi} />}
+            {b.notlar && <Satir k="Not" v={<span class="satir-not">{b.notlar}</span>} />}
+          </>
+        )}
       </Kart>
+    )
+  }
+  function fisDugmesi(tur: 'GIRIS' | 'CIKIS') {
+    const satir = G.fisSatiri(fisler, tur, formatSaat)
+    return (
+      <>
+        <Dugme
+          metin={tur === 'GIRIS' ? 'Giriş fişi yazdır' : 'Çıkış fişi yazdır'}
+          ikincil
+          onBas={() => git({ ekran: tur === 'GIRIS' ? 'fis' : 'cfis', biletId: b.id })}
+        />
+        {satir && <p class="fis-satiri">{satir}</p>}
+      </>
     )
   }
 
@@ -240,7 +451,7 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
             {borclu ? `${formatTL(borc)} ödeme alınmadı. ` : ''}Bu bilet başka bir vardiyada kapandı; işlem için Yönetici'ye başvurun.
           </p>
         )}
-        {acik === 'tahsil' && tahsilPaneli(true)}
+        {acik === 'tahsil' && tahsilSayfasi(true)}
         {acik === 'ucretsiz' && ucretsizPaneli()}
         {acik === 'geriAl' &&
           (geriAlma === 'KAMERA'
@@ -254,7 +465,7 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
             : metinPaneli('Araç çıkmadı mı?', 'Sebep', 'Alınan ödeme ters kayıtla geri alınır.', 'Bileti yeniden aç', () =>
                 G.cikisGeriAl(s, b.id, metin),
               ))}
-        {borclu && islem && acik === null && (
+        {borclu && islem && (acik === null || acik === 'tahsil') && (
           <Kart>
             <p class="kart-baslik" style={{ color: 'var(--warn)' }}>
               ÖDEME TOPLA
@@ -263,7 +474,7 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
               {b.cikis_kaynak === 'KAMERA' ? 'Kamera aracın çıkışını gördü. ' : 'Araç borçlu çıktı. '}
               <strong>{formatTL(borc)}</strong> ödeme bekliyor.
             </p>
-            <Hata metin={hata} />
+            {acik === null && <Hata metin={hata} />}
             <Dugme
               metin={`${formatTL(borc)} Ödeme topla`}
               buyuk
@@ -274,9 +485,7 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
         )}
         {acik === null && !(borclu && islem) && <Hata metin={hata} />}
         {acik === null && geriAlma && <Dugme metin="Araç çıkmadı" yumusak onBas={() => ac('geriAl')} />}
-        {acik === null && b.durum === 'KAPALI' && !borclu && (
-          <Dugme metin="Çıkış fişi yazdır" ikincil onBas={() => git({ ekran: 'cfis', biletId: b.id })} />
-        )}
+        {acik === null && b.durum === 'KAPALI' && !borclu && fisDugmesi('CIKIS')}
         {biletKarti()}
       </Ekran>
     )
@@ -286,11 +495,13 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
   const yikamaVar = !b.abonman_id || yikamaTarife !== null || Boolean(b.yikama_kurus)
   const anlasmaSaati = anlasmaSaat(Number(anlasmaSayi) || 0, anlasmaBirim)
   const otopark = ucret === null ? null : Math.max(0, ucret - (b.yikama_kurus || 0))
+  const panelAcik = acik !== null && acik !== 'tahsil'
+  const iptalBekliyor = Boolean(b.iptal_talebi_at)
   return (
     <Ekran baslik="Tahsilat" ust={geri}>
       <Foto s={s} yol={b.giris_foto} etiket="Giriş" />
       <PlakaBasligi plaka={formatPlaka(b.plaka)} cip={<Cip metin="İçeride" ton="marka" />} />
-      {b.iptal_talebi_at && (
+      {iptalBekliyor && (
         <Kart ton="uyari">
           <p>İptal istendi{b.iptal_talebi_sebep ? `: ${b.iptal_talebi_sebep}` : ''}.</p>
         </Kart>
@@ -298,45 +509,22 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
       <div class="ucret-panel">
         <p class="tutar">{formatTL(net)}</p>
         <p class="alt">
-          {sureMetni(b.giris_at)} · {formatSaat(b.giris_at)}
+          {sureMetni(b.giris_at)} · {formatGoreceli(b.giris_at)}
         </p>
         {b.abonman_id && <p class="not">{b.yikama_kurus ? 'Abonman — otopark ücretsiz, oto yıkama alınır' : 'Abonman — ücretsiz çıkış'}</p>}
+        {override && (
+          <p class="not not-uyari">
+            Ücret elle değiştirildi ({formatTL(ucret || 0)} → {formatTL(override.kurus)}). Çıkışta uygulanır, Yönetici bilgilendirilir.
+          </p>
+        )}
       </div>
 
-      {acik === 'tahsil' && tahsilPaneli(false)}
+      {acik === 'tahsil' && tahsilSayfasi(false)}
       {acik === 'ucretsiz' && ucretsizPaneli()}
       {acik === 'iptal' &&
-        metinPaneli('İptal iste', 'İptal sebebi', 'Yönetici onayına gönderilir.', 'İsteği gönder', () => G.iptalIste(s, b.id, metin))}
-      {acik === 'plaka' && (
-        <div class="panel">
-          <p class="panel-baslik">Plaka düzelt</p>
-          <Alan
-            etiket="Doğru plaka"
-            class="alan-girdi plaka-girdi"
-            value={plaka}
-            maxLength={15}
-            onInput={(e) => setPlaka(normalizePlaka(e.currentTarget.value))}
-          />
-          <Hata metin={hata} />
-          <Dugme metin="Plakayı kaydet" mesgul={mesgul} buyuk onBas={() => is(() => G.plakaDuzelt(s, b.id, plaka, PLAKA))} />
-          <Dugme metin="Vazgeç" ikincil onBas={() => ac(null)} />
-        </div>
-      )}
-      {acik === 'degistir' && (
-        <div class="panel">
-          <p class="panel-baslik">Değiştir</p>
-          <Dugme
-            metin="Plaka düzelt"
-            ikincil
-            onBas={() => {
-              setPlaka(b.plaka)
-              ac('plaka')
-            }}
-          />
-          {!b.iptal_talebi_at && <Dugme metin="İptal iste" ikincil onBas={() => ac('iptal')} />}
-          <Dugme metin="Vazgeç" ikincil onBas={() => ac(null)} />
-        </div>
-      )}
+        metinPaneli('İptal İste', 'İptal sebebi', 'Yönetici onayına gönderilir.', 'İsteği gönder', () => G.iptalIste(s, b.id, metin))}
+      {acik === 'degistir' && degistirPaneli()}
+      {acik === 'musteri' && musteriPaneli()}
       {acik === 'anlasma' && (
         <div class="panel">
           <p class="panel-baslik">Anlaşmalı fiyat</p>
@@ -364,6 +552,7 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
               const k = parseTLToKurus(anlasmaTutar)
               if (k === null || k <= 0) return setHata('Tutarı yazın.')
               if (!anlasmaSaatGecerli(anlasmaSaati)) return setHata('Süreyi kontrol edin.')
+              setOverride(null)
               is(() => G.anlasma(s, b.id, k, anlasmaSaati))
             }}
           />
@@ -371,7 +560,7 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
         </div>
       )}
 
-      {acik === null && yikamaVar && (
+      {!panelAcik && yikamaVar && (
         <Kart>
           <p class="kart-baslik">HİZMETLER</p>
           {b.anlasma_kurus == null && (
@@ -407,7 +596,11 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
             type="button"
             class={b.yikama_kurus ? 'anahtar acik' : 'anahtar'}
             disabled={mesgul}
-            onClick={() => is(() => G.yikama(s, b.id, !b.yikama_kurus))}
+            onClick={() => {
+              // A hand-set fee was for the old total; the wash must not leave it in place.
+              setOverride(null)
+              is(() => G.yikama(s, b.id, !b.yikama_kurus))
+            }}
           >
             <span>Oto yıkama{b.yikama_kurus ? ` · ${formatTL(b.yikama_kurus)}` : yikamaTarife ? ` · +${formatTL(yikamaTarife)}` : ''}</span>
             <strong>{b.yikama_kurus ? 'Var — kaldır' : 'Ekle'}</strong>
@@ -415,17 +608,22 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
         </Kart>
       )}
 
-      {biletKarti()}
-      {acik === null && (
+      {!panelAcik && (
         <>
-          <Dugme metin="Giriş fişi yazdır" ikincil onBas={() => git({ ekran: 'fis', biletId: b.id })} />
-          <Dugme metin="Değiştir" yumusak onBas={() => ac('degistir')} />
-          <Hata metin={hata} />
+          {biletKarti()}
+          {fisDugmesi('GIRIS')}
+          <Dugme metin="Değiştir" yumusak devreDisi={!b.abonman_id && ucret === null && !override} onBas={degistirAc} />
+          <div class="iptal-bolumu">
+            <button type="button" class="dugme dugme-tehlike" disabled={iptalBekliyor} onClick={() => ac('iptal')}>
+              {iptalBekliyor ? 'İptal onayı bekliyor' : 'İptal İste'}
+            </button>
+          </div>
+          {acik === null && <Hata metin={hata} />}
           <AltBar>
             <Dugme
               metin={odemeGerekli ? `${formatTL(net)} Tahsil Et ve Çıkış Ver` : 'Çıkışı Kaydet'}
               buyuk
-              onBas={() => (asimD === 'BEKLIYOR' ? setHata('Önce süre aşımı için karar verin.') : ac('tahsil'))}
+              onBas={() => (override === null && asimD === 'BEKLIYOR' ? setHata('Önce süre aşımı için karar verin.') : ac('tahsil'))}
             />
             {odemeGerekli && (
               <Dugme

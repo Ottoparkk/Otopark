@@ -107,6 +107,16 @@ const kur = (fetch, depo, ek = {}) => sunucuKur({ url: URL0, anahtar: ANAHTAR, f
   esit('sec GET', f.kayit[0].method, 'GET')
 }
 
+// --- guncelle: PATCH with the filter (Bildirimler "hepsini okundu", as the main app) ----
+{
+  const f = fetchKur([cevap(204, null)])
+  const s = kur(f, depoKur())
+  await s.guncelle('notifications', 'read_at=is.null', { read_at: '2026-11-28T10:00:00.000Z' })
+  esit('guncelle adresi', f.kayit[0].url, `${URL0}/rest/v1/notifications?read_at=is.null`)
+  esit('guncelle PATCH', f.kayit[0].method, 'PATCH')
+  esit('guncelle gövde', JSON.parse(f.kayit[0].body), { read_at: '2026-11-28T10:00:00.000Z' })
+}
+
 // --- dogrula: token_hash → session stored ---------------------------------------
 {
   const depo = depoKur()

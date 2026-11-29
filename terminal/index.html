@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0b5a6e" />
     <meta name="mobile-web-app-capable" content="yes" />
+    <!-- Owner 29.11: Add to Home Screen opens it full screen (Chrome 56 reads
+         the manifest). The icons are the main app's (/Otopark/icons/). No
+         service worker: the terminal always loads fresh. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>Otopark Terminal</title>
   </head>
   <body>

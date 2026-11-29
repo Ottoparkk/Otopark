@@ -63,16 +63,7 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   esit('içeride boş', await G.acikBiletler(s, '34'), [])
   esit('içeride arama', s.kayit[0], ['rpc:acik_bilet_ara', { p_q: '34' }])
 }
-{
-  const s = sahte({ 'sec:biletler': [] })
-  await G.cikanlar(s, '2026-11-27T21:00:00.000Z')
-  esit(
-    'çıkanlar sorgusu',
-    s.kayit[0][1],
-    'select=id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,tahsil_kurus,abonman_id,yikama_kurus,ucretsiz_sebep,cikis_kaynak,durum' +
-      '&durum=eq.KAPALI&cikis_at=gte.2026-11-27T21%3A00%3A00.000Z&order=cikis_at.desc,id.desc&limit=30',
-  )
-}
+// Çıkanlar (period, Ödeme filter, pages): tests/terminalEksik.check.mjs
 {
   const s = sahte({ 'sec:biletler': [{ id: ID }] })
   esit('bilet', await G.biletAl(s, ID), { id: ID })
@@ -94,6 +85,13 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   esit('yıkama ücreti', await G.yikamaUcreti(s), 15000)
   esit('yıkama sorgusu', s.kayit[0][1], 'select=yikama_kurus&gecerli_bitis=is.null&limit=1')
   esit('yıkama yok', await G.yikamaUcreti(sahte({ 'sec:tarifeler': [] })), null)
+}
+{
+  // "Uzun kalış" on the İçeride row reads the same threshold as the main app (terk_esik_saat).
+  const s = sahte({ 'sec:otopark_ayarlari': [{ terk_esik_saat: 48 }] })
+  esit('terk eşiği', await G.terkEsikSaat(s), 48)
+  esit('terk eşiği sorgusu', s.kayit[0], ['sec:otopark_ayarlari', 'select=terk_esik_saat&limit=1'])
+  esit('terk eşiği yok', await G.terkEsikSaat(sahte({ 'sec:otopark_ayarlari': [] })), null)
 }
 {
   const s = sahte({ 'rpc:bilet_kapat': [{ ucret_kurus: 15000, indirim_kurus: 0, tahsil_kurus: 15000 }] })

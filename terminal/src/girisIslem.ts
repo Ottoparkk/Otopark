@@ -6,7 +6,7 @@
  * (tests/terminalGiris.check.mjs).
  */
 import type { normalizePlaka, plakaGecerli } from '../../src/lib/plaka'
-import type { PlakaOkumaSonuc } from '../../src/lib/types'
+import type { AbonmanGecerlilik, PlakaOkumaSonuc } from '../../src/lib/types'
 import type { Sunucu } from './sunucu'
 
 export interface OkumaSonucu {
@@ -27,6 +27,20 @@ export interface GirisGirdisi {
   kanit: Blob | string | null
   okuma: OkumaSonucu | null
   aracBilgi: string | null
+  /** The main app's Giriş form: customer details (all optional). No bays on the terminal (owner 29.11). */
+  musteriAd?: string | null
+  /** Already normalised (normalizeTel), as the main app sends it. */
+  musteriTel?: string | null
+  notlar?: string | null
+  /** "Giriş saati → Değiştir": a chosen time and its reason (bilet_ac_saatli). */
+  girisAt?: string | null
+  sebep?: string | null
+}
+
+/** "Abonman geçerli" on the Giriş form (abonman_gecerli_mi, first row). */
+export async function abonmanKontrol(s: Sunucu, plaka: string): Promise<AbonmanGecerlilik | null> {
+  const r = await s.rpc<AbonmanGecerlilik[] | null>('abonman_gecerli_mi', { p_plaka: plaka })
+  return (r && r[0]) || null
 }
 
 export async function plakaOku(s: Sunucu, okumaBase64: string): Promise<OkumaSonucu> {
@@ -41,11 +55,7 @@ export async function plakaOku(s: Sunucu, okumaBase64: string): Promise<OkumaSon
 // A double tap (or a tap while the first is still on its way) opens ONE ticket.
 let suren: Promise<{ biletId: string; uyari: string | null }> | null = null
 
-export function girisAc(
-  s: Sunucu,
-  g: GirisGirdisi,
-  a: GirisAraclari,
-): Promise<{ biletId: string; uyari: string | null }> {
+export function girisAc(s: Sunucu, g: GirisGirdisi, a: GirisAraclari): Promise<{ biletId: string; uyari: string | null }> {
   if (suren) return suren
   const p = girisAcBir(s, g, a)
   suren = p
@@ -56,11 +66,7 @@ export function girisAc(
   return p
 }
 
-async function girisAcBir(
-  s: Sunucu,
-  g: GirisGirdisi,
-  a: GirisAraclari,
-): Promise<{ biletId: string; uyari: string | null }> {
+async function girisAcBir(s: Sunucu, g: GirisGirdisi, a: GirisAraclari): Promise<{ biletId: string; uyari: string | null }> {
   const plaka = a.normalizePlaka(g.plaka)
   if (!a.plakaGecerli(plaka)) throw new Error('Plakayı kontrol edin.')
 
@@ -76,21 +82,41 @@ async function girisAcBir(
     }
   }
 
-  const bilgi = g.aracBilgi ? g.aracBilgi.trim() : ''
-  const biletId = await s.rpc<string>('bilet_ac', {
+  const bos = (v: string | null | undefined) => (v ? v.trim() : '') || null
+  const ortak = {
     p_plaka: plaka,
     p_islem_id: g.islemId,
-    // MOBIL: the server ignores any client time and uses its own clock.
-    p_kaynak: 'MOBIL',
-    p_zaman: null,
-    p_foto: foto,
+  }
+  const ek = {
     p_park_yeri_id: null,
-    p_ham_yanit: null,
-    p_arac_bilgi: bilgi || null,
-    p_musteri_ad: null,
-    p_musteri_tel: null,
-    p_notlar: null,
-  })
+    p_arac_bilgi: bos(g.aracBilgi),
+    p_musteri_ad: bos(g.musteriAd),
+    p_musteri_tel: g.musteriTel || null,
+    p_notlar: bos(g.notlar),
+  }
+  // A chosen time goes through bilet_ac_saatli: the entry and the audited
+  // time in ONE call, so a refused time never leaves a ticket at "now".
+  const biletId = g.girisAt
+    ? await s.rpc<string>('bilet_ac_saatli', {
+        ...ortak,
+        p_foto: foto,
+        ...ek,
+        p_giris_at: g.girisAt,
+        p_sebep: bos(g.sebep) || '',
+      })
+    : await s.rpc<string>('bilet_ac', {
+        ...ortak,
+        // MOBIL: the server ignores any client time and uses its own clock.
+        p_kaynak: 'MOBIL',
+        p_zaman: null,
+        p_foto: foto,
+        p_park_yeri_id: ek.p_park_yeri_id,
+        p_ham_yanit: null,
+        p_arac_bilgi: ek.p_arac_bilgi,
+        p_musteri_ad: ek.p_musteri_ad,
+        p_musteri_tel: ek.p_musteri_tel,
+        p_notlar: ek.p_notlar,
+      })
 
   // The accuracy record (plate read vs plate kept); never blocks the entry.
   if (g.okuma && g.okuma.log_id) {

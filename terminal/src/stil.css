@@ -1,8 +1,9 @@
 /*
  * P2 terminal styles (spec 2026-11-28). Chrome 56: flexbox and margins only —
  * no grid, no flex gap, no inset / aspect-ratio / :is / @layer (checked by
- * tests/terminalDerleme.check.mjs). Light theme only, flat colours, no
- * shadows, blur or animations. Values copied from src/styles/index.css (light).
+ * tests/terminalDerleme.check.mjs). Flat colours, no shadows, blur or
+ * animations. Values copied from src/styles/index.css: light here, dark under
+ * [data-theme='dark'] (Profil → Koyu mod, src/tema.ts).
  */
 :root {
   --bg: #eef1f6;
@@ -26,6 +27,39 @@
   --kart-soft: #e6edfd;
   --havale: #a3186e;
   --havale-soft: #fce4f1;
+  --accent-ink: #ffffff;
+  /* The main app's brand panel, flat (no gradient on the terminal). */
+  --brand: #0c4a5b;
+  --on-brand: #ffffff;
+  --on-brand-soft: #d6eef5;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0f1013;
+  --surface: #191b20;
+  --field: #21242b;
+  --border: #2c3037;
+  --ink: #ecedef;
+  --soft: #a7adb6;
+  --faint: #8a919b;
+  --accent: #5ecfe8;
+  --accent-ink: #0f1013;
+  --accent-soft: #09293d;
+  --success: #4ade9b;
+  --success-soft: #12291f;
+  --danger: #ff8a80;
+  --danger-soft: #2e1b1a;
+  --warn: #f5b759;
+  --warn-soft: #2e2415;
+  --nakit: #4ade9b;
+  --nakit-soft: #12291f;
+  --kart: #5b8def;
+  --kart-soft: #1b2740;
+  --havale: #f472b6;
+  --havale-soft: #3a1528;
+  --brand: #0e3a48;
+  --on-brand: #ffffff;
+  --on-brand-soft: #b9e2ee;
 }
 
 * {
@@ -61,8 +95,8 @@ body {
   justify-content: space-between;
   min-height: 56px;
   padding: 0 16px;
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--brand);
+  color: var(--on-brand);
 }
 .baslik {
   margin: 0;
@@ -76,10 +110,10 @@ body {
   min-height: 44px;
   margin-left: 12px;
   padding: 0 14px;
-  border: 1px solid #ffffff;
+  border: 1px solid var(--on-brand);
   border-radius: 8px;
   background: transparent;
-  color: #ffffff;
+  color: var(--on-brand);
   font: inherit;
   font-weight: 600;
 }
@@ -101,7 +135,7 @@ body {
 .dugme-ana {
   border: 0;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--accent-ink);
 }
 .dugme-ikincil {
   border: 1px solid var(--border);
@@ -364,7 +398,7 @@ body {
   border: 0;
   border-radius: 28px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   font: inherit;
   font-size: 18px;
   font-weight: 700;
@@ -387,9 +421,9 @@ body {
   color: var(--success);
 }
 .kart-marka {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--on-brand);
 }
 .kart p {
   margin: 0 0 6px;
@@ -422,7 +456,7 @@ body {
 }
 .cubuk-dolu {
   height: 8px;
-  background: #fff;
+  background: var(--on-brand);
 }
 .yan-yana {
   display: -webkit-flex;
@@ -576,7 +610,7 @@ body {
 .cip.secili {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
 }
 .panel {
   margin: 0 0 12px;
@@ -722,6 +756,88 @@ textarea.alan-girdi {
   background: var(--warn-soft);
 }
 
+/* ---- List rows, as the main app's BiletKart / CikanKart (owner 28.11) ---- */
+.tile {
+  position: relative;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin-right: 14px;
+  border-radius: 10px;
+}
+.tile-rozet {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.satir-ust {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+}
+.satir-sag {
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  margin-left: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+.satir-sag b {
+  display: block;
+  font-weight: 700;
+}
+.kucuk-cipler {
+  margin-top: 6px;
+}
+.kucuk-cip {
+  display: inline-block;
+  margin: 0 6px 4px 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.supheli {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+  vertical-align: middle;
+}
+.yazi-basari {
+  color: var(--success);
+}
+.yazi-uyari {
+  color: var(--warn);
+}
+
 /* ---- Detail screens, laid out like the main app's (owner 28.11) ---------- */
 .plaka-satiri {
   display: -webkit-flex;
@@ -805,8 +921,8 @@ textarea.alan-girdi {
   margin: 0 0 12px;
   padding: 18px 16px;
   border-radius: 12px;
-  background: var(--accent);
-  color: #ffffff;
+  background: var(--brand);
+  color: var(--on-brand);
   text-align: center;
 }
 .ucret-panel .tutar {
@@ -888,6 +1004,428 @@ textarea.alan-girdi {
 }
 
 /* The paper: the layout the P2 printed correctly from Chrome on 25.11. */
+/* ---- Gişe, as the main app (owner 28.11 "Build all of them") ----------- */
+.ust-sag {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+.doluluk-rozet {
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  color: var(--on-brand);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.doluluk-dolmak {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.dev-simge {
+  display: inline-block;
+  margin-right: 10px;
+  vertical-align: -3px;
+  opacity: 0.85;
+}
+.marka-alt {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+.marka-alt p {
+  margin: 0 !important;
+}
+.marka-alt p + p {
+  margin-left: 24px !important;
+}
+.serit-vurgu {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+.serit-vurgu p {
+  margin: 0;
+}
+.arama {
+  position: relative;
+  display: block;
+  margin: 0 0 12px;
+}
+.arama-simge {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  color: var(--faint);
+}
+.arama-girdi {
+  padding-left: 44px !important;
+}
+.cip-simge {
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+.cip-simge span {
+  margin-left: 6px;
+}
+.cip-menu {
+  position: relative;
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+.cip-menu select {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+}
+.bolum-baslik {
+  margin: 12px 0 8px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.bolum-ust {
+  margin: 0 0 8px;
+  color: var(--faint);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.soluk {
+  color: var(--soft);
+  font-weight: 500;
+}
+.mikro {
+  color: var(--faint);
+  font-size: 11px;
+}
+.bos {
+  padding: 24px 8px;
+  text-align: center;
+}
+.bos-baslik {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+}
+.simge-satir {
+  display: inline-block;
+  vertical-align: -3px;
+}
+.bag-dugme {
+  min-height: 36px;
+  margin-left: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---- confirm sheet (main app's ConfirmDialog) --------------------------- */
+.onay-ortu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background: rgba(0, 0, 0, 0.45);
+}
+.onay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 20px 16px 16px;
+  border-radius: 16px 16px 0 0;
+  background: var(--surface);
+  color: var(--ink);
+}
+.onay-baslik {
+  margin: 0 0 8px;
+  font-size: 19px;
+  font-weight: 700;
+}
+.onay-govde {
+  margin: 0 0 16px;
+  color: var(--soft);
+}
+.onay-govde p {
+  margin: 0 0 4px;
+}
+.dugme-tehlike {
+  border: 0;
+  background: var(--danger);
+  color: var(--accent-ink);
+}
+/* ---- switches, rows, forms ----------------------------------------------- */
+.anahtar-satir {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-height: 48px;
+}
+.anahtar-kutu {
+  -webkit-appearance: none;
+  position: relative;
+  width: 48px;
+  height: 28px;
+  margin: 0 0 0 12px;
+  border-radius: 14px;
+  background: var(--field);
+  border: 1px solid var(--border);
+}
+.anahtar-kutu:after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+.anahtar-kutu:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.anahtar-kutu:checked:after {
+  left: 23px;
+}
+.liste-satir {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--field);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.liste-satir-metin {
+  margin-left: 10px;
+  font-weight: 600;
+}
+.sayi-rozet {
+  margin-right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.bildirim {
+  display: block;
+  width: 100%;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.bildirim.okundu {
+  opacity: 0.7;
+}
+.okunmadi-nokta {
+  width: 8px;
+  height: 8px;
+  margin: 6px 0 0 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.bildirim-baslik {
+  display: block;
+  margin-top: 8px;
+  font-weight: 600;
+}
+.bildirim-govde {
+  display: block;
+  margin-top: 2px;
+  color: var(--soft);
+}
+.form-baslik {
+  margin: 16px 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.alan-ipucu {
+  display: block;
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: 13px;
+}
+.alan-hata {
+  display: block;
+  margin-top: 4px;
+  color: var(--danger);
+  font-size: 13px;
+}
+.alan-not {
+  min-height: 84px;
+  padding-top: 10px;
+  resize: vertical;
+}
+.kucuk-not {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+.koyu {
+  color: var(--ink);
+  font-weight: 600;
+}
+.buyuk-girdi {
+  width: 100%;
+  margin: 0 0 12px;
+  font-size: 26px;
+  text-align: center;
+}
+.saat-satiri {
+  -webkit-align-items: center;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 0 12px;
+}
+.saat-satiri p {
+  margin: 0;
+}
+
+/* ---- Tahsilat / Bilet (main app's Cikis + BiletDetayKarti) --------------- */
+.onay {
+  max-height: 90%;
+  overflow-y: auto;
+}
+.ucret-panel .not-uyari {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.bolum-kalem {
+  margin: 0 0 4px;
+}
+.bolum-kalem .kart-baslik {
+  margin: 0;
+}
+.kalem {
+  min-width: 44px;
+  min-height: 44px;
+  margin: -10px -10px -10px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 18px;
+}
+.tel-bag {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.satir-not {
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+.fis-satiri {
+  margin: -4px 0 12px;
+  color: var(--faint);
+  font-size: 13px;
+  text-align: center;
+}
+.iptal-bolumu {
+  margin: 8px 0 12px;
+}
+.iptal-bolumu .dugme {
+  width: 100%;
+}
+.buyuk-plaka {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.yazi-uyari {
+  color: var(--warn);
+  font-weight: 600;
+}
+/* ---- Abonmanlar (main app's AbonmanListe) ------------------------------- */
+.ust-arti {
+  width: 44px;
+  height: 44px;
+  margin-left: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1;
+}
+.ara-sirala {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+  margin: 0 0 12px;
+}
+.ara-sirala .arama {
+  min-width: 0;
+  margin: 0;
+}
+.ara-sirala .sirala {
+  -webkit-flex: 0 0 10.75rem;
+  flex: 0 0 10.75rem;
+  width: 10.75rem;
+  margin-left: 8px;
+}
+.abonman-grup {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: baseline;
+  align-items: baseline;
+}
+.abonman-grup-ozet {
+  margin-left: 12px;
+  color: var(--soft);
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
 @media print {
   @page {
     size: 58mm auto;

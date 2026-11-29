@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
-import { formatGoreceli, istanbulGun } from '../../../src/lib/dates'
+import { formatGoreceli, formatTam } from '../../../src/lib/dates'
+import { kartGirisSaati } from '../../../src/features/gise/degistir'
 import { aciklama, baslangicPlakasi, eylemler, kisaDurum, tahminNotu } from '../../../src/features/istisna/kart'
 import { KAMERA_YON_ETIKET, type Istisna } from '../../../src/lib/types'
-import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Kart, useTekSefer, useYukle } from '../parcalar'
+import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Kart, Onay, useTekSefer, useYukle } from '../parcalar'
 import { bekleyenIstisnalar, istisnaBiletAc, istisnaBiletAcSaatli, istisnaKapat } from '../istisnaIslem'
 import { aramaKoy } from './Gise'
 import type { EkranOzellik } from '../main'
@@ -67,7 +68,12 @@ function IstisnaKarti({
   const e = eylemler(i)
   const [mod, setMod] = useState<Mod>(null)
   const [plaka, setPlaka] = useState(baslangicPlakasi(i))
-  const [saat, setSaat] = useState('')
+  // 072: the entry time starts EMPTY and must be typed, with a reason (main app).
+  const [saatYerel, setSaatYerel] = useState('')
+  const [sebep, setSebep] = useState('')
+  const [saatHata, setSaatHata] = useState<{ alan: 'giris' | 'sebep'; metin: string } | null>(null)
+  // The button only ASKS; the ticket opens from the sheet (owner 2026-10-31).
+  const [onay, setOnay] = useState<{ iso: string | null; sebep: string } | null>(null)
   const [metin, setMetin] = useState('')
   const [hata, setHata] = useState<string | null>(null)
   const [mesgul, calistir] = useTekSefer()
@@ -78,23 +84,33 @@ function IstisnaKarti({
     setHata(null)
     setMetin('')
   }
-  function girisAc() {
+  function girisSor() {
+    if (!plakaGecerli(plaka) || mesgul) return
     setHata(null)
-    let girisIso = ''
-    if (e.girisAcSaatli) {
-      if (!/^d{2}:d{2}$/.test(saat)) return setHata('Giriş saatini yazın (ör. 08:30).')
-      girisIso = new Date(`${istanbulGun()}T${saat}:00+03:00`).toISOString()
-    }
+    if (!e.girisAcSaatli) return setOnay({ iso: null, sebep: '' })
+    const k = kartGirisSaati(saatYerel, sebep, new Date())
+    if (k.hata !== null) return setSaatHata({ alan: k.alan, metin: k.hata })
+    setOnay({ iso: k.girisISO, sebep: k.sebep })
+  }
+  function girisAc() {
+    if (!onay) return
+    const o = onay
     let sonuc: { bilet_id: string; plaka: string } | null = null
     calistir(
       () =>
-        (e.girisAcSaatli ? istisnaBiletAcSaatli(s, i.id, plaka, girisIso, metin, PLAKA) : istisnaBiletAc(s, i.id, plaka, PLAKA)).then(
-          (r) => {
-            sonuc = r
-          },
-        ),
-      () => bitti(sonuc ? { plaka: sonuc.plaka, biletId: sonuc.bilet_id } : null),
-      setHata,
+        (o.iso ? istisnaBiletAcSaatli(s, i.id, plaka, o.iso, o.sebep, PLAKA) : istisnaBiletAc(s, i.id, plaka, PLAKA)).then((r) => {
+          sonuc = r
+        }),
+      () => {
+        setOnay(null)
+        bitti(sonuc ? { plaka: sonuc.plaka, biletId: sonuc.bilet_id } : null)
+      },
+      // Closed, and the reason goes under the plate: the likeliest refusal
+      // ("plate already inside") is fixed in the field, not in the sheet.
+      (m) => {
+        setOnay(null)
+        setHata(m || 'Giriş açılamadı.')
+      },
     )
   }
 
@@ -157,21 +173,41 @@ function IstisnaKarti({
           )}
           {e.girisAcSaatli && (
             <>
-              <Alan
-                etiket="Giriş saati (bugün, ör. 08:30)"
-                inputMode="numeric"
-                value={saat}
-                maxLength={5}
-                onInput={(ev) => setSaat(ev.currentTarget.value)}
-              />
-              <Alan etiket="Sebep" value={metin} maxLength={200} onInput={(ev) => setMetin(ev.currentTarget.value)} />
+              {/* Araç Girişi's field, as in the main app: no min/max. */}
+              <label class="alan">
+                <span class="alan-etiket">Giriş tarihi ve saati</span>
+                <input
+                  class="alan-girdi"
+                  type="datetime-local"
+                  value={saatYerel}
+                  onInput={(ev) => {
+                    setSaatYerel(ev.currentTarget.value)
+                    setSaatHata(null)
+                  }}
+                />
+                {saatHata && saatHata.alan === 'giris' && <span class="alan-hata">{saatHata.metin}</span>}
+              </label>
+              <label class="alan">
+                <span class="alan-etiket">Sebep</span>
+                <input
+                  class="alan-girdi"
+                  value={sebep}
+                  maxLength={200}
+                  placeholder="Araç girmiş, kamera çıkış sandı"
+                  onInput={(ev) => {
+                    setSebep(ev.currentTarget.value)
+                    setSaatHata(null)
+                  }}
+                />
+                {saatHata && saatHata.alan === 'sebep' && <span class="alan-hata">{saatHata.metin}</span>}
+              </label>
             </>
           )}
           <Hata metin={hata} />
           {(e.girisAc || e.girisAcSaatli || e.bileteGit || e.cikis) && (
             <div class="dugme-cifti">
               {(e.girisAc || e.girisAcSaatli) && (
-                <Dugme metin="Giriş aç" mesgul={mesgul} devreDisi={!plakaGecerli(plaka)} onBas={girisAc} />
+                <Dugme metin="Giriş aç" mesgul={mesgul} devreDisi={!plakaGecerli(plaka)} onBas={girisSor} />
               )}
               {e.bileteGit && <Dugme metin="Bilete git" onBas={() => git({ ekran: 'bilet', biletId: e.bileteGit as string })} />}
               {e.cikis && (
@@ -196,6 +232,13 @@ function IstisnaKarti({
             </div>
           )}
         </>
+      )}
+      {onay && (
+        <Onay baslik="Giriş açılsın mı?" onayMetni="Giriş aç" mesgul={mesgul} onVazgec={() => setOnay(null)} onOnay={girisAc}>
+          <p>
+            {formatPlaka(plaka)} için giriş bileti açılacak.{onay.iso ? ` Giriş saati: ${formatTam(onay.iso)}.` : ''}
+          </p>
+        </Onay>
       )}
     </Kart>
   )

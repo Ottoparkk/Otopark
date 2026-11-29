@@ -39,6 +39,8 @@ export interface SunucuAyar {
 export interface Sunucu {
   rpc<T>(ad: string, args: Record<string, unknown>): Promise<T>
   sec<T>(tablo: string, sorgu: string): Promise<T[]>
+  /** PATCH rows matching `sorgu`; RLS decides which (Bildirimler "okundu"). */
+  guncelle(tablo: string, sorgu: string, govde: Record<string, unknown>): Promise<void>
   fn<T>(ad: string, govde: unknown): Promise<T>
   yukle(kova: string, yol: string, veri: Blob | string, tur: string): Promise<void>
   imzaliUrl(kova: string, yol: string, saniye: number): Promise<string>
@@ -209,6 +211,14 @@ export function sunucuKur(a: SunucuAyar): Sunucu {
 
     async sec<T>(tablo: string, sorgu: string) {
       return (await cagir(`/rest/v1/${tablo}?${sorgu}`, { method: 'GET' }, 'Veri alınamadı.')) as T[]
+    },
+
+    async guncelle(tablo: string, sorgu: string, govde: Record<string, unknown>) {
+      await cagir(
+        `/rest/v1/${tablo}?${sorgu}`,
+        { method: 'PATCH', headers: { ...JSON_BASLIK, Prefer: 'return=minimal' }, body: JSON.stringify(govde) },
+        'İşlem yapılamadı.',
+      )
     },
 
     async fn<T>(ad: string, govde: unknown) {

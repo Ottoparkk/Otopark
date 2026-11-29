@@ -299,3 +299,57 @@ export function AltBar({ children }: { children: ComponentChildren }) {
     </>
   )
 }
+
+/**
+ * The main app's ConfirmDialog: a sheet from the bottom over a dimmed page,
+ * title, what is about to happen, the error beside the button that failed,
+ * then [Vazgeç | confirm].
+ */
+export function Onay({
+  baslik,
+  children,
+  onayMetni,
+  hata,
+  mesgul,
+  tehlike = false,
+  onayKapali = false,
+  onOnay,
+  onVazgec,
+}: {
+  baslik: string
+  children?: ComponentChildren
+  onayMetni: string
+  hata?: string | null
+  mesgul?: boolean
+  tehlike?: boolean
+  onayKapali?: boolean
+  onOnay: () => void
+  onVazgec: () => void
+}) {
+  return (
+    <div class="onay-ortu">
+      <div class="onay" role="dialog" aria-label={baslik}>
+        <p class="onay-baslik">{baslik}</p>
+        {children && <div class="onay-govde">{children}</div>}
+        {hata && (
+          <p class="hata" role="alert">
+            {hata}
+          </p>
+        )}
+        <div class="dugme-cifti">
+          <button type="button" class="dugme dugme-ikincil" disabled={mesgul} onClick={onVazgec}>
+            Vazgeç
+          </button>
+          <button
+            type="button"
+            class={tehlike ? 'dugme dugme-tehlike' : 'dugme dugme-ana'}
+            disabled={mesgul || onayKapali}
+            onClick={onOnay}
+          >
+            {mesgul ? 'Bekleyin…' : onayMetni}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

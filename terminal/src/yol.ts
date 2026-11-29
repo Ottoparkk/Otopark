@@ -14,12 +14,13 @@ export type Yol =
   | { ekran: 'istisnalar' }
   | { ekran: 'abonman' }
   | { ekran: 'profil' }
+  | { ekran: 'bildirimler' }
   | { ekran: 'cfis'; biletId: string }
   | { ekran: 'bilet'; biletId: string }
   | { ekran: 'abonmanDetay'; id: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const TEK = ['kurulum', 'pin', 'gise', 'giris', 'kayip', 'istisnalar', 'abonman', 'profil'] as const
+const TEK = ['kurulum', 'pin', 'gise', 'giris', 'kayip', 'istisnalar', 'abonman', 'profil', 'bildirimler'] as const
 
 /** '#/fis/<uuid>' → {ekran:'fis', biletId}; anything unknown → null. */
 export function yolOku(hash: string): Yol | null {

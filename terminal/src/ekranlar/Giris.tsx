@@ -1,14 +1,20 @@
-import { useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
 import { fotoYolu, yeniKimlik } from '../../../src/lib/fotoYolu'
-import { Alan, Bilgi, Dugme, Ekran, Hata } from '../parcalar'
-import { girisAc, plakaOku, type OkumaSonucu } from '../girisIslem'
+import { formatTL } from '../../../src/lib/money'
+import { formatTam, formatTarih } from '../../../src/lib/dates'
+import { formatTel, normalizeTel, telGonderilebilir } from '../../../src/lib/telefon'
+import { girisSaatiSonucu, istanbulYerel } from '../../../src/features/gise/degistir'
+import type { AbonmanGecerlilik } from '../../../src/lib/types'
+import { AltBar, Bilgi, Ekran, Hata, Onay, useYukle } from '../parcalar'
+import { abonmanKontrol, girisAc, plakaOku, type OkumaSonucu } from '../girisIslem'
+import { yikama, yikamaUcreti } from '../giseIslem'
 import { fotoHazirla } from '../foto'
 import type { EkranOzellik } from '../main'
 
 const GIRIS_ARACLARI = { normalizePlaka, plakaGecerli, fotoYolu: (yon: 'giris', p: string) => fotoYolu(yon, p) }
 
-// The upload warning travels to the fiş screen with the ticket.
+// The upload / wash warning travels to the fiş screen with the ticket.
 let bekleyenUyari: string | null = null
 export function uyariAl(): string | null {
   const u = bekleyenUyari
@@ -19,20 +25,48 @@ export function uyariAl(): string | null {
 type FotoDurum = 'YOK' | 'HAZIRLIK' | 'OKUMA' | 'HAZIR'
 
 /**
- * Giriş (spec 2026-11-28): plate, optional photo read by the camera, optional
- * vehicle note, Giriş aç. The read plate only fills the field; a person
- * confirms it. A failed read never blocks typing the plate.
+ * Giriş, in the main app's order (GirisBolumu): plate, "Abonman geçerli",
+ * Giriş saati (Şimdi / Değiştir), the camera, Oto yıkama, Müşteri
+ * ve not, then "Girişi Kaydet" in the bar and the "Giriş kaydedilsin mi?"
+ * box. Kept different on purpose: no puan; after saving, the fiş screen.
  */
 export function Giris({ s, git }: EkranOzellik) {
   const [plaka, setPlaka] = useState('')
-  const [aracBilgi, setAracBilgi] = useState('')
+  const [musteri, setMusteri] = useState({ arac: '', ad: '', tel: '', not: '' })
+  const [telHata, setTelHata] = useState<string | null>(null)
+  const [saatYerel, setSaatYerel] = useState<string | null>(null)
+  const [sebep, setSebep] = useState('')
+  const [saatHata, setSaatHata] = useState<{ alan: 'giris' | 'sebep'; metin: string } | null>(null)
+  const [yikamaAcik, setYikamaAcik] = useState(false)
   const [foto, setFoto] = useState<FotoDurum>('YOK')
   const [kanit, setKanit] = useState<Blob | null>(null)
   const [okuma, setOkuma] = useState<OkumaSonucu | null>(null)
   const [bilgi, setBilgi] = useState<string | null>(null)
+  const [onay, setOnay] = useState<{ plaka: string; saat: { iso: string; sebep: string } | null } | null>(null)
   const [mesgul, setMesgul] = useState(false)
   const [hata, setHata] = useState<string | null>(null)
+  const [abonman, setAbonman] = useState<{ plaka: string; a: AbonmanGecerlilik | null } | null>(null)
   const islemId = useRef(yeniKimlik())
+
+  const yikamaTarife = useYukle(() => yikamaUcreti(s), [], 0)
+  const normalize = normalizePlaka(plaka)
+  const gecerli = plakaGecerli(normalize)
+
+  // Asked once typing pauses; the answer counts only while it is about the
+  // plate in the field.
+  useEffect(() => {
+    if (!gecerli) return undefined
+    const t = window.setTimeout(() => {
+      abonmanKontrol(s, normalize).then(
+        (a) => setAbonman({ plaka: normalize, a }),
+        () => undefined,
+      )
+    }, 300)
+    return () => window.clearTimeout(t)
+  }, [normalize])
+  const ab = abonman && abonman.plaka === normalize ? abonman.a : null
+
+  const tarife = yikamaTarife.veri === undefined ? null : yikamaTarife.veri
 
   function fotoSecildi(e: Event) {
     const girdi = e.currentTarget as HTMLInputElement
@@ -42,6 +76,7 @@ export function Giris({ s, git }: EkranOzellik) {
     setHata(null)
     setBilgi(null)
     setFoto('HAZIRLIK')
+    const cekimdeki = plaka
     let hazir = false
     fotoHazirla(dosya)
       .then((h) => {
@@ -54,14 +89,13 @@ export function Giris({ s, git }: EkranOzellik) {
         (o) => {
           setOkuma(o)
           setFoto('HAZIR')
-          if (o.plaka) {
-            setPlaka(normalizePlaka(o.plaka))
+          // Typing while the read runs wins; never while the box is open.
+          if (o.plaka && !onay) {
+            setPlaka((m) => (m === cekimdeki ? normalizePlaka(o.plaka as string) : m))
             setBilgi('Kameranın okuduğu plaka. Kontrol edin.')
-          } else {
+          } else if (!o.plaka) {
             setBilgi('Plaka okunamadı. Yazın.')
           }
-          const alan = document.getElementById('plaka-alani')
-          if (alan) alan.focus()
         },
         (err: Error) => {
           // A failed read keeps the photo for the ticket; a failed shrink has none.
@@ -71,20 +105,73 @@ export function Giris({ s, git }: EkranOzellik) {
       )
   }
 
-  function ac() {
+  function girisSor() {
+    if (mesgul) return
+    setHata(null)
+    if (!gecerli) {
+      setHata('Geçerli bir plaka girin.')
+      return
+    }
+    setTelHata(null)
+    if (!telGonderilebilir(musteri.tel)) {
+      setTelHata('10 hane girin ya da alanı boş bırakın.')
+      setHata('Müşteri numarasını düzeltin veya boş bırakın.')
+      return
+    }
+    setSaatHata(null)
+    const saat = girisSaatiSonucu(saatYerel, sebep, new Date())
+    if (saat.hata !== null) {
+      setSaatHata({ alan: saat.alan, metin: saat.hata })
+      setHata('Giriş saatini kontrol edin.')
+      return
+    }
+    const aktif = document.activeElement as HTMLElement | null
+    if (aktif && aktif.blur) aktif.blur()
+    setOnay({ plaka: normalize, saat: saat.girisISO ? { iso: saat.girisISO, sebep: saat.sebep || '' } : null })
+  }
+
+  function kaydet() {
+    if (!onay || mesgul) return
     setMesgul(true)
     setHata(null)
-    girisAc(s, { plaka, islemId: islemId.current, kanit, okuma, aracBilgi }, GIRIS_ARACLARI).then(
-      (r) => {
-        islemId.current = yeniKimlik()
-        bekleyenUyari = r.uyari
-        git({ ekran: 'fis', biletId: r.biletId })
+    girisAc(
+      s,
+      {
+        plaka: onay.plaka,
+        islemId: islemId.current,
+        kanit,
+        okuma,
+        aracBilgi: musteri.arac,
+        musteriAd: musteri.ad,
+        musteriTel: normalizeTel(musteri.tel) || null,
+        notlar: musteri.not,
+        girisAt: onay.saat ? onay.saat.iso : null,
+        sebep: onay.saat ? onay.saat.sebep : null,
       },
-      (err: Error) => {
-        setMesgul(false)
-        setHata(err.message)
-      },
+      GIRIS_ARACLARI,
     )
+      .then((r) => {
+        // 078: the wash is a second call; a failure never undoes the entry.
+        if (!yikamaAcik || tarife === null) return r
+        return yikama(s, r.biletId, true).then(
+          () => r,
+          (e: Error) => ({
+            biletId: r.biletId,
+            uyari: `Giriş kaydedildi, oto yıkama eklenemedi: ${e.message} Bilet detayından ekleyin.`,
+          }),
+        )
+      })
+      .then(
+        (r) => {
+          islemId.current = yeniKimlik()
+          bekleyenUyari = r.uyari
+          git({ ekran: 'fis', biletId: r.biletId })
+        },
+        (err: Error) => {
+          setMesgul(false)
+          setHata(err.message || 'Giriş kaydedilemedi. Bağlantınızı kontrol edip tekrar deneyin; sorun sürerse plakayı kâğıda not edin.')
+        },
+      )
   }
 
   const fotoMetni =
@@ -94,9 +181,96 @@ export function Giris({ s, git }: EkranOzellik) {
       Geri
     </button>
   )
+  const setM = (y: Partial<typeof musteri>) => setMusteri((x) => ({ ...x, ...y }))
 
   return (
-    <Ekran baslik="Giriş" ust={ust}>
+    <Ekran baslik="Araç Girişi" ust={ust}>
+      <input
+        id="plaka-alani"
+        class="alan-girdi plaka-girdi buyuk-girdi"
+        aria-label="Plaka"
+        placeholder="34 ABC 123"
+        value={plaka}
+        autoCapitalize="characters"
+        autoComplete="off"
+        spellcheck={false}
+        maxLength={15}
+        onInput={(e) => setPlaka(normalizePlaka(e.currentTarget.value))}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') girisSor()
+        }}
+      />
+      {plaka && gecerli && <p class="plaka-onizleme">{formatPlaka(plaka)}</p>}
+
+      {ab && ab.gecerli && (
+        <p class="kart kart-basari">
+          <b>Abonman geçerli</b>
+          {ab.musteri_ad ? ` · ${ab.musteri_ad}` : ''}
+          {ab.bitis_tarihi ? ` · ${formatTarih(ab.bitis_tarihi)} tarihine kadar` : ''}
+          <span class="kucuk-not">Bu araç ücretsiz girer.</span>
+        </p>
+      )}
+
+      {saatYerel === null ? (
+        <div class="satir-ust saat-satiri">
+          <p class="esnek soluk">
+            Giriş saati <b class="koyu">Şimdi</b>
+          </p>
+          <button
+            type="button"
+            class="bag-dugme"
+            onClick={() => {
+              setSaatYerel(istanbulYerel(new Date()))
+              setSaatHata(null)
+            }}
+          >
+            Değiştir
+          </button>
+        </div>
+      ) : (
+        <div>
+          <label class="alan">
+            <span class="alan-etiket">Giriş tarihi ve saati</span>
+            <input
+              class="alan-girdi"
+              type="datetime-local"
+              value={saatYerel}
+              onInput={(e) => {
+                setSaatYerel(e.currentTarget.value)
+                setSaatHata(null)
+              }}
+            />
+            {saatHata && saatHata.alan === 'giris' && <span class="alan-hata">{saatHata.metin}</span>}
+          </label>
+          <label class="alan">
+            <span class="alan-etiket">Sebep</span>
+            <input
+              class="alan-girdi"
+              value={sebep}
+              maxLength={200}
+              placeholder="Araç önceden girmiş"
+              onInput={(e) => {
+                setSebep(e.currentTarget.value)
+                setSaatHata(null)
+              }}
+            />
+            {saatHata && saatHata.alan === 'sebep' && <span class="alan-hata">{saatHata.metin}</span>}
+          </label>
+          <button
+            type="button"
+            class="bag-dugme"
+            style={{ marginLeft: 0 }}
+            onClick={() => {
+              setSaatYerel(null)
+              setSebep('')
+              setSaatHata(null)
+            }}
+          >
+            Şimdiye dön
+          </button>
+        </div>
+      )}
+
       <label class={foto === 'HAZIRLIK' || foto === 'OKUMA' ? 'dugme dugme-ikincil dugme-dosya mesgul' : 'dugme dugme-ikincil dugme-dosya'}>
         {fotoMetni}
         <input
@@ -109,25 +283,94 @@ export function Giris({ s, git }: EkranOzellik) {
         />
       </label>
       <Bilgi metin={bilgi} />
-      <Alan
-        etiket="Plaka"
-        id="plaka-alani"
-        value={plaka}
-        autoCapitalize="characters"
-        autoComplete="off"
-        spellcheck={false}
-        maxLength={15}
-        onInput={(e) => setPlaka(normalizePlaka(e.currentTarget.value))}
-      />
-      {plaka && plakaGecerli(plaka) && <p class="plaka-onizleme">{formatPlaka(plaka)}</p>}
-      <Alan
-        etiket="Araç bilgisi (isteğe bağlı)"
-        value={aracBilgi}
-        maxLength={60}
-        onInput={(e) => setAracBilgi(e.currentTarget.value)}
-      />
-      <Hata metin={hata} />
-      <Dugme metin="Giriş aç" onBas={ac} mesgul={mesgul} devreDisi={!plakaGecerli(plaka)} buyuk />
+
+      {tarife !== null && (
+        <label class="kart anahtar-satir">
+          <span class="esnek">
+            <b>Oto yıkama</b>
+            <span class="kucuk-not">{formatTL(tarife)}</span>
+          </span>
+          <input type="checkbox" class="anahtar-kutu" checked={yikamaAcik} onChange={(e) => setYikamaAcik(e.currentTarget.checked)} />
+        </label>
+      )}
+
+      <h3 class="form-baslik">
+        Müşteri ve not <span class="soluk">(isteğe bağlı)</span>
+      </h3>
+      <MusteriAlanlari deger={musteri} set={setM} telHata={telHata} />
+
+      {hata && !onay && <Hata metin={hata} />}
+
+      <AltBar>
+        <button type="button" class="dugme dugme-ana dugme-buyuk" disabled={!gecerli || mesgul} onClick={girisSor}>
+          {mesgul ? 'Kaydediliyor…' : 'Girişi Kaydet'}
+        </button>
+      </AltBar>
+
+      {onay && (
+        <Onay
+          baslik="Giriş kaydedilsin mi?"
+          onayMetni="Girişi Kaydet"
+          hata={hata}
+          mesgul={mesgul}
+          onOnay={kaydet}
+          onVazgec={() => {
+            setOnay(null)
+            setHata(null)
+          }}
+        >
+          <p class="buyuk-plaka">{formatPlaka(onay.plaka)}</p>
+          {ab && ab.gecerli && <p class="soluk">Abonman — ücretsiz</p>}
+          {yikamaAcik && tarife !== null && <p class="koyu">+ Oto yıkama {formatTL(tarife)}</p>}
+          {onay.saat && <p class="yazi-uyari koyu">Giriş {formatTam(onay.saat.iso)}</p>}
+        </Onay>
+      )}
     </Ekran>
+  )
+}
+
+/** The main app's EkBilgiFormu: vehicle, name, number, note. */
+export function MusteriAlanlari({
+  deger,
+  set,
+  telHata,
+}: {
+  deger: { arac: string; ad: string; tel: string; not: string }
+  set: (y: Partial<{ arac: string; ad: string; tel: string; not: string }>) => void
+  telHata: string | null
+}) {
+  return (
+    <div>
+      <label class="alan">
+        <span class="alan-etiket">Araç marka model</span>
+        <input class="alan-girdi" value={deger.arac} maxLength={60} onInput={(e) => set({ arac: e.currentTarget.value })} />
+      </label>
+      <label class="alan">
+        <span class="alan-etiket">Müşteri adı</span>
+        <input class="alan-girdi" value={deger.ad} maxLength={80} onInput={(e) => set({ ad: e.currentTarget.value })} />
+      </label>
+      <label class="alan">
+        <span class="alan-etiket">Müşteri numarası</span>
+        <input
+          class="alan-girdi"
+          type="tel"
+          value={deger.tel}
+          maxLength={10}
+          autoComplete="tel"
+          onInput={(e) => set({ tel: normalizeTel(e.currentTarget.value) })}
+        />
+        {telHata ? <span class="alan-hata">{telHata}</span> : deger.tel ? <span class="alan-ipucu">{formatTel(deger.tel)}</span> : null}
+      </label>
+      <label class="alan">
+        <span class="alan-etiket">Not</span>
+        <textarea
+          class="alan-girdi alan-not"
+          rows={3}
+          maxLength={500}
+          value={deger.not}
+          onInput={(e) => set({ not: e.currentTarget.value })}
+        />
+      </label>
+    </div>
   )
 }

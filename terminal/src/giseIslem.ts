@@ -28,10 +28,18 @@ export type CikanBilet = Pick<
   | 'ucretsiz_sebep'
   | 'cikis_kaynak'
   | 'durum'
+  | 'odeme_yontemi'
+  | 'kapatan_vardiya_id'
+  | 'cikis_by'
 >
 
 const CIKAN_SUTUNLARI =
-  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,tahsil_kurus,abonman_id,yikama_kurus,ucretsiz_sebep,cikis_kaynak,durum'
+  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,tahsil_kurus,abonman_id,yikama_kurus,ucretsiz_sebep,cikis_kaynak,durum,odeme_yontemi,kapatan_vardiya_id,cikis_by'
+
+/** The main app's page size (src/features/gise/api.ts). */
+export const CIKAN_SAYFA = 20
+
+export type OdemeFiltre = 'TUMU' | 'ALINDI' | 'ALINMADI'
 
 export async function gunlukOzet(s: Sunucu): Promise<GunlukOzet | null> {
   const r = await s.rpc<GunlukOzet[] | null>('gunluk_ozet', {})
@@ -42,12 +50,62 @@ export async function acikBiletler(s: Sunucu, q: string): Promise<AcikBilet[]> {
   return (await s.rpc<AcikBilet[] | null>('acik_bilet_ara', { p_q: q })) || []
 }
 
-/** Exits since `basIso` (today's Istanbul midnight); RLS decides the rest. */
-export function cikanlar(s: Sunucu, basIso: string): Promise<CikanBilet[]> {
-  return s.sec<CikanBilet>(
-    'biletler',
-    `select=${CIKAN_SUTUNLARI}&durum=eq.KAPALI&cikis_at=gte.${encodeURIComponent(basIso)}&order=cikis_at.desc,id.desc&limit=30`,
-  )
+/**
+ * Çıkanlar as the main app asks: a half-open [gte, lt) range from
+ * `cikisAraligi`, the Ödeme filter on `tahsil_kurus` (the field the row's
+ * chip reads), the plate search already normalised by the caller, and pages
+ * of 20 with id breaking ties. RLS decides the rest (067).
+ */
+export function cikanlar(s: Sunucu, f: { gte: string; lt: string; odeme: OdemeFiltre; q: string; sayfa: number }): Promise<CikanBilet[]> {
+  let sorgu =
+    `select=${CIKAN_SUTUNLARI}&durum=eq.KAPALI` + `&cikis_at=gte.${encodeURIComponent(f.gte)}&cikis_at=lt.${encodeURIComponent(f.lt)}`
+  if (f.odeme === 'ALINDI') sorgu += '&tahsil_kurus=gt.0'
+  if (f.odeme === 'ALINMADI') sorgu += '&tahsil_kurus=eq.0'
+  if (f.q) sorgu += `&plaka=ilike.*${encodeURIComponent(f.q)}*`
+  sorgu += `&order=cikis_at.desc,id.desc&limit=${CIKAN_SAYFA}&offset=${f.sayfa * CIKAN_SAYFA}`
+  return s.sec<CikanBilet>('biletler', sorgu)
+}
+
+/** Which of these tickets already have an entry fiş (088, "Fiş ver"). */
+export async function girisFisleri(s: Sunucu, idler: string[]): Promise<string[]> {
+  if (idler.length === 0) return []
+  const r = await s.sec<{ bilet_id: string }>('fis_basimlari', `select=bilet_id&tur=eq.GIRIS&bilet_id=in.(${idler.join(',')})`)
+  return r.map((x) => x.bilet_id)
+}
+
+/** A ticket's prints, oldest first ("Çıkış fişi: 14:05 · 2 kez"). */
+export function fisBasimlari(s: Sunucu, id: string): Promise<{ tur: 'GIRIS' | 'CIKIS'; created_at: string }[]> {
+  return s.sec('fis_basimlari', `select=tur,created_at&bilet_id=eq.${id}&order=created_at.asc`)
+}
+
+/** Staff names for "Girişi yapan" / "Çıkışı yapan" (src/lib/olusturan.ts reads the map). */
+export async function adlar(s: Sunucu): Promise<Map<string, string>> {
+  const r = await s.sec<{ id: string; ad_soyad: string }>('profiles', 'select=id,ad_soyad')
+  const m = new Map<string, string>()
+  r.forEach((p) => m.set(p.id, p.ad_soyad))
+  return m
+}
+
+/** Değiştir → Giriş saati (075); the server notifies the Yönetici. */
+export async function girisDuzelt(s: Sunucu, id: string, girisAt: string, sebep: string): Promise<void> {
+  await s.rpc('bilet_giris_duzelt', { p_bilet_id: id, p_giris_at: girisAt, p_sebep: sebep.trim() })
+}
+
+/** Tahsilat's Müşteri section, as the main app's `ekBilgiGonder`: blanks go as null. */
+export async function musteriGuncelle(
+  s: Sunucu,
+  id: string,
+  m: { arac: string; ad: string; tel: string; not: string },
+  normalizeTel: (t: string) => string,
+): Promise<void> {
+  const bos = (v: string) => v.trim() || null
+  await s.rpc('bilet_musteri_guncelle', {
+    p_bilet_id: id,
+    p_arac_bilgi: bos(m.arac),
+    p_musteri_ad: bos(m.ad),
+    p_musteri_tel: normalizeTel(m.tel) || null,
+    p_notlar: bos(m.not),
+  })
 }
 
 export async function biletAl(s: Sunucu, id: string): Promise<Bilet> {
@@ -72,12 +130,24 @@ export async function yikamaUcreti(s: Sunucu): Promise<number | null> {
   return r[0] && typeof r[0].yikama_kurus === 'number' ? r[0].yikama_kurus : null
 }
 
-export async function biletKapat(s: Sunucu, id: string, yontem: OdemeYontemi | null): Promise<BiletKapatSonuc> {
+/** The main app's "Uzun kalış" threshold (hours); null when unset. */
+export async function terkEsikSaat(s: Sunucu): Promise<number | null> {
+  const r = await s.sec<{ terk_esik_saat: number | null }>('otopark_ayarlari', 'select=terk_esik_saat&limit=1')
+  return r[0] && typeof r[0].terk_esik_saat === 'number' ? r[0].terk_esik_saat : null
+}
+
+/** `elle`: Değiştir's fee, applied at exit with its reason (as the main app). */
+export async function biletKapat(
+  s: Sunucu,
+  id: string,
+  yontem: OdemeYontemi | null,
+  elle?: { kurus: number; sebep: string } | null,
+): Promise<BiletKapatSonuc> {
   const r = await s.rpc<BiletKapatSonuc[] | null>('bilet_kapat', {
     p_bilet_id: id,
     p_odeme_yontemi: yontem,
-    p_ucret_override_kurus: null,
-    p_sebep: null,
+    p_ucret_override_kurus: elle ? elle.kurus : null,
+    p_sebep: elle ? elle.sebep.trim() : null,
     p_foto: null,
     p_kaynak: 'MOBIL',
     p_tahsil: true,
@@ -137,13 +207,7 @@ export async function plakaDuzelt(s: Sunucu, id: string, plaka: string, a: Plaka
   await s.rpc('bilet_plaka_duzelt', { p_bilet_id: id, p_plaka: p })
 }
 
-export function kayipBilet(
-  s: Sunucu,
-  plaka: string,
-  yontem: OdemeYontemi,
-  islemId: string,
-  a: PlakaAraclari,
-): Promise<string> {
+export function kayipBilet(s: Sunucu, plaka: string, yontem: OdemeYontemi, islemId: string, a: PlakaAraclari): Promise<string> {
   let p: string
   try {
     p = plakaHazirla(plaka, a)
@@ -157,3 +221,14 @@ export async function acikIstisnaSayisi(s: Sunucu): Promise<number> {
   return (await s.sec<{ id: string }>('istisnalar', 'select=id&cozuldu_at=is.null&limit=200')).length
 }
 
+/** "Çıkış fişi: 14:05 · 2 kez" from a ticket's prints; null when none of that type. */
+export function fisSatiri(
+  basimlar: { tur: 'GIRIS' | 'CIKIS'; created_at: string }[],
+  tur: 'GIRIS' | 'CIKIS',
+  saat: (iso: string) => string,
+): string | null {
+  const bu = basimlar.filter((b) => b.tur === tur)
+  const son = bu[bu.length - 1]
+  if (!son) return null
+  return `${tur === 'GIRIS' ? 'Giriş fişi' : 'Çıkış fişi'}: ${saat(son.created_at)} · ${bu.length} kez`
+}

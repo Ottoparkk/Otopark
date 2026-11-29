@@ -14,6 +14,8 @@ import { Kayip } from './ekranlar/Kayip'
 import { Istisnalar } from './ekranlar/Istisnalar'
 import { Abonman, AbonmanDetay } from './ekranlar/Abonman'
 import { Profil } from './ekranlar/Profil'
+import { Bildirimler } from './ekranlar/Bildirimler'
+import { temaOku, temaUygula } from './tema'
 import { Sekmeler } from './parcalar'
 import './stil.css'
 
@@ -26,6 +28,8 @@ function depoAl(): Depo | null {
 }
 
 const depo = depoAl()
+// Koyu mod is per device (Profil), set before the first paint.
+temaUygula(temaOku(depo))
 const sunucu: Sunucu = sunucuKur({
   url: import.meta.env.VITE_SUPABASE_URL,
   anahtar: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
@@ -69,7 +73,8 @@ function Uygulama() {
 
   // Signed in: the screen plus the main app's bottom tabs (Personel: Gişe,
   // Abonman, Profil). Every other screen hangs off Gişe, as in the app.
-  const sekme = yol.ekran === 'abonman' || yol.ekran === 'abonmanDetay' ? 'abonman' : yol.ekran === 'profil' ? 'profil' : 'gise'
+  const sekme =
+    yol.ekran === 'abonman' || yol.ekran === 'abonmanDetay' ? 'abonman' : yol.ekran === 'profil' || yol.ekran === 'bildirimler' ? 'profil' : 'gise'
   return (
     <div class="kabuk">
       <Ekranlar yol={yol} o={o} />
@@ -98,6 +103,8 @@ function Ekranlar({ yol, o }: { yol: Yol; o: EkranOzellik }) {
       return <AbonmanDetay key={yol.id} {...o} id={yol.id} />
     case 'profil':
       return <Profil {...o} />
+    case 'bildirimler':
+      return <Bildirimler {...o} />
     default:
       return <Gise {...o} />
   }

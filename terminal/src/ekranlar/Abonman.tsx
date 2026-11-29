@@ -1,42 +1,257 @@
 import { useState } from 'preact/hooks'
-import { formatPlaka } from '../../../src/lib/plaka'
+import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
 import { formatTL, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
-import { formatTam, istanbulGun } from '../../../src/lib/dates'
-import { abonmanAra, abonmanGruplari, kalanRozeti, kisaTarih } from '../../../src/features/abonman/liste'
+import { formatTam, formatTarih, istanbulGun } from '../../../src/lib/dates'
+import { normalizeTel } from '../../../src/lib/telefon'
+import { ayinGunu, sonrakiYenileme } from '../../../src/lib/abonman'
+import { abonmanAra, abonmanGruplari, kalanRozeti, kisaTarih, type AbonmanSiralama } from '../../../src/features/abonman/liste'
 import { ODEME_ETIKET, type AbonmanDurum, type OdemeYontemi } from '../../../src/lib/types'
-import { Alan, Bilgi, Cip, Dugme, Ekran, Geri, Hata, Kart, OdemeCip, Rozet, Satir, YontemSecici, useTekSefer, useYukle } from '../parcalar'
-import { abonmanAl, abonmanTahsil, abonmanTahsilatlari, abonmanlar } from '../abonmanIslem'
+import {
+  Alan,
+  Bilgi,
+  Cip,
+  Dugme,
+  Ekran,
+  Geri,
+  Hata,
+  Kart,
+  OdemeCip,
+  Onay,
+  Rozet,
+  Satir,
+  YontemSecici,
+  useTekSefer,
+  useYukle,
+} from '../parcalar'
+import { SimgeAra } from '../simgeler'
+import {
+  abonmanAl,
+  abonmanEkle,
+  abonmanFormu,
+  abonmanTahsil,
+  abonmanTahsilatlari,
+  abonmanlar,
+  type AbonmanFormu,
+  type AbonmanGirdi,
+} from '../abonmanIslem'
 import type { EkranOzellik } from '../main'
 
-/** Abonman list like the main app's: Aktif / Doldu, search, grouped by payment day. */
+const SEKMELER: { value: AbonmanDurum; label: string; bos: string }[] = [
+  { value: 'AKTIF', label: 'Aktif', bos: 'Abonman yok' },
+  { value: 'DOLDU', label: 'Doldu', bos: 'Dolan abonman yok' },
+  { value: 'IPTAL', label: 'İptal', bos: 'İptal edilen abonman yok' },
+]
+const GUNLER = Array.from({ length: 31 }, (_, i) => i + 1)
+const FORM_ARACLARI = { normalizePlaka, plakaGecerli, parseTLToKurus, normalizeTel }
+
+// Remembered while the app is open, like the main app's useEkranDurumu.
+const durum: { filtre: AbonmanDurum; q: string; siralama: AbonmanSiralama } = { filtre: 'AKTIF', q: '', siralama: 'VARSAYILAN' }
+
+function bugununGunu(): number {
+  return Number(istanbulGun().slice(8, 10))
+}
+function bosForm(): AbonmanFormu {
+  return { plaka: '', ad: '', tel: '', ucret: '', gun: bugununGunu(), tutar: '', tutarElle: false, yontem: 'NAKIT' }
+}
+
+/**
+ * Abonmanlar, as the main app's AbonmanListe: "+" in the bar, Aktif / Doldu /
+ * İptal, search and order on one row, grouped by payment day. "+" asks in a
+ * form, the read-back sheet sends it (abonman_ekle with its first payment).
+ */
 export function Abonman({ s, git }: EkranOzellik) {
   const y = useYukle(() => abonmanlar(s), [], 60000)
-  const [filtre, setFiltre] = useState<AbonmanDurum>('AKTIF')
-  const [q, setQ] = useState('')
+  const [filtre, setFiltreH] = useState<AbonmanDurum>(durum.filtre)
+  const [q, setQH] = useState(durum.q)
+  const [siralama, setSiralamaH] = useState<AbonmanSiralama>(durum.siralama)
+  const [acik, setAcik] = useState(false)
+  const [form, setForm] = useState<AbonmanFormu>(bosForm)
+  const [hata, setHata] = useState<string | null>(null)
+  const [onay, setOnay] = useState<AbonmanGirdi | null>(null)
+  const [onayHata, setOnayHata] = useState<string | null>(null)
+  const [mesgul, calistir] = useTekSefer()
+
+  const setFiltre = (f: AbonmanDurum) => setFiltreH((durum.filtre = f))
+  const setQ = (v: string) => setQH((durum.q = v))
+  const setSiralama = (v: AbonmanSiralama) => setSiralamaH((durum.siralama = v))
+  const set = (yama: Partial<AbonmanFormu>) => {
+    setForm((f) => ({ ...f, ...yama }))
+    setHata(null)
+  }
+
   const bugun = istanbulGun()
-  const liste = abonmanAra(
-    (y.veri || []).filter((a) => a.durum === filtre),
-    q,
+  const liste = (y.veri || []).filter((a) => a.durum === filtre)
+  const gruplar = abonmanGruplari(abonmanAra(liste, q), filtre, siralama)
+  const bosMetni = (SEKMELER.find((x) => x.value === filtre) || { bos: 'Abonman yok' }).bos
+  const bitis = sonrakiYenileme(form.gun, bugun)
+
+  const arti = (
+    <button
+      type="button"
+      class="ust-arti"
+      aria-label="Abonman ekle"
+      title="Abonman ekle"
+      onClick={() => {
+        setForm(bosForm())
+        setHata(null)
+        setAcik(true)
+      }}
+    >
+      +
+    </button>
   )
-  const gruplar = abonmanGruplari(liste, filtre, 'VARSAYILAN')
+
+  if (acik) {
+    return (
+      <Ekran baslik="Yeni abonman" ust={<Geri metin="Vazgeç" onBas={() => setAcik(false)} />}>
+        <label class="alan">
+          <span class="alan-etiket">Plaka</span>
+          <input
+            class="alan-girdi plaka-girdi"
+            value={form.plaka}
+            placeholder="34ABC123"
+            maxLength={15}
+            autoCapitalize="characters"
+            autoComplete="off"
+            spellcheck={false}
+            onInput={(e) => set({ plaka: normalizePlaka(e.currentTarget.value) })}
+          />
+        </label>
+        <Alan etiket="Müşteri adı" value={form.ad} maxLength={80} onInput={(e) => set({ ad: e.currentTarget.value })} />
+        <Alan
+          etiket="Telefon (isteğe bağlı)"
+          value={form.tel}
+          inputMode="tel"
+          placeholder="5XXXXXXXXX"
+          maxLength={10}
+          onInput={(e) => set({ tel: e.currentTarget.value })}
+        />
+        <Alan etiket="Aylık ücret (₺)" value={form.ucret} inputMode="decimal" onInput={(e) => set({ ucret: e.currentTarget.value })} />
+        <label class="alan">
+          <span class="alan-etiket">Ödeme günü</span>
+          <select class="alan-girdi" value={String(form.gun)} onChange={(e) => set({ gun: Number(e.currentTarget.value) })}>
+            {GUNLER.map((n) => (
+              <option key={n} value={n}>
+                {ayinGunu(n)}
+              </option>
+            ))}
+          </select>
+          {bitis && <span class="alan-ipucu">Geçerli: bugün — {formatTarih(bitis)}</span>}
+        </label>
+        <div class="kart-ayrac" style={{ margin: '4px 0 14px' }} />
+        <p class="kart-baslik">İLK ÖDEME</p>
+        <Alan
+          etiket="Tutar (₺)"
+          value={form.tutarElle ? form.tutar : form.ucret}
+          inputMode="decimal"
+          onInput={(e) => set({ tutar: e.currentTarget.value, tutarElle: true })}
+        />
+        <YontemSecici deger={form.yontem} sec={(v) => set({ yontem: v })} />
+        <div style={{ marginTop: '12px' }}>
+          <Hata metin={hata} />
+        </div>
+        <Dugme
+          metin="Ekle"
+          buyuk
+          onBas={() => {
+            const r = abonmanFormu(form, FORM_ARACLARI)
+            if ('hata' in r) return setHata(r.hata)
+            setOnayHata(null)
+            setOnay(r.girdi)
+          }}
+        />
+        {onay && (
+          <Onay
+            baslik="Abonman eklensin mi?"
+            onayMetni="Ekle"
+            hata={onayHata}
+            mesgul={mesgul}
+            onVazgec={() => setOnay(null)}
+            onOnay={() =>
+              calistir(
+                () => abonmanEkle(s, onay),
+                () => {
+                  setOnay(null)
+                  setAcik(false)
+                  y.yenile()
+                },
+                (m) => setOnayHata(m || 'Abonman eklenemedi. Aynı plakada çakışan bir dönem olabilir.'),
+              )
+            }
+          >
+            <p class="buyuk-plaka">{formatPlaka(onay.plaka)}</p>
+            <p>
+              {formatTL(onay.ucret_kurus)} / ay · {ayinGunu(onay.yenileme_gunu)}
+            </p>
+            <p>{formatTarih(sonrakiYenileme(onay.yenileme_gunu, istanbulGun()) || '')} tarihine kadar geçerli.</p>
+            <p class="yazi-uyari">
+              {onay.tutar_kurus > 0 && onay.yontem
+                ? `İlk ödeme ${formatTL(onay.tutar_kurus)} · ${ODEME_ETIKET[onay.yontem]}`
+                : 'İlk ödeme alınmadı'}
+            </p>
+          </Onay>
+        )}
+      </Ekran>
+    )
+  }
+
   return (
-    <Ekran baslik="Abonman">
+    <Ekran baslik="Abonmanlar" ust={arti}>
       <div class="cipler">
-        {(['AKTIF', 'DOLDU'] as const).map((f) => (
-          <button key={f} type="button" class={filtre === f ? 'cip secili' : 'cip'} onClick={() => setFiltre(f)}>
-            {f === 'AKTIF' ? 'Aktif' : 'Doldu'}
+        {SEKMELER.map((f) => (
+          <button key={f.value} type="button" class={filtre === f.value ? 'cip secili' : 'cip'} onClick={() => setFiltre(f.value)}>
+            {f.label}
           </button>
         ))}
       </div>
-      <Alan etiket="Plaka ya da isim ara" value={q} autoComplete="off" onInput={(e) => setQ(e.currentTarget.value)} />
+      <div class="ara-sirala">
+        <label class="arama esnek">
+          <span class="arama-simge">
+            <SimgeAra boyut={20} />
+          </span>
+          <input
+            class="alan-girdi arama-girdi"
+            value={q}
+            aria-label="Plaka veya isim ara"
+            placeholder="Plaka, isim"
+            autoComplete="off"
+            spellcheck={false}
+            onInput={(e) => setQ(e.currentTarget.value)}
+          />
+        </label>
+        <select
+          class="alan-girdi sirala"
+          aria-label="Sıralama"
+          value={siralama}
+          onChange={(e) => setSiralama(e.currentTarget.value as AbonmanSiralama)}
+        >
+          <option value="VARSAYILAN">{filtre === 'AKTIF' ? 'Ödeme günü' : 'Bitiş tarihi'}</option>
+          <option value="ARTAN">Düşük → yüksek</option>
+          <option value="AZALAN">Yüksek → düşük</option>
+        </select>
+      </div>
       <Hata metin={y.hata} />
       {!y.veri && !y.hata && <Bilgi metin="Yükleniyor…" />}
-      {y.veri && liste.length === 0 && <Bilgi metin={filtre === 'AKTIF' ? 'Abonman yok.' : 'Dolan abonman yok.'} />}
+      {y.veri && liste.length === 0 && (
+        <div class="bos">
+          <p class="bos-baslik">{bosMetni}</p>
+          {filtre === 'AKTIF' && <p class="kucuk">Aylık müşterileri buradan ekleyin; girişte tanınırlar.</p>}
+        </div>
+      )}
+      {y.veri && liste.length > 0 && gruplar.length === 0 && (
+        <div class="bos">
+          <p class="bos-baslik">Sonuç yok</p>
+          <p class="kucuk">Başka bir plaka ya da isim deneyin.</p>
+        </div>
+      )}
       {gruplar.map((g) => (
         <div key={String(g.gun)}>
           {g.gun !== null && (
-            <p class="bolum">
-              Ayın {g.gun}. günü · {g.adet} abonman
+            <p class="bolum abonman-grup">
+              <span class="esnek">{ayinGunu(g.gun)}</span>
+              <span class="abonman-grup-ozet">
+                {g.adet} abonman · {formatTL(g.toplamKurus)}
+              </span>
             </p>
           )}
           {g.ogeler.map((a) => {
@@ -46,11 +261,11 @@ export function Abonman({ s, git }: EkranOzellik) {
                 <span class="esnek">
                   <span class="arac-plaka">{formatPlaka(a.plaka)}</span>
                   <span class="arac-alt" style={{ display: 'block' }}>
-                    {a.musteri_ad} · bitiş {kisaTarih(a.bitis)}
+                    {a.musteri_ad || 'İsimsiz'} · {kisaTarih(a.baslangic)} → {kisaTarih(a.bitis)}
                   </span>
                   {rozet && <Rozet metin={rozet} ton="uyari" />}
                 </span>
-                <span class="arac-sag">{formatTL(a.ucret_kurus, { decimals: 0 })}</span>
+                <span class="arac-sag">{formatTL(a.ucret_kurus)}</span>
               </button>
             )
           })}

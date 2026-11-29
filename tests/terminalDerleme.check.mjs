@@ -85,6 +85,43 @@ if (htmlVar) {
   const cssBoyut = gz(css)
   esit(`JS ≤ 100 KB gzip (${jsBoyut})`, jsBoyut <= 102400, true)
   esit(`CSS ≤ 15 KB gzip (${cssBoyut})`, cssBoyut <= 15360, true)
+
+  // Owner 29.11: no parking spots on the terminal (the main app keeps them for now).
+  const butunJs = js.map((f) => readFileSync(f, 'utf8')).join(' ')
+  for (const y of ['park_yeri_durumu', 'bilet_yer_degistir', 'rezervasyonlar', 'Park yeri']) esit(`terminalde yok: ${y}`, butunJs.includes(y), false)
+
+  // Owner 29.11: "Add to Home Screen" opens the terminal like an app (Chrome 56
+  // reads the manifest: full screen, upright). Still no service worker.
+  esit('index.html manifest bağlar', /<link rel="manifest" href="\/Otopark\/terminal\/manifest\.webmanifest"/.test(html), true)
+  const mYol = join(kokYol, 'manifest.webmanifest')
+  esit('manifest dosyası var', existsSync(mYol), true)
+  if (existsSync(mYol)) {
+    let m = null
+    try {
+      m = JSON.parse(readFileSync(mYol, 'utf8'))
+    } catch (e) {
+      m = null
+    }
+    esit('manifest JSON', m !== null, true)
+    if (m) {
+      esit('manifest kapsamı', [m.start_url, m.scope, m.display, m.orientation, m.lang], [
+        '/Otopark/terminal/',
+        '/Otopark/terminal/',
+        'standalone',
+        'portrait',
+        'tr',
+      ])
+      esit('manifest adı', Boolean(m.name && m.short_name), true)
+      const ikonlar = Array.isArray(m.icons) ? m.icons : []
+      esit('192 px ikon var', ikonlar.some((i) => i.sizes === '192x192'), true)
+      // Icons are the main app's, served next to it on Pages (dist/icons).
+      const distKok = join(kokYol, '..')
+      for (const i of ikonlar) {
+        const yol = new URL(i.src, 'https://x/Otopark/terminal/').pathname.replace(/^\/Otopark\//, '')
+        esit(`ikon dosyası var: ${i.src}`, existsSync(join(distKok, yol)), true)
+      }
+    }
+  }
 }
 
 // The main app's Workbox navigateFallback must not cover /Otopark/terminal/.
