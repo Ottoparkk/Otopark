@@ -4,6 +4,7 @@ import { useAyarlar } from '../gise/api'
 import { MenuKart } from './components'
 import {
   IconAbonman,
+  IconMisafir,
   IconAyar,
   IconCop,
   IconKisi,
@@ -67,6 +68,16 @@ export default function Panel() {
             icon={<IconAbonman size={22} />}
             baslik="Abonmanlar"
             aciklama="Aylık müşteriler ve tahsilat"
+          />
+          {/* 097 (owner 29.11): right under Abonmanlar — the other kind of
+              regular customer, a fixed price per visit. */}
+          <MenuKart
+            satir
+            to="/yonetim/misafir"
+            tone="success"
+            icon={<IconMisafir size={22} />}
+            baslik="Misafirler"
+            aciklama="Sabit ücretli plakalar"
           />
           {/* Each destination its own tile colour: four rows of the same grey
               turned the icon into decoration and the list read as four lines

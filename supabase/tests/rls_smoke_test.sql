@@ -14200,6 +14200,338 @@ end if;
 
 raise notice 'PASS 160: giriş modu boş anlaşmalı bilette ticari önizlemede ve düzeltmede reddedilir, yazılmaz';
 
+-- =====================================================================
+-- 161  097 Misafir listesi: yalnızca Yönetici görür ve yazar
+--      Personel ve onaysız kullanıcı sıfır satır görür, ekleyemez,
+--      değiştiremez, silemez. Plaka benzersiz, ücret ≥ 0; her yazım
+--      audit'e düşer.
+-- =====================================================================
+perform pg_temp.login(u_yonetici);
+insert into public.misafirler (plaka, musteri_ad, musteri_tel, ucret_kurus, notlar)
+values ('ZZ161MS1', 'Misafir Bir', '5321234567', 5000, 'Deneme 161')
+returning id into v_id;
+perform pg_temp.logout();
+if (select olusturan from public.misafirler where id = v_id) is distinct from u_yonetici then
+  raise exception 'FAIL 161a: misafiri ekleyen kaydedilmedi';
+end if;
+
+-- (b) Personel: görmez, ekleyemez, değiştiremez, silemez.
+perform pg_temp.login(u_personel);
+select count(*) into v_n from public.misafirler;
+if v_n <> 0 then raise exception 'FAIL 161b: Personel misafir listesini görüyor (%)', v_n; end if;
+begin
+  insert into public.misafirler (plaka, ucret_kurus) values ('ZZ161PR1', 0);
+  raise exception 'FAIL 161b: Personel misafir ekledi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+update public.misafirler set ucret_kurus = 1 where id = v_id;
+delete from public.misafirler where id = v_id;
+perform pg_temp.logout();
+if (select ucret_kurus from public.misafirler where id = v_id) is distinct from 5000 then
+  raise exception 'FAIL 161b: Personel misafiri değiştirdi ya da sildi';
+end if;
+
+-- (c) Onaysız (PENDING, rol NULL) kullanıcı: sıfır satır, yazamaz.
+update public.profiles set rol = null, durum = 'PENDING' where id = u_pending;
+perform pg_temp.login(u_pending);
+select count(*) into v_n from public.misafirler;
+if v_n <> 0 then raise exception 'FAIL 161c: PENDING misafir listesini görüyor'; end if;
+begin
+  insert into public.misafirler (plaka, ucret_kurus) values ('ZZ161PN1', 0);
+  raise exception 'FAIL 161c: PENDING misafir ekledi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+perform pg_temp.logout();
+
+-- (d) Aynı plaka ikinci kez eklenemez; geçersiz plaka ve eksi ücret reddedilir.
+perform pg_temp.login(u_yonetici);
+begin
+  insert into public.misafirler (plaka, ucret_kurus) values ('ZZ161MS1', 100);
+  raise exception 'FAIL 161d: aynı plaka iki kez misafir eklendi';
+exception when unique_violation then null;
+end;
+begin
+  insert into public.misafirler (plaka, ucret_kurus) values ('zz 161', 100);
+  raise exception 'FAIL 161d: geçersiz plaka kabul edildi';
+exception when check_violation then null;
+end;
+begin
+  insert into public.misafirler (plaka, ucret_kurus) values ('ZZ161EK1', -1);
+  raise exception 'FAIL 161d: eksi ücret kabul edildi';
+exception when check_violation then null;
+end;
+
+-- (e) Yönetici her alanı (plaka dahil) düzenler ve siler; her yazım audit'te.
+update public.misafirler
+   set plaka = 'ZZ161MS2', musteri_ad = 'Misafir İki', musteri_tel = null,
+       ucret_kurus = 7500, notlar = null
+ where id = v_id;
+perform pg_temp.logout();
+select * into v_rec from public.misafirler where id = v_id;
+if v_rec.plaka <> 'ZZ161MS2' or v_rec.musteri_ad <> 'Misafir İki'
+   or v_rec.musteri_tel is not null or v_rec.ucret_kurus <> 7500 then
+  raise exception 'FAIL 161e: Yönetici misafiri düzenleyemedi';
+end if;
+perform pg_temp.login(u_yonetici);
+delete from public.misafirler where id = v_id;
+perform pg_temp.logout();
+if exists (select 1 from public.misafirler where id = v_id) then
+  raise exception 'FAIL 161e: Yönetici misafiri silemedi';
+end if;
+select array_agg(action order by action) into v_liste
+  from public.audit_log where tablo = 'misafirler' and row_id = v_id;
+if v_liste is distinct from array['misafir_ekle', 'misafir_guncelle', 'misafir_sil'] then
+  raise exception 'FAIL 161e: misafir audit kayıtları eksik (%)', v_liste;
+end if;
+
+raise notice 'PASS 161: misafir listesini yalnızca Yönetici görür, ekler, düzenler (plaka dahil), siler; Personel/PENDING sıfır satır; plaka benzersiz; audit';
+
+-- =====================================================================
+-- 162  Misafir plakası girince bilet sabit ücreti alır
+--      Kaç saat kalırsa kalsın aynı ücret (aşım kararı beklenmez); yıkama
+--      üstüne eklenir; misafir sonradan değişse de içerideki bilet giriş
+--      anındaki ücretle kalır. Müşteri adı ve telefonu misafirden gelir.
+-- =====================================================================
+perform pg_temp.login(u_yonetici);
+insert into public.misafirler (plaka, musteri_ad, musteri_tel, ucret_kurus)
+values ('ZZ162MS1', 'Misafir Sabit', '5329876543', 5000)
+returning id into v_id;
+perform pg_temp.logout();
+
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ162MS1', gen_random_uuid());
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.misafir_kurus is distinct from 5000 or v_bt.abonman_id is not null then
+  raise exception 'FAIL 162a: misafir bileti sabit ücreti almadı (%)', v_bt.misafir_kurus;
+end if;
+if v_bt.musteri_ad is distinct from 'Misafir Sabit' or v_bt.musteri_tel is distinct from '5329876543' then
+  raise exception 'FAIL 162a: müşteri bilgisi misafirden gelmedi';
+end if;
+
+-- (b) 30 saat içeride: ücret yine 5000, aşım kararı beklenmez.
+update public.biletler set giris_at = now() - interval '30 hours' where id = v_bilet;
+select * into v_bt from public.biletler where id = v_bilet;
+if public.bilet_asim_bekliyor(v_bt, now()) then
+  raise exception 'FAIL 162b: misafir biletinde süre aşımı kararı bekleniyor';
+end if;
+perform pg_temp.login(u_personel);
+if public.bilet_ucret_onizle(v_bilet) is distinct from 5000 then
+  raise exception 'FAIL 162b: misafir ücreti süreyle değişti (%)', public.bilet_ucret_onizle(v_bilet);
+end if;
+select count(*) into v_n from public.bilet_asim_onizle(v_bilet);
+if v_n <> 0 then raise exception 'FAIL 162b: misafir biletinde aşım önizlemesi döndü'; end if;
+perform pg_temp.logout();
+
+-- (c) Misafirin ücreti değişir: içerideki bilet giriş anındaki ücretle kalır.
+perform pg_temp.login(u_yonetici);
+update public.misafirler set ucret_kurus = 9000 where id = v_id;
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+if public.bilet_ucret_onizle(v_bilet) is distinct from 5000 then
+  raise exception 'FAIL 162c: misafir düzenlenince içerideki bilet yeniden fiyatlandı';
+end if;
+
+-- (d) Yıkama sabit ücretin üstüne eklenir; çıkışta ikisi birden tahsil edilir.
+perform public.bilet_yikama(v_bilet, true);
+select * into v_rec from public.bilet_kapat(v_bilet, 'NAKIT');
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.yikama_kurus is null or v_bt.ucret_kurus is distinct from 5000 + v_bt.yikama_kurus
+   or (select coalesce(sum(tutar_kurus), 0) from public.tahsilatlar
+        where bilet_id = v_bilet and durum <> 'REDDEDILDI') is distinct from v_bt.ucret_kurus then
+  raise exception 'FAIL 162d: misafir + yıkama çıkışı yanlış (ücret %)', v_bt.ucret_kurus;
+end if;
+
+-- (e) Sonraki giriş yeni ücretle açılır.
+perform pg_temp.login(u_personel);
+v_bilet2 := public.bilet_ac('ZZ162MS1', gen_random_uuid());
+perform pg_temp.logout();
+if (select misafir_kurus from public.biletler where id = v_bilet2) is distinct from 9000 then
+  raise exception 'FAIL 162e: sonraki giriş misafirin yeni ücretini almadı';
+end if;
+
+-- (f) Bilet açılırken yazılan müşteri adı korunur.
+perform pg_temp.login(u_yonetici);
+insert into public.misafirler (plaka, musteri_ad, ucret_kurus) values ('ZZ162MS2', 'Listedeki Ad', 1000);
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac(p_plaka => 'ZZ162MS2', p_islem_id => gen_random_uuid(),
+                           p_musteri_ad => 'Kapıda Yazılan');
+perform pg_temp.logout();
+if (select musteri_ad from public.biletler where id = v_bilet) is distinct from 'Kapıda Yazılan' then
+  raise exception 'FAIL 162f: kapıda yazılan müşteri adı misafirinkiyle ezildi';
+end if;
+
+raise notice 'PASS 162: misafir girişi sabit ücreti bilete yazar; süre ve aşım ücreti değiştirmez; misafir düzenlemesi içerideki bileti etkilemez; yıkama üstüne eklenir';
+
+-- =====================================================================
+-- 163  0 TL misafir ödemesiz çıkar; kamera girişi de misafir ücretini alır;
+--      plakanın geçerli abonmanı varsa abonman geçerlidir.
+-- =====================================================================
+perform pg_temp.login(u_yonetici);
+insert into public.misafirler (plaka, ucret_kurus) values ('ZZ163MS0', 0);
+insert into public.misafirler (plaka, ucret_kurus) values ('ZZ163KM1', 2500);
+insert into public.misafirler (plaka, ucret_kurus) values ('ZZ163AB1', 4000);
+perform public.abonman_ekle('ZZ163AB1', 'X', null, 100000, 5, null, null, 100000, 'NAKIT');
+perform pg_temp.logout();
+
+-- (a) 0 TL: yöntemsiz kapanır, Onay'a satır düşmez.
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ163MS0', gen_random_uuid());
+select * into v_rec from public.bilet_kapat(v_bilet, null);
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.misafir_kurus is distinct from 0 or v_bt.durum = 'ACIK' or v_bt.ucret_kurus <> 0 then
+  raise exception 'FAIL 163a: 0 TL misafir ödemesiz çıkmadı (ücret %)', v_bt.ucret_kurus;
+end if;
+if exists (select 1 from public.tahsilatlar where bilet_id = v_bilet) then
+  raise exception 'FAIL 163a: 0 TL misafir için tahsilat satırı yazıldı';
+end if;
+
+-- (b) Kamera girişi misafir ücretini alır.
+perform pg_temp.kamera();
+select public.bilet_ac('ZZ163KM1', gen_random_uuid(), 'KAMERA', now()) into v_bilet;
+perform pg_temp.logout();
+if (select misafir_kurus from public.biletler where id = v_bilet) is distinct from 2500 then
+  raise exception 'FAIL 163b: kamera girişinde misafir ücreti yazılmadı';
+end if;
+
+-- (c) Hem abonman hem misafir: abonman geçerli, misafir ücreti yazılmaz.
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ163AB1', gen_random_uuid());
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.abonman_id is null or v_bt.misafir_kurus is not null then
+  raise exception 'FAIL 163c: abonmanlı misafirde abonman geçerli olmadı';
+end if;
+
+raise notice 'PASS 163: 0 TL misafir yöntemsiz ve tahsilatsız çıkar; kamera girişi misafir ücretini alır; abonman misafirden önce gelir';
+
+-- =====================================================================
+-- 164  Misafir biletinde anlaşmalı fiyat, ticari araç ve giriş fişi
+--      seçenekleri reddedilir; yalnızca yıkama vardır. Misafir ücreti
+--      biletin üstünde hiçbir yoldan değiştirilemez.
+-- =====================================================================
+perform pg_temp.login(u_yonetici);
+insert into public.misafirler (plaka, ucret_kurus) values ('ZZ164MS1', 3000);
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ164MS1', gen_random_uuid());
+begin
+  perform public.bilet_anlasma(v_bilet, 50000, 24);
+  raise exception 'FAIL 164a: misafir biletine anlaşmalı fiyat yazıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Misafir%' then raise exception 'FAIL 164a: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+begin
+  perform public.bilet_ticari(v_bilet, true);
+  raise exception 'FAIL 164b: misafir biletine ticari araç ücreti yazıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Misafir%' then raise exception 'FAIL 164b: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+begin
+  perform public.giris_fisi_bas(v_bilet, 'BELIRSIZ', null, null, null, false, false, true, null);
+  raise exception 'FAIL 164c: misafir biletinde giriş fişi modu seçildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Misafir%' then raise exception 'FAIL 164c: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+-- (d) Açık bilette bile misafir ücreti doğrudan değiştirilemez, sonradan da verilemez.
+begin
+  update public.biletler set misafir_kurus = 0 where id = v_bilet;
+  raise exception 'FAIL 164d: misafir ücreti bilette değiştirildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Misafir ücreti%' then raise exception 'FAIL 164d: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+perform pg_temp.login(u_personel);
+v_bilet2 := public.bilet_ac('ZZ164NM1', gen_random_uuid());
+perform pg_temp.logout();
+begin
+  update public.biletler set misafir_kurus = 0 where id = v_bilet2;
+  raise exception 'FAIL 164d: misafir olmayan bilete misafir ücreti verildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Misafir ücreti%' then raise exception 'FAIL 164d: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+
+-- (e) Çıkışı düzelt: ticari reddedilir, yıkama eklenir.
+perform pg_temp.login(u_personel);
+perform public.bilet_kapat(v_bilet, 'NAKIT');
+begin
+  perform public.bilet_cikis_duzelt(v_bilet, false, true, 'NAKIT', 'Deneme 164');
+  raise exception 'FAIL 164e: misafir biletine düzeltmede ticari eklendi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Misafir%' then raise exception 'FAIL 164e: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+perform public.bilet_cikis_duzelt(v_bilet, true, false, 'NAKIT', 'Deneme 164e');
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.ticari_kurus is not null or v_bt.yikama_kurus is null
+   or v_bt.ucret_kurus is distinct from 3000 + v_bt.yikama_kurus then
+  raise exception 'FAIL 164e: misafir düzeltmesi yanlış (ücret %)', v_bt.ucret_kurus;
+end if;
+
+raise notice 'PASS 164: misafir biletinde anlaşma, ticari ve giriş fişi modu reddedilir; misafir ücreti bilette değiştirilemez; düzeltmede yalnızca yıkama';
+
+-- =====================================================================
+-- 165  misafir_bul: kapıdaki personel plakanın misafir ücretini görür
+--      (listeyi görmeden); onaysız kullanıcı göremez.
+-- =====================================================================
+perform pg_temp.login(u_yonetici);
+insert into public.misafirler (plaka, musteri_ad, ucret_kurus) values ('ZZ165MS1', 'Kapı Misafiri', 4500);
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+select * into v_rec from public.misafir_bul('zz 165 ms1');
+if v_rec.ucret_kurus is distinct from 4500 or v_rec.musteri_ad is distinct from 'Kapı Misafiri' then
+  raise exception 'FAIL 165a: personel misafir ücretini göremedi';
+end if;
+select count(*) into v_n from public.misafir_bul('ZZ165YOK');
+if v_n <> 0 then raise exception 'FAIL 165a: listede olmayan plaka misafir döndü'; end if;
+perform pg_temp.logout();
+perform pg_temp.login(u_pending);
+begin
+  perform public.misafir_bul('ZZ165MS1');
+  raise exception 'FAIL 165b: PENDING misafir sorguladı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+perform pg_temp.logout();
+
+raise notice 'PASS 165: personel kapıda misafir ücretini görür, listeyi görmez; PENDING göremez';
+
+-- =====================================================================
+-- 166  097 yetkileri
+-- =====================================================================
+v_txt := 'public.misafir_bul(text)';
+if not has_function_privilege('authenticated', v_txt, 'execute')
+   or has_function_privilege('anon', v_txt, 'execute')
+   or has_function_privilege('service_role', v_txt, 'execute') then
+  raise exception 'FAIL 166: % yalnızca authenticated''a açık olmalı', v_txt;
+end if;
+foreach v_txt in array array[
+  'public.biletler_misafir_ac()', 'public.biletler_misafir_guard()',
+  'public.misafirler_audit()'] loop
+  if has_function_privilege('anon', v_txt, 'execute')
+     or has_function_privilege('authenticated', v_txt, 'execute')
+     or has_function_privilege('service_role', v_txt, 'execute') then
+    raise exception 'FAIL 166: % kimseye açık olmamalı', v_txt;
+  end if;
+end loop;
+if has_table_privilege('anon', 'public.misafirler', 'SELECT') then
+  raise exception 'FAIL 166: anon misafir listesini okuyabiliyor';
+end if;
+
+raise notice 'PASS 166: misafir_bul yalnızca giriş yapmışa açık; tetik fonksiyonları kimseye açık değil; anon tabloya erişemez';
+
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';
 

@@ -47,6 +47,7 @@ const VardiyaRaporu = lazy(() => import('./features/finans/VardiyaRaporu'))
 const GunRaporu = lazy(() => import('./features/finans/GunRaporu'))
 const AbonmanListe = lazy(() => import('./features/abonman/AbonmanListe'))
 const AbonmanDetay = lazy(() => import('./features/abonman/AbonmanDetay'))
+const MisafirListe = lazy(() => import('./features/misafir/MisafirListe'))
 const Hesaplar = lazy(() => import('./features/hesap/Hesaplar'))
 const HesapDetay = lazy(() => import('./features/hesap/HesapDetay'))
 const Istisnalar = lazy(() => import('./features/istisna/Istisnalar'))
@@ -193,6 +194,8 @@ export default function App() {
               <Route path="/yonetim/ayarlar" element={<OtoparkAyarlari />} />
               <Route path="/yonetim/kameralar" element={<Kameralar />} />
               <Route path="/yonetim/terminaller" element={<Terminaller />} />
+              {/* 097: guest plates — RLS on `misafirler` is Yönetici-only too. */}
+              <Route path="/yonetim/misafir" element={<MisafirListe />} />
 
               {/* Finans is its own section, but the same guard: every
                   table behind it is Yönetici-only in RLS. */}

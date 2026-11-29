@@ -38,6 +38,9 @@ assert.equal(ticariSecilebilir(b({ abonman_id: 'a1' })), false, 'abonmanda ticar
 assert.equal(ticariSecilebilir(b({ anlasma_kurus: 50000 })), false, 'elle anlaşmada ticari yok')
 assert.equal(ticariSecilebilir(b({ anlasma_kurus: 50000, giris_modu: 'ANLASMALI' })), false)
 assert.equal(ticariSecilebilir(b({ anlasma_kurus: 50000, giris_modu: 'PESIN' })), true, 'Peşin modunda var')
+assert.equal(ticariSecilebilir(b({ misafir_kurus: 5000 })), false, 'misafirde ticari yok (097)')
+assert.equal(ticariSecilebilir(b({ misafir_kurus: 0 })), false, '0 TL misafirde de ticari yok')
+assert.equal(baslangicDuzeltme(b({ misafir_kurus: 5000, ticari_kurus: 10000 })).ticari, false)
 
 // --- baslangicDuzeltme: biletteki hizmetler açık; yöntem her seferinde boştan (sahip 23.11)
 assert.deepEqual(baslangicDuzeltme(b()), { yikama: false, ticari: false, yontem: null, sebep: '' })

@@ -89,8 +89,10 @@ export function FisSayfasi({
   const { data: bilet } = useBilet(open ? biletId : undefined)
   const { data: ayar } = useAyarlar()
   const giris = tur === 'GIRIS'
-  // The modes are for an open ticket that pays; an abonman's entry fiş is plain.
-  const secenekli = giris && bilet?.durum === 'ACIK' && !bilet.abonman_id
+  // The modes are for an open ticket that pays the tariff; an abonman's and a
+  // guest's (097: fixed price, paid at exit) entry fiş is plain.
+  const secenekli =
+    giris && bilet?.durum === 'ACIK' && !bilet.abonman_id && bilet.misafir_kurus == null
   const { data: basimlar } = useFisBasimlari(biletId, open)
   // Owner 28.11: the bands are the ticket's own tariff's (0–2, 2–4…).
   const { data: tarife } = useBiletTarifesi(open && secenekli ? bilet?.tarife_id : undefined)

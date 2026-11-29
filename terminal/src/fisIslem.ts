@@ -27,7 +27,7 @@ export interface FisYardimcilari {
 export type FisBiletSatiri = FisBileti & { tarife_id: string | null; durum: string }
 
 const BILET_SUTUNLARI =
-  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,puan_kullanilan,tahsil_kurus,odeme_yontemi,abonman_id,yikama_kurus,ticari_kurus,anlasma_kurus,anlasma_bitis,ucretsiz_sebep,giris_modu,ticari_fiste,pesin_kurus,pesin_yontem,tarife_id,durum'
+  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,puan_kullanilan,tahsil_kurus,odeme_yontemi,abonman_id,misafir_kurus,yikama_kurus,ticari_kurus,anlasma_kurus,anlasma_bitis,ucretsiz_sebep,giris_modu,ticari_fiste,pesin_kurus,pesin_yontem,tarife_id,durum'
 
 /** giris_fisi_fiyatlari takes at most 12 minutes a call (094). */
 const FIYAT_PARCA = 12
@@ -64,8 +64,9 @@ export async function fisVerisi(s: Sunucu, biletId: string, y: FisYardimcilari):
   const fiyatlar = new Map<number, number>()
   const tarife = { yikama: null as number | null, ticari: null as number | null }
 
-  // Only an open ticket that pays gets the modes (as FisSayfasi).
-  if (bilet.durum !== 'ACIK' || bilet.abonman_id || !bilet.tarife_id) {
+  // Only an open ticket that pays the tariff gets the modes (as FisSayfasi);
+  // 097: a guest's fixed price is paid at exit.
+  if (bilet.durum !== 'ACIK' || bilet.abonman_id || bilet.misafir_kurus != null || !bilet.tarife_id) {
     return { bilet, otopark, secenekler: [], fiyatlar, sonAyar, tarife }
   }
   const [tarifeler, aktif] = await Promise.all([

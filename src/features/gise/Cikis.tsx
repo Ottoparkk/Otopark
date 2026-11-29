@@ -786,6 +786,16 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
               {tam?.yikama_kurus ? 'Abonman — otopark ücretsiz, oto yıkama alınır' : 'Abonman — ücretsiz çıkış'}
             </p>
           )}
+          {/* 097: a guest's fixed price, however long the stay. */}
+          {tam && tam.misafir_kurus != null && (
+            <p className="mt-3 rounded-field bg-success-soft px-3 py-2 text-body text-success tnum">
+              {tam.misafir_kurus === 0
+                ? tam.yikama_kurus
+                  ? 'Misafir — otopark ücretsiz, oto yıkama alınır'
+                  : 'Misafir — ücretsiz çıkış'
+                : `Misafir — sabit ${formatTL(tam.misafir_kurus)}`}
+            </p>
+          )}
 
           {/* 094: prepaid on the entry fiş; the amount above is what is left. */}
           {tam?.pesin_kurus ? (
@@ -1016,7 +1026,9 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
               <span className="mt-1 block">
                 {abonman
                   ? 'Abonman — ücretsiz çıkış.'
-                  : pesinKurus
+                  : tam?.misafir_kurus === 0
+                    ? 'Misafir — ücretsiz çıkış.'
+                    : pesinKurus
                     ? `Peşin ödendi (${formatTL(pesinKurus)}) — çıkış verilecek.`
                     : 'Ödenecek ücret yok — çıkış verilecek.'}
               </span>

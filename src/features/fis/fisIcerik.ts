@@ -58,6 +58,7 @@ export type FisBileti = Pick<
   | 'tahsil_kurus'
   | 'odeme_yontemi'
   | 'abonman_id'
+  | 'misafir_kurus'
   | 'yikama_kurus'
   | 'ticari_kurus'
   | 'anlasma_kurus'
@@ -96,7 +97,7 @@ const ODENDI: Record<OdemeYontemi, string> = {
 
 /** 094: the Ticari araç fee is charged without an anlaşma, or inside Peşin Ödeme. */
 function ticariUcrette(b: FisBileti): number {
-  if (b.abonman_id || !b.ticari_kurus) return 0
+  if (b.abonman_id || b.misafir_kurus != null || !b.ticari_kurus) return 0
   return b.anlasma_kurus == null || b.giris_modu === 'PESIN' ? b.ticari_kurus : 0
 }
 
@@ -142,6 +143,18 @@ export function girisFisi(g: GirisFisiGirdisi, a: FisAraclari): FisSatiri[] {
   }
 
   const yikama = b.yikama_kurus ?? 0
+
+  // 097: a guest pays one fixed price per visit (0 = nothing), wash on top.
+  if (b.misafir_kurus != null) {
+    if (b.misafir_kurus > 0) s.push({ t: 'satir', sol: 'Misafir ücreti', sag: a.tl(b.misafir_kurus) })
+    else s.push({ t: 'satir', sol: 'Misafir', sag: 'Ücret alınmaz' })
+    if (yikama) {
+      s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
+      s.push({ t: 'cizgi' })
+      s.push({ t: 'satir', sol: 'TOPLAM', sag: a.tl(b.misafir_kurus + yikama), kalin: true })
+    }
+    return [...s, ...son(g.basimAt, a)]
+  }
   const ticariGoster = b.ticari_fiste !== false
 
   if (b.giris_modu === 'PESIN') {
@@ -208,6 +221,8 @@ export function cikisFisi(g: CikisFisiGirdisi, a: FisAraclari): FisSatiri[] {
 
   if (b.abonman_id) {
     s.push({ t: 'satir', sol: 'Abonman', sag: 'Ücret alınmaz' })
+  } else if (b.misafir_kurus === 0 && !b.yikama_kurus && !b.ucretsiz_sebep) {
+    s.push({ t: 'satir', sol: 'Misafir', sag: 'Ücret alınmaz' })
   } else if (b.ucretsiz_sebep) {
     s.push({ t: 'satir', sol: 'Ücretsiz çıkış', sag: a.ucretsizEtiket(b.ucretsiz_sebep) ?? '' })
   } else if (b.ucret_kurus > 0) {
@@ -217,7 +232,10 @@ export function cikisFisi(g: CikisFisiGirdisi, a: FisAraclari): FisSatiri[] {
     const t = ticariUcrette(b)
     const ticari = t && t <= b.ucret_kurus - yikama ? t : 0
     const goster = ticari && b.ticari_fiste !== false ? ticari : 0
-    s.push({ t: 'satir', sol: 'Park ücreti', sag: a.tl(b.ucret_kurus - yikama - goster) })
+    // 097: a guest's fixed price is named as such (0 TL guest + wash: no line).
+    const otopark = b.ucret_kurus - yikama - goster
+    if (b.misafir_kurus == null) s.push({ t: 'satir', sol: 'Park ücreti', sag: a.tl(otopark) })
+    else if (otopark > 0) s.push({ t: 'satir', sol: 'Misafir ücreti', sag: a.tl(otopark) })
     if (goster) s.push({ t: 'satir', sol: 'Ticari araç', sag: a.tl(goster) })
     if (yikama) s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
     if (b.indirim_kurus > 0) s.push({ t: 'satir', sol: 'Puan indirimi', sag: a.tl(-b.indirim_kurus) })

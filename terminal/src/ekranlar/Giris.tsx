@@ -7,7 +7,7 @@ import { formatTel, normalizeTel, telGonderilebilir } from '../../../src/lib/tel
 import { girisSaatiSonucu, istanbulYerel } from '../../../src/features/gise/degistir'
 import type { AbonmanGecerlilik } from '../../../src/lib/types'
 import { AltBar, Bilgi, Ekran, Hata, Onay, useYukle } from '../parcalar'
-import { abonmanKontrol, girisAc, plakaOku, type OkumaSonucu } from '../girisIslem'
+import { abonmanKontrol, girisAc, misafirKontrol, plakaOku, type OkumaSonucu } from '../girisIslem'
 import { ticari, ticariUcreti, yikama, yikamaUcreti } from '../giseIslem'
 import { fotoHazirla } from '../foto'
 import type { EkranOzellik } from '../main'
@@ -47,6 +47,8 @@ export function Giris({ s, git }: EkranOzellik) {
   const [mesgul, setMesgul] = useState(false)
   const [hata, setHata] = useState<string | null>(null)
   const [abonman, setAbonman] = useState<{ plaka: string; a: AbonmanGecerlilik | null } | null>(null)
+  // 097: the plate's guest price, asked with the abonman (same rule as the app).
+  const [misafirY, setMisafirY] = useState<{ plaka: string; m: { ucret_kurus: number; musteri_ad: string } | null } | null>(null)
   const islemId = useRef(yeniKimlik())
 
   const yikamaTarife = useYukle(() => yikamaUcreti(s), [], 0)
@@ -63,15 +65,21 @@ export function Giris({ s, git }: EkranOzellik) {
         (a) => setAbonman({ plaka: normalize, a }),
         () => undefined,
       )
+      misafirKontrol(s, normalize).then(
+        (m) => setMisafirY({ plaka: normalize, m }),
+        () => undefined,
+      )
     }, 300)
     return () => window.clearTimeout(t)
   }, [normalize])
   const ab = abonman && abonman.plaka === normalize ? abonman.a : null
+  // Abonman wins when a plate is both (bilet_ac's rule).
+  const misafir = !(ab && ab.gecerli) && misafirY && misafirY.plaka === normalize ? misafirY.m : null
 
   const tarife = yikamaTarife.veri === undefined ? null : yikamaTarife.veri
-  // 093: Ticari araç — hidden for an abonman (owner 29.11).
+  // 093: Ticari araç — hidden for an abonman and a guest (owner 29.11).
   const ticariTarife = ticariTarifeY.veri === undefined ? null : ticariTarifeY.veri
-  const ticariGoster = ticariTarife !== null && !(ab && ab.gecerli)
+  const ticariGoster = ticariTarife !== null && !(ab && ab.gecerli) && misafir === null
 
   function fotoSecildi(e: Event) {
     const girdi = e.currentTarget as HTMLInputElement
@@ -226,6 +234,17 @@ export function Giris({ s, git }: EkranOzellik) {
           <span class="kucuk-not">Bu araç ücretsiz girer.</span>
         </p>
       )}
+      {misafir && (
+        <p class="kart kart-basari">
+          <b>Misafir</b>
+          {misafir.musteri_ad ? ` · ${misafir.musteri_ad}` : ''}
+          <span class="kucuk-not">
+            {misafir.ucret_kurus === 0
+              ? 'Bu araçtan ücret alınmaz.'
+              : `Kaç saat kalırsa kalsın ${formatTL(misafir.ucret_kurus)} alınır.`}
+          </span>
+        </p>
+      )}
 
       {saatYerel === null ? (
         <div class="satir-ust saat-satiri">
@@ -347,6 +366,11 @@ export function Giris({ s, git }: EkranOzellik) {
         >
           <p class="buyuk-plaka">{formatPlaka(onay.plaka)}</p>
           {ab && ab.gecerli && <p class="soluk">Abonman — ücretsiz</p>}
+          {misafir && (
+            <p class="soluk">
+              {misafir.ucret_kurus === 0 ? 'Misafir — ücretsiz' : `Misafir — ${formatTL(misafir.ucret_kurus)}`}
+            </p>
+          )}
           {yikamaAcik && tarife !== null && <p class="koyu">+ Oto yıkama {formatTL(tarife)}</p>}
           {ticariAcik && ticariGoster && ticariTarife !== null && <p class="koyu">+ Ticari araç {formatTL(ticariTarife)}</p>}
           {onay.saat && <p class="yazi-uyari koyu">Giriş {formatTam(onay.saat.iso)}</p>}

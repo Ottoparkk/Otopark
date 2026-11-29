@@ -393,6 +393,19 @@ export interface Abonman {
   created_at: string
 }
 
+/** 097: a guest plate — one fixed price per visit instead of the tariff. Yönetici only. */
+export interface Misafir {
+  id: string
+  plaka: string
+  musteri_ad: string
+  musteri_tel: string | null
+  /** Per visit, however long the stay; 0 = no payment. */
+  ucret_kurus: number
+  notlar: string | null
+  olusturan: string | null
+  created_at: string
+}
+
 export interface Rezervasyon {
   id: string
   park_yeri_id: string
@@ -443,6 +456,8 @@ export interface Bilet {
   /** 078: wash price locked onto the ticket when it was switched on; null = none. */
   yikama_kurus?: number | null
   yikama_at?: string | null
+  /** 097: a guest's fixed price, locked at entry (0 = no payment); null = not a guest. */
+  misafir_kurus?: number | null
   /** 093: Ticari araç fee locked onto the ticket; charged only without an abonman or anlaşma. */
   ticari_kurus?: number | null
   ticari_at?: string | null

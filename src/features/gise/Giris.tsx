@@ -27,6 +27,7 @@ import {
   usePuanDurumu,
   useBiletOkumaBagla,
 } from './api'
+import { useMisafirBul } from '../misafir/api'
 import { girisSaatiSonucu, istanbulYerel } from './degistir'
 import { ilkBosYer, yerSecenekEtiketi } from '../../lib/yerkodu'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
@@ -153,6 +154,11 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
     kontrolGecerli && Boolean(ayarlar?.puan_aktif),
   )
   const abonman = guncel ? abonmanCevap : undefined
+  // 097: a guest plate pays its fixed price (abonman wins when both).
+  const { data: misafirCevap } = useMisafirBul(kontrolPlaka, kontrolGecerli)
+  const misafir = guncel && !abonman?.gecerli ? (misafirCevap ?? null) : null
+  // Ticari araç is never added for an abonman nor a guest (owner 29.11).
+  const ticariYok = Boolean(abonman?.gecerli) || misafir !== null
   const puan = guncel ? puanCevap : undefined
 
   // Object URLs leak if they are not revoked; a gate phone stays open all day.
@@ -300,7 +306,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
         }
       }
       // 093: Ticari araç the same way — never for an abonman (owner 29.11).
-      if (ticariAcik && ticariTarife !== null && !abonman?.gecerli) {
+      if (ticariAcik && ticariTarife !== null && !ticariYok) {
         try {
           await biletTicari.mutateAsync({ bilet_id: id, acik: true })
         } catch (e) {
@@ -360,6 +366,19 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
             {abonman.musteri_ad ? ` · ${abonman.musteri_ad}` : ''}
             {abonman.bitis_tarihi ? ` · ${formatTarih(abonman.bitis_tarihi)} tarihine kadar` : ''}
             <span className="mt-0.5 block text-label opacity-80">Bu araç ücretsiz girer.</span>
+          </p>
+        )}
+
+        {/* 097: the guest's fixed price, before the ticket opens. */}
+        {misafir && (
+          <p className="rounded-card bg-success-soft px-4 py-3 text-body text-success">
+            <strong className="font-semibold">Misafir</strong>
+            {misafir.musteri_ad ? ` · ${misafir.musteri_ad}` : ''}
+            <span className="mt-0.5 block text-label opacity-80 tnum">
+              {misafir.ucret_kurus === 0
+                ? 'Bu araçtan ücret alınmaz.'
+                : `Kaç saat kalırsa kalsın ${formatTL(misafir.ucret_kurus)} alınır.`}
+            </span>
           </p>
         )}
 
@@ -495,7 +514,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
 
         {/* 093: Ticari araç, under Oto yıkama — only when the tariff has a
             price, and never for an abonman (owner 29.11). */}
-        {ticariTarife !== null && !abonman?.gecerli && (
+        {ticariTarife !== null && !ticariYok && (
           <TicariAnahtari
             acik={ticariAcik}
             kurus={ticariTarife}
@@ -563,13 +582,18 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
             <span className="mt-1 block">
               {yerKodu ? `Park yeri ${yerKodu}` : 'Yer atanmadı'}
               {abonman?.gecerli ? ' · Abonman — ücretsiz' : ''}
+              {misafir
+                ? misafir.ucret_kurus === 0
+                  ? ' · Misafir — ücretsiz'
+                  : ` · Misafir — ${formatTL(misafir.ucret_kurus)}`
+                : ''}
             </span>
             {yikamaAcik && yikamaTarife !== null && (
               <span className="mt-1 block font-semibold text-ink tnum">
                 + Oto yıkama {formatTL(yikamaTarife)}
               </span>
             )}
-            {ticariAcik && ticariTarife !== null && !abonman?.gecerli && (
+            {ticariAcik && ticariTarife !== null && !ticariYok && (
               <span className="mt-1 block font-semibold text-ink tnum">
                 + Ticari araç {formatTL(ticariTarife)}
               </span>

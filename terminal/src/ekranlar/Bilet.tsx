@@ -264,7 +264,9 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
           <p>
             {b.abonman_id
               ? 'Abonman — ücretsiz çıkış.'
-              : pesin
+              : b.misafir_kurus === 0
+                ? 'Misafir — ücretsiz çıkış.'
+                : pesin
                 ? `Peşin ödendi (${formatTL(pesin)}) — çıkış verilecek.`
                 : 'Ödenecek ücret yok — çıkış verilecek.'}
           </p>
@@ -516,6 +518,10 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
           <Satir k="Kameradan gelme" v={`${formatGoreceli(b.kaynak_zaman)} olayı, sonradan işlendi`} />
         )}
         {b.abonman_id && <Satir k="Abonman" v="Ücretsiz giriş" />}
+        {/* 097: the guest's fixed price, locked at entry. */}
+        {b.misafir_kurus != null && (
+          <Satir k="Misafir" v={b.misafir_kurus === 0 ? 'Ücret alınmaz' : `Sabit ${formatTL(b.misafir_kurus)}`} />
+        )}
         {b.kayip_bilet && <Satir k="Kayıp bilet" v="Evet" />}
         <div class="kart-ayrac" />
         <div class="satir-ust bolum-kalem">
@@ -657,8 +663,13 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
   const yikamaVar = !b.abonman_id || yikamaTarife !== null || Boolean(b.yikama_kurus)
   // 093: Ticari araç — never for an abonman, never on top of a deal (owner 29.11).
   // 094: Peşin Ödeme is a deal priced from the tariff — ticari counts there.
+  // 097: a guest pays one fixed price — no deal, no ticari, only the wash.
+  const misafir = b.misafir_kurus != null
   const ticariVar =
-    !b.abonman_id && (b.anlasma_kurus == null || b.giris_modu === 'PESIN') && (Boolean(b.ticari_kurus) || ticariTarife !== null)
+    !b.abonman_id &&
+    !misafir &&
+    (b.anlasma_kurus == null || b.giris_modu === 'PESIN') &&
+    (Boolean(b.ticari_kurus) || ticariTarife !== null)
   const anlasmaSaati = anlasmaSaat(Number(anlasmaSayi) || 0, anlasmaBirim)
   const otopark = ucret === null ? null : otoparkKurus(ucret, b.yikama_kurus, ticariUygulanan(b))
   const panelAcik = acik !== null && acik !== 'tahsil'
@@ -678,6 +689,15 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
           {sureMetni(b.giris_at)} · {formatGoreceli(b.giris_at)}
         </p>
         {b.abonman_id && <p class="not">{b.yikama_kurus ? 'Abonman — otopark ücretsiz, oto yıkama alınır' : 'Abonman — ücretsiz çıkış'}</p>}
+        {misafir && (
+          <p class="not">
+            {b.misafir_kurus === 0
+              ? b.yikama_kurus
+                ? 'Misafir — otopark ücretsiz, oto yıkama alınır'
+                : 'Misafir — ücretsiz çıkış'
+              : `Misafir — sabit ${formatTL(b.misafir_kurus || 0)}`}
+          </p>
+        )}
         {/* 094: prepaid on the entry fiş; the amount above is what is left. */}
         {pesin > 0 && (
           <p class="not">
@@ -740,7 +760,20 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
         <Kart>
           <p class="kart-baslik">HİZMETLER</p>
           {b.anlasma_kurus == null && (
-            <Satir k="Otopark" v={b.abonman_id ? 'Ücretsiz (abonman)' : otopark === null ? '—' : formatTL(otopark)} />
+            <Satir
+              k="Otopark"
+              v={
+                b.abonman_id
+                  ? 'Ücretsiz (abonman)'
+                  : b.misafir_kurus === 0
+                    ? 'Ücretsiz (misafir)'
+                    : misafir
+                      ? `${formatTL(b.misafir_kurus || 0)} (misafir)`
+                      : otopark === null
+                        ? '—'
+                        : formatTL(otopark)
+              }
+            />
           )}
           {asimD === 'BEKLIYOR' && asim && (
             <div class="ton-uyari" style={{ margin: '10px 0', padding: '10px 12px', borderRadius: '10px' }}>
@@ -757,6 +790,7 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
             <p class="kucuk">{asimD === 'TAM' ? 'Süre aşımı: tam ücret.' : 'Süre aşımı: ilk kademe.'}</p>
           )}
           {!b.abonman_id &&
+            !misafir &&
             (b.anlasma_kurus != null ? (
               <>
                 <Satir k={b.giris_modu === 'PESIN' ? 'Peşin süre' : 'Anlaşmalı fiyat'} v={formatTL(b.anlasma_kurus)} />

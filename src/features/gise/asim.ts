@@ -18,6 +18,8 @@ export interface AsimOnizleme {
 
 export interface AsimBilet {
   abonman_id: string | null
+  /** 097: a guest pays a fixed price — never an over-time decision. */
+  misafir_kurus?: number | null
   anlasma_kurus?: number | null
   asim_karar?: AsimKarar | null
   ucretsiz_sebep?: string | null
@@ -27,7 +29,14 @@ export interface AsimBilet {
 export function asimDurumu(b: AsimBilet, onizle: AsimOnizleme | null | undefined): AsimDurumu {
   if (b.asim_karar === 'TAM' || b.asim_karar === 'ILK') return b.asim_karar
   // Abonman, a deal, a free exit and a hand-set fee are each a decision already.
-  if (b.abonman_id || b.anlasma_kurus != null || b.ucretsiz_sebep || b.ucret_degistirildi) return 'YOK'
+  if (
+    b.abonman_id ||
+    b.misafir_kurus != null ||
+    b.anlasma_kurus != null ||
+    b.ucretsiz_sebep ||
+    b.ucret_degistirildi
+  )
+    return 'YOK'
   return onizle && onizle.tam_kurus > onizle.ilk_kurus ? 'BEKLIYOR' : 'YOK'
 }
 

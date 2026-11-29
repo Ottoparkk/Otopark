@@ -431,6 +431,11 @@ export function CikanKart({
               Abonman
             </Chip>
           )}
+          {bilet.misafir_kurus != null && (
+            <Chip size="sm" tone="success" className="shrink-0">
+              Misafir
+            </Chip>
+          )}
           {/* Whether this money counts is a bigger fact about the exit than
               how it was paid, so it sits ahead of the method chip — same
               order as the Finans list, which shows the same three states. */}
@@ -631,6 +636,13 @@ export function BiletBilgileri({ bilet, yerKod }: { bilet: Bilet; yerKod?: strin
         />
       )}
       {bilet.abonman_id && <Satir k="Abonman" v="Ücretsiz giriş" />}
+      {/* 097: the guest's fixed price, locked at entry. */}
+      {bilet.misafir_kurus != null && (
+        <Satir
+          k="Misafir"
+          v={bilet.misafir_kurus === 0 ? 'Ücret alınmaz' : `Sabit ${formatTL(bilet.misafir_kurus)}`}
+        />
+      )}
       {bilet.kayip_bilet && <Satir k="Kayıp bilet" v="Evet" />}
     </dl>
   )
@@ -898,9 +910,14 @@ export function HizmetlerKarti({
   const ticariAcik = Boolean(bilet.ticari_kurus)
   // 094: Peşin Ödeme is a deal priced from the tariff — ticari counts there.
   const pesinModu = bilet.giris_modu === 'PESIN'
-  const ticariGoster = !bilet.abonman_id && (!anlasmaVar || pesinModu) && (ticariAcik || ticariTarifeKurus !== null)
+  // 097: a guest pays one fixed price — no deal, no ticari, no over-time;
+  // only the wash (biletler_misafir_guard refuses the rest too).
+  const misafir = bilet.misafir_kurus != null
+  const ticariGoster =
+    !bilet.abonman_id && !misafir && (!anlasmaVar || pesinModu) && (ticariAcik || ticariTarifeKurus !== null)
   const ticariKurus = ticariUygulanan({
     abonman_id: bilet.abonman_id,
+    misafir_kurus: bilet.misafir_kurus ?? null,
     anlasma_kurus: bilet.anlasma_kurus ?? null,
     ticari_kurus: bilet.ticari_kurus ?? null,
     giris_modu: bilet.giris_modu ?? null,
@@ -917,17 +934,21 @@ export function HizmetlerKarti({
                 ? '—'
                 : bilet.abonman_id
                   ? 'Ücretsiz (abonman)'
-                  : formatTL(otoparkKurus(toplamKurus, bilet.yikama_kurus ?? null, ticariKurus))
+                  : bilet.misafir_kurus === 0
+                    ? 'Ücretsiz (misafir)'
+                    : misafir
+                      ? `${formatTL(bilet.misafir_kurus ?? 0)} (misafir)`
+                      : formatTL(otoparkKurus(toplamKurus, bilet.yikama_kurus ?? null, ticariKurus))
             }
           />
         </dl>
       )}
       {/* 082: past the first tier — the report and the decision. */}
-      {!anlasmaVar && !bilet.abonman_id && (
+      {!anlasmaVar && !bilet.abonman_id && !misafir && (
         <AsimBlogu bilet={bilet} onDegisti={onDegisti} className="mt-3" />
       )}
       {/* 080: no deal for an abonman car (the server refuses it too). */}
-      {!bilet.abonman_id && (
+      {!bilet.abonman_id && !misafir && (
         <div className={anlasmaVar ? 'mt-1' : 'mt-3'}>
           <AnlasmaBlogu bilet={bilet} onDegisti={onDegisti} />
         </div>
@@ -983,7 +1004,11 @@ export function HizmetlerKarti({
  */
 export function useAsim(bilet: Bilet | null | undefined): { durum: AsimDurumu; onizle: AsimOnizleme | null } {
   const aktif =
-    Boolean(bilet) && !bilet?.abonman_id && bilet?.anlasma_kurus == null && bilet?.durum !== 'IPTAL'
+    Boolean(bilet) &&
+    !bilet?.abonman_id &&
+    bilet?.misafir_kurus == null &&
+    bilet?.anlasma_kurus == null &&
+    bilet?.durum !== 'IPTAL'
   const q = useAsimOnizleme(bilet, aktif)
   return { durum: bilet ? asimDurumu(bilet, q.data) : 'YOK', onizle: q.data ?? null }
 }

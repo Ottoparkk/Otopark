@@ -192,6 +192,28 @@ assert.equal(sureMetni(1440 + 185), '1 gün 3 sa 5 dk')
   assert.ok(m.includes('Abonman | Ücret alınmaz'))
 }
 
+// ------------------------------------------- 097 misafir: sabit ücret, 0 TL
+{
+  const m = metin(girisFisi({ otopark, bilet: { ...temel, misafir_kurus: 5000 }, basimAt }, araclar))
+  yokMu(m, 'misafir giriş')
+  assert.ok(m.includes('Misafir ücreti | 50 ₺'), m)
+  assert.ok(!m.includes('TOPLAM'), 'yalnızca sabit ücrette toplam satırı gereksiz')
+  const my = metin(girisFisi({ otopark, bilet: { ...temel, misafir_kurus: 5000, yikama_kurus: 15000 }, basimAt }, araclar))
+  assert.ok(my.includes('Misafir ücreti | 50 ₺') && my.includes('Oto yıkama | 150 ₺'), my)
+  assert.ok(my.includes('TOPLAM | 200 ₺'), my)
+  const m0 = metin(girisFisi({ otopark, bilet: { ...temel, misafir_kurus: 0 }, basimAt }, araclar))
+  assert.ok(m0.includes('Misafir | Ücret alınmaz'), m0)
+
+  const kapali = { ...temel, cikis_at: ist('2026-11-28T16:12') }
+  const c = { ...kapali, misafir_kurus: 5000, ucret_kurus: 20000, yikama_kurus: 15000, tahsil_kurus: 20000, odeme_yontemi: 'NAKIT' }
+  const mc = metin(cikisFisi({ otopark, bilet: c, basimAt }, araclar))
+  assert.ok(mc.includes('Misafir ücreti | 50 ₺'), mc)
+  assert.ok(!mc.includes('Park ücreti'), mc)
+  assert.ok(mc.includes('Oto yıkama | 150 ₺') && mc.includes('TOPLAM | 200 ₺'), mc)
+  const mc0 = metin(cikisFisi({ otopark, bilet: { ...kapali, misafir_kurus: 0 }, basimAt }, araclar))
+  assert.ok(mc0.includes('Misafir | Ücret alınmaz') && mc0.includes('TOPLAM | 0 ₺'), mc0)
+}
+
 // ------------------------------------------------------- çıkış fişi, ödenmiş
 {
   const b = {

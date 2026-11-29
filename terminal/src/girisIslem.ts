@@ -43,6 +43,15 @@ export async function abonmanKontrol(s: Sunucu, plaka: string): Promise<AbonmanG
   return (r && r[0]) || null
 }
 
+/** 097: "Misafir" on the Giriş form — the plate's fixed price (misafir_bul, first row). */
+export async function misafirKontrol(
+  s: Sunucu,
+  plaka: string,
+): Promise<{ ucret_kurus: number; musteri_ad: string } | null> {
+  const r = await s.rpc<{ ucret_kurus: number; musteri_ad: string }[] | null>('misafir_bul', { p_plaka: plaka })
+  return (r && r[0]) || null
+}
+
 export async function plakaOku(s: Sunucu, okumaBase64: string): Promise<OkumaSonucu> {
   const g = await s.fn<PlakaOkumaSonuc & { hata?: string }>('plaka-oku', {
     foto_base64: okumaBase64,

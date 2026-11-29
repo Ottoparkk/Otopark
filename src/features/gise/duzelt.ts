@@ -13,7 +13,14 @@ import type { Bilet, OdemeYontemi } from '../../lib/types'
 
 type DuzeltBileti = Pick<
   Bilet,
-  'ucret_kurus' | 'odeme_yontemi' | 'yikama_kurus' | 'ticari_kurus' | 'abonman_id' | 'anlasma_kurus' | 'giris_modu'
+  | 'ucret_kurus'
+  | 'odeme_yontemi'
+  | 'yikama_kurus'
+  | 'ticari_kurus'
+  | 'abonman_id'
+  | 'misafir_kurus'
+  | 'anlasma_kurus'
+  | 'giris_modu'
 >
 
 export interface DuzeltSecimi {
@@ -34,10 +41,17 @@ export interface DuzeltOnizleme {
 
 /**
  * Can this ticket carry a Ticari araç fee? Not on an abonman, not on a hand
- * deal; yes on Peşin (093 / 094 — the server's `bilet_cikis_duzelt_hesap`).
+ * deal, not on a guest's fixed price (097, `biletler_misafir_guard`); yes on
+ * Peşin (093 / 094 — the server's `bilet_cikis_duzelt_hesap`).
  */
-export function ticariSecilebilir(b: Pick<Bilet, 'abonman_id' | 'anlasma_kurus' | 'giris_modu'>): boolean {
-  return !b.abonman_id && (b.anlasma_kurus == null || b.giris_modu === 'PESIN')
+export function ticariSecilebilir(
+  b: Pick<Bilet, 'abonman_id' | 'anlasma_kurus' | 'giris_modu'> & { misafir_kurus?: number | null },
+): boolean {
+  return (
+    !b.abonman_id &&
+    b.misafir_kurus == null &&
+    (b.anlasma_kurus == null || b.giris_modu === 'PESIN')
+  )
 }
 
 /** The ticket's services as they are now; the method starts empty. */

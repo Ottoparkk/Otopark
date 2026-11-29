@@ -114,6 +114,15 @@ export const IconAbonman = (p: IconProps) => (
   </Icon>
 )
 
+/** 097 Misafir: a person with a star — a welcomed guest, not staff (IconKisi). */
+export const IconMisafir = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="10" cy="8" r="3.6" />
+    <path d="M3.5 19.5a6.5 6.5 0 0 1 11.2-4.5" />
+    <path d="m18 13.2 1.1 2.2 2.4.35-1.75 1.7.42 2.4L18 18.7l-2.17 1.15.42-2.4-1.75-1.7 2.4-.35Z" />
+  </Icon>
+)
+
 export const IconPuan = (p: IconProps) => (
   <Icon {...p}>
     <path d="m12 3.5 2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8L3.5 9.7l5.9-.9Z" />

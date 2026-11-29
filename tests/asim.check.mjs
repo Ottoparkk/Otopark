@@ -25,6 +25,9 @@ assert.equal(asimDurumu({ ...normal, asim_karar: 'ILK' }, null), 'ILK')
 
 // Abonman, anlaşma, ücretsiz çıkış ve elle ücret kendileri bir karardır.
 assert.equal(asimDurumu({ ...normal, abonman_id: 'a1' }, asan), 'YOK')
+// 097: misafir sabit ücret öder; süre aşımı kararı yok (0 TL misafirde de).
+assert.equal(asimDurumu({ ...normal, misafir_kurus: 5000 }, asan), 'YOK')
+assert.equal(asimDurumu({ ...normal, misafir_kurus: 0 }, asan), 'YOK')
 assert.equal(asimDurumu({ ...normal, anlasma_kurus: 60000 }, asan), 'YOK')
 assert.equal(asimDurumu({ ...normal, ucretsiz_sebep: 'DIGER' }, asan), 'YOK')
 assert.equal(asimDurumu({ ...normal, ucret_degistirildi: true }, asan), 'YOK')

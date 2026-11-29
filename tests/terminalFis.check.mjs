@@ -86,7 +86,7 @@ const fiyatla = (args) => args.p_dakikalar.map((d) => ({ dakika: d, kurus: d * 1
 
 // --- fisVerisi (094): bilet, son giriş fişinin ayarı, aralık fiyatları, tarife ----------
 const SUTUNLAR =
-  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,puan_kullanilan,tahsil_kurus,odeme_yontemi,abonman_id,yikama_kurus,ticari_kurus,anlasma_kurus,anlasma_bitis,ucretsiz_sebep,giris_modu,ticari_fiste,pesin_kurus,pesin_yontem,tarife_id,durum'
+  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,puan_kullanilan,tahsil_kurus,odeme_yontemi,abonman_id,misafir_kurus,yikama_kurus,ticari_kurus,anlasma_kurus,anlasma_bitis,ucretsiz_sebep,giris_modu,ticari_fiste,pesin_kurus,pesin_yontem,tarife_id,durum'
 const AYAR = { mod: 'PESIN', dakika: 240, anlasma_kurus: null, anlasma_saat: null, yikama: false, ticari: false, ticari_fiste: null, pesin_yontem: 'NAKIT' }
 {
   const s = sahte({
@@ -123,6 +123,19 @@ const AYAR = { mod: 'PESIN', dakika: 240, anlasma_kurus: null, anlasma_saat: nul
   esit('abonmanda seçenek yok', v.secenekler, [])
   esit('abonmanda tarife/fiyat sorulmaz', adlar(s).some((a) => a === 'sec:tarifeler' || a === 'rpc:giris_fisi_fiyatlari'), false)
   esit('basılmamış: son ayar yok', v.sonAyar, null)
+}
+{
+  // 097: misafir sabit ücret öder, çıkışta; giriş fişi seçenekleri yok (0 TL'de de).
+  for (const ucret of [5000, 0]) {
+    const s = sahte({
+      'sec:biletler': [{ ...BILET, misafir_kurus: ucret }],
+      'sec:otopark_ayarlari': [{ ad: 'Merkez Otopark' }],
+      'sec:fis_basimlari': [],
+    })
+    const v = await fisVerisi(s, BILET.id, Y)
+    esit('misafirde seçenek yok', v.secenekler, [])
+    esit('misafirde tarife/fiyat sorulmaz', adlar(s).some((a) => a === 'sec:tarifeler' || a === 'rpc:giris_fisi_fiyatlari'), false)
+  }
 }
 {
   const s = sahte({

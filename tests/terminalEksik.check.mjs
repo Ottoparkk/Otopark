@@ -7,7 +7,7 @@
 import * as G from '../terminal/src/giseIslem.ts'
 import * as A from '../terminal/src/abonmanIslem.ts'
 import * as B from '../terminal/src/bildirimIslem.ts'
-import { girisAc, abonmanKontrol } from '../terminal/src/girisIslem.ts'
+import { girisAc, abonmanKontrol, misafirKontrol } from '../terminal/src/girisIslem.ts'
 import { temaOku, temaYaz } from '../terminal/src/tema.ts'
 import { normalizePlaka, plakaGecerli } from '../src/lib/plaka.ts'
 import { parseTLToKurus } from '../src/lib/money.ts'
@@ -130,6 +130,15 @@ esit('yer çağrıları yok', ['yerDurumu', 'doluYerler', 'yerDegistir', 'rezerv
   esit('abonman geçerli', await abonmanKontrol(s, '34AB1234'), { gecerli: true, musteri_ad: 'Kemal', bitis_tarihi: '2026-12-01' })
   esit('abonman sorgusu', s.kayit[0], ['rpc:abonman_gecerli_mi', { p_plaka: '34AB1234' }])
   esit('abonman yok', await abonmanKontrol(sahte({ 'rpc:abonman_gecerli_mi': [] }), '34AB1234'), null)
+}
+// 097: misafir — kapıda sabit ücret (misafir_bul, ilk satır; yoksa null).
+{
+  const s = sahte({ 'rpc:misafir_bul': [{ ucret_kurus: 5000, musteri_ad: 'Ayşe' }] })
+  esit('misafir', await misafirKontrol(s, '34AB1234'), { ucret_kurus: 5000, musteri_ad: 'Ayşe' })
+  esit('misafir sorgusu', s.kayit[0], ['rpc:misafir_bul', { p_plaka: '34AB1234' }])
+  esit('misafir değil', await misafirKontrol(sahte({ 'rpc:misafir_bul': [] }), '34AB1234'), null)
+  esit('misafir 0 TL', await misafirKontrol(sahte({ 'rpc:misafir_bul': [{ ucret_kurus: 0, musteri_ad: '' }] }), '34AB1234'),
+    { ucret_kurus: 0, musteri_ad: '' })
 }
 const GA = {
   normalizePlaka,

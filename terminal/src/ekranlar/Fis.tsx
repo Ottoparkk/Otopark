@@ -124,7 +124,13 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
     setBasildi(true)
   }, [yazdir])
 
-  const secenekli = !cikis && veri !== null && veri.bilet.durum === 'ACIK' && !veri.bilet.abonman_id
+  // 097: a guest pays its fixed price at exit — no modes, as FisSayfasi.
+  const secenekli =
+    !cikis &&
+    veri !== null &&
+    veri.bilet.durum === 'ACIK' &&
+    !veri.bilet.abonman_id &&
+    veri.bilet.misafir_kurus == null
   const sec: GirisSecimi | null = secim || (veri && secenekli ? baslangicSecimi(veri.bilet) : null)
   const am = anlasmaMetin || (sec ? anlasmaMetniOf(sec) : null)
 

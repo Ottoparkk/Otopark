@@ -44,11 +44,14 @@ export function otoparkKurus(toplamKurus: number, yikamaKurus: number | null | u
  */
 export function ticariUygulanan(b: {
   abonman_id: string | null
+  misafir_kurus?: number | null
   anlasma_kurus?: number | null
   ticari_kurus?: number | null
   giris_modu?: string | null
 }): number {
   if (b.abonman_id) return 0
+  // 097: a guest pays one fixed price; ticari is never added.
+  if (b.misafir_kurus != null) return 0
   // 094: Peşin Ödeme is an anlaşma priced from the tariff; ticari counts there.
   if (b.anlasma_kurus != null && b.giris_modu !== 'PESIN') return 0
   return b.ticari_kurus ?? 0

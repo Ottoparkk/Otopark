@@ -39,6 +39,9 @@ assert.equal(ticariUygulanan(tb({ ticari_kurus: 10000, anlasma_kurus: 30000 })),
 // 094: Peşin Ödeme de bir anlaşmadır ama ticari ücrete dahildir.
 assert.equal(ticariUygulanan(tb({ ticari_kurus: 10000, anlasma_kurus: 30000, giris_modu: 'PESIN' })), 10000)
 assert.equal(ticariUygulanan(tb({ ticari_kurus: 10000, anlasma_kurus: 30000, giris_modu: 'ANLASMALI' })), 0)
+// 097 Misafir: sabit ücret; ticari hiç alınmaz (0 TL misafirde de).
+assert.equal(ticariUygulanan(tb({ ticari_kurus: 10000, misafir_kurus: 5000 })), 0)
+assert.equal(ticariUygulanan(tb({ ticari_kurus: 10000, misafir_kurus: 0 })), 0)
 // "Otopark" satırı: toplamdan yıkama ve ticari düşülür.
 assert.equal(otoparkKurus(45000, 15000, 10000), 20000)
 assert.equal(otoparkKurus(5000, 15000, 10000), 0)
