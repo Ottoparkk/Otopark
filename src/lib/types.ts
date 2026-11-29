@@ -64,6 +64,9 @@ export type BildirimTur =
   | 'BILET_IPTAL_KARAR'
   | 'ODEME_BEKLIYOR'
   | 'KAMERA_GERI_ACILDI'
+  // 095: "Çıkışı düzelt" corrected a closed ticket's payment method or
+  // services. Yönetici-only.
+  | 'CIKIS_DUZELTILDI'
   // 057/058: the nightly camera summary (yesterday's entries / exits / staff
   // cards). Yönetici-only.
   | 'KAMERA_GUNLUK'
@@ -215,6 +218,8 @@ export const BILDIRIM_ETIKET: Record<BildirimTur, string> = {
   // "Araç çıkmadı" reopened a closed ticket — camera-closed (054) or any
   // other (060). The enum keeps its 054 name. Yönetici-only.
   KAMERA_GERI_ACILDI: 'Çıkış geri alındı',
+  // 095: payment method / wash / Ticari of a closed ticket corrected. Yönetici-only.
+  CIKIS_DUZELTILDI: 'Çıkış düzeltildi',
   // 058: nightly summary of yesterday's camera work. Yönetici-only.
   KAMERA_GUNLUK: 'Kamera günlük özeti',
   // 062: a new abonman, with who added it. Yönetici-only.
@@ -331,6 +336,8 @@ export interface Tarife {
   kademeler?: { dakika: number; kurus: number }[] | null
   /** 078: oto yıkama price; null = no wash offered (the switch is hidden). */
   yikama_kurus?: number | null
+  /** 093: Ticari araç surcharge; null = not offered (the switch is hidden). */
+  ticari_kurus?: number | null
   gecerli_baslangic: string
   gecerli_bitis: string | null
   olusturan: string | null
@@ -428,17 +435,30 @@ export interface PuanKurali {
   created_at: string
 }
 
+/** 094: the entry fiş's three modes (owner 29.11). */
+export type GirisModu = 'BELIRSIZ' | 'PESIN' | 'ANLASMALI'
+
 export interface Bilet {
   id: string
   /** 078: wash price locked onto the ticket when it was switched on; null = none. */
   yikama_kurus?: number | null
   yikama_at?: string | null
+  /** 093: Ticari araç fee locked onto the ticket; charged only without an abonman or anlaşma. */
+  ticari_kurus?: number | null
+  ticari_at?: string | null
   /** 080: agreed price for the deal time (entry → anlasma_bitis); null = none. */
   anlasma_kurus?: number | null
   anlasma_bitis?: string | null
   /** 080: when staff pressed "Fazla süreyi ekle"; null = extra time not charged. */
   anlasma_fazla_at?: string | null
   anlasma_bildirim_at?: string | null
+  /** 094: the entry fiş's mode (Belirsiz / Peşin Ödeme / Anlaşmalı); null = never chosen. */
+  giris_modu?: GirisModu | null
+  /** 094: money taken while the car is inside (fixed fee); goes to Onay, never closes the ticket. */
+  pesin_kurus?: number | null
+  pesin_yontem?: OdemeYontemi | null
+  /** 094: print the Ticari araç line on the fiş (the price counts either way). */
+  ticari_fiste?: boolean
   /** 082: past the first tier — 'TAM' full tariff price approved, 'ILK' first tier kept; null = not decided. */
   asim_karar?: 'TAM' | 'ILK' | null
   asim_karar_by?: string | null
@@ -528,6 +548,8 @@ export interface Tahsilat {
   vardiya_id: string | null
   iptal_of: string | null
   aciklama: string | null
+  /** 094: prepaid on the entry fiş (the car is still inside). */
+  pesin?: boolean
   created_by: string | null
   created_at: string
   /** Yönetici onayı. Finans yalnızca ONAYLANDI satırları sayar. */

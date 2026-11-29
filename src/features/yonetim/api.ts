@@ -296,6 +296,8 @@ export interface TarifeGirdi {
   kayip_bilet_kurus: number
   /** 078: oto yıkama price; null = no wash. */
   yikama_kurus: number | null
+  /** 093: Ticari araç surcharge; null = none. */
+  ticari_kurus: number | null
   /** 051: the bands, only for KADEMELI ({dakika: upper bound, kurus}). */
   kademeler: { dakika: number; kurus: number }[] | null
 }
@@ -324,6 +326,8 @@ export function useTarifeGuncelle() {
         ...(g.tur === 'KADEMELI' ? { p_kademeler: g.kademeler } : {}),
         // 078: always sent, so clearing the field turns the wash off.
         p_yikama_kurus: g.yikama_kurus,
+        // 093: always sent too, or saving a tariff would drop the price.
+        p_ticari_kurus: g.ticari_kurus,
       })
       if (error) throw error
     },

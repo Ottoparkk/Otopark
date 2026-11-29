@@ -9,8 +9,10 @@
 //
 // Gerçek dosyayı içe aktarır; lib/bilet.ts yalnızca `import type` kullanır.
 import {
+  cikisDuzeltilebilir,
   cikisGeriAlma,
   gosterilenUcret,
+  kalanBorc,
   kapaliBiletIslemYapabilir,
   sureBitisi,
   uzunKalan,
@@ -101,6 +103,21 @@ esit('geri al: elle, ödenmiş → sebepli', cikisGeriAlma(kapanmis('MOBIL', 500
 esit('geri al: manuel kaynak → sebepli', cikisGeriAlma(kapanmis('MANUEL', 2500)), 'SEBEPLI')
 esit('geri al: açık bilet → yok', cikisGeriAlma({ durum: 'ACIK', cikis_kaynak: null, tahsil_kurus: 0 }), null)
 esit('geri al: iptal → yok', cikisGeriAlma({ durum: 'IPTAL', cikis_kaynak: 'MOBIL', tahsil_kurus: 5000 }), null)
+// 094: kamera peşin bileti kapattı; tetik tahsil'i peşine yükseltir. Çıkışta
+// para alınmadıysa yine kameranın kutusu (peşin bilette kalır).
+esit('geri al: kamera, yalnızca peşin → eski kutu',
+  cikisGeriAlma({ durum: 'KAPALI', cikis_kaynak: 'KAMERA', tahsil_kurus: 30000, pesin_kurus: 30000 }), 'KAMERA')
+esit('geri al: kamera, peşin + kalan alınmış → sebepli',
+  cikisGeriAlma({ durum: 'KAPALI', cikis_kaynak: 'KAMERA', tahsil_kurus: 38000, pesin_kurus: 30000 }), 'SEBEPLI')
+
+// 094 kalanBorc: kapalı bilette hâlâ alınacak olan (ücret − puan − alınan).
+const kb = (o) => ({ durum: 'KAPALI', ucret_kurus: 0, indirim_kurus: 0, tahsil_kurus: 0, ...o })
+esit('kalan: ödenmemiş', kalanBorc(kb({ ucret_kurus: 20000 })), 20000)
+esit('kalan: ödenmiş', kalanBorc(kb({ ucret_kurus: 20000, tahsil_kurus: 20000 })), 0)
+esit('kalan: peşin + fazla süre', kalanBorc(kb({ ucret_kurus: 28000, tahsil_kurus: 20000 })), 8000)
+esit('kalan: puanla', kalanBorc(kb({ ucret_kurus: 20000, indirim_kurus: 5000, tahsil_kurus: 0 })), 15000)
+esit('kalan: ücretsiz', kalanBorc(kb({ ucret_kurus: 0 })), 0)
+esit('kalan: açık bilet yok', kalanBorc(kb({ durum: 'ACIK', ucret_kurus: 0 })), 0)
 
 // 067: Personel 3 günlük çıkışları OKUR ama yalnızca kendi açık vardiyasında
 // kapanmış bilette işlem yapar (tahsil, ücretsiz, geri alma — sunucu da
@@ -112,6 +129,24 @@ esit('işlem: Personel, başka vardiya', kapaliBiletIslemYapabilir({ kapatan_var
 esit('işlem: Personel, vardiyasız bilet', kapaliBiletIslemYapabilir({ kapatan_vardiya_id: null }, false, 'v1'), false)
 esit('işlem: Personel, açık vardiyası yok', kapaliBiletIslemYapabilir({ kapatan_vardiya_id: 'v1' }, false, null), false)
 esit('işlem: Personel, ikisi de boş', kapaliBiletIslemYapabilir({ kapatan_vardiya_id: null }, false, null), false)
+
+// 095 "Çıkışı düzelt": kapalı, borçsuz, ücretsiz çıkış verilmemiş, iptal
+// isteği beklemeyen bilet; kimin yapabileceği kapaliBiletIslemYapabilir ile
+// aynı. Sunucu (bilet_cikis_duzelt_hesap) aynısını yeniden denetler.
+const dz = (x = {}) => ({
+  durum: 'KAPALI', ucret_kurus: 40000, indirim_kurus: 0, tahsil_kurus: 40000,
+  ucretsiz_sebep: null, iptal_talebi_at: null, kapatan_vardiya_id: 'v1', ...x,
+})
+esit('düzelt: ödenmiş, kendi vardiyası', cikisDuzeltilebilir(dz(), false, 'v1'), true)
+esit('düzelt: ücretsiz abonman (0 ₺)', cikisDuzeltilebilir(dz({ ucret_kurus: 0, tahsil_kurus: 0 }), false, 'v1'), true)
+esit('düzelt: içeride', cikisDuzeltilebilir(dz({ durum: 'ACIK' }), false, 'v1'), false)
+esit('düzelt: iptal', cikisDuzeltilebilir(dz({ durum: 'IPTAL' }), true, 'v1'), false)
+esit('düzelt: borçlu', cikisDuzeltilebilir(dz({ tahsil_kurus: 0 }), false, 'v1'), false)
+esit('düzelt: peşin, kalan borç', cikisDuzeltilebilir(dz({ ucret_kurus: 70000, tahsil_kurus: 60000 }), false, 'v1'), false)
+esit('düzelt: ücretsiz çıkış', cikisDuzeltilebilir(dz({ ucret_kurus: 0, tahsil_kurus: 0, ucretsiz_sebep: 'DIGER' }), false, 'v1'), false)
+esit('düzelt: iptal isteği bekliyor', cikisDuzeltilebilir(dz({ iptal_talebi_at: '2026-11-29T10:00:00Z' }), true, null), false)
+esit('düzelt: Personel, başka vardiya', cikisDuzeltilebilir(dz({ kapatan_vardiya_id: 'v9' }), false, 'v1'), false)
+esit('düzelt: Yönetici, başka vardiya', cikisDuzeltilebilir(dz({ kapatan_vardiya_id: 'v9' }), true, null), true)
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

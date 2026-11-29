@@ -11,6 +11,7 @@ import {
   EkBilgiFormu,
   ekBilgiGonder,
   type EkBilgiler,
+  TicariAnahtari,
   YikamaAnahtari,
 } from './components'
 import {
@@ -18,7 +19,9 @@ import {
   useAbonmanKontrol,
   useAyarlar,
   useBiletAc,
+  useBiletTicari,
   useBiletYikama,
+  useTicariUcreti,
   useYikamaUcreti,
   useParkYeriDurumu,
   usePuanDurumu,
@@ -71,6 +74,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
   const [uyari, setUyari] = useState<string | null>(null)
   // 078: oto yıkama on this entry (shown only when the tariff offers one).
   const [yikamaAcik, setYikamaAcik] = useState(false)
+  const [ticariAcik, setTicariAcik] = useState(false) // 093
   // The confirmation box before the ticket opens, and the save in flight
   // (photo upload + ticket call — see kaydet).
   //
@@ -111,6 +115,8 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
   const biletAc = useBiletAc()
   const biletYikama = useBiletYikama()
   const yikamaTarife = useYikamaUcreti()
+  const biletTicari = useBiletTicari()
+  const ticariTarife = useTicariUcreti()
   const okumaBagla = useBiletOkumaBagla()
 
   const normalize = normalizePlaka(plaka)
@@ -173,6 +179,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
     setSebep('')
     setSaatHata(null)
     setYikamaAcik(false)
+    setTicariAcik(false)
     islemIdRef.current = crypto.randomUUID()
   }
 
@@ -290,6 +297,18 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
             e,
             'bağlantı hatası',
           )} Bilet detayından ekleyin.`
+        }
+      }
+      // 093: Ticari araç the same way — never for an abonman (owner 29.11).
+      if (ticariAcik && ticariTarife !== null && !abonman?.gecerli) {
+        try {
+          await biletTicari.mutateAsync({ bilet_id: id, acik: true })
+        } catch (e) {
+          const m = `Giriş kaydedildi, ticari araç ücreti eklenemedi: ${rpcErrorText(
+            e,
+            'bağlantı hatası',
+          )} Bilet detayından ekleyin.`
+          yikamaUyari = yikamaUyari ? `${yikamaUyari} ${m}` : m
         }
       }
       onayKapat()
@@ -474,6 +493,17 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
           />
         )}
 
+        {/* 093: Ticari araç, under Oto yıkama — only when the tariff has a
+            price, and never for an abonman (owner 29.11). */}
+        {ticariTarife !== null && !abonman?.gecerli && (
+          <TicariAnahtari
+            acik={ticariAcik}
+            kurus={ticariTarife}
+            zemin="surface"
+            onDegis={setTicariAcik}
+          />
+        )}
+
         {/* Optional, and placed after the plate and the camera on purpose: the
             fast path is plate → Girişi Kaydet, and "Girişi Kaydet" lives in the
             floating bar, so nothing here can push the primary action off
@@ -537,6 +567,11 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
             {yikamaAcik && yikamaTarife !== null && (
               <span className="mt-1 block font-semibold text-ink tnum">
                 + Oto yıkama {formatTL(yikamaTarife)}
+              </span>
+            )}
+            {ticariAcik && ticariTarife !== null && !abonman?.gecerli && (
+              <span className="mt-1 block font-semibold text-ink tnum">
+                + Ticari araç {formatTL(ticariTarife)}
               </span>
             )}
             {/* Read back like the plate: this time sets the fee. */}

@@ -11,7 +11,7 @@ import { anlasmaBittiUyarisi } from '../../../src/features/gise/anlasma'
 import { ICERIDE_SAYFA, icerideGorunen } from '../../../src/features/gise/iceride'
 import { fisAdaylari } from '../../../src/features/fis/fisIste'
 import { ODEME_DURUM_ETIKET, ODEME_ETIKET, type AcikBilet, type Kaynak } from '../../../src/lib/types'
-import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeUyari, SimgeYikama } from '../simgeler'
+import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeYikama } from '../simgeler'
 import { Bilgi, Ekran, Geri, Hata, Kart, Rozet, useYukle } from '../parcalar'
 import { benKimim, type Ben } from '../oturumIslem'
 import {
@@ -21,6 +21,7 @@ import {
   cikanlar,
   CIKAN_SAYFA,
   girisFisleri,
+  icerideAra,
   gunlukOzet,
   terkEsikSaat,
   vardiyamId,
@@ -63,20 +64,6 @@ export function Yapan({ id, kaynak, adlar }: { id: string | null; kaynak: Kaynak
     )
   }
   return <>{olusturanAdi(id, kaynak, adlar)}</>
-}
-
-/** The main app's DolulukRozeti, in the top bar. */
-function DolulukRozeti({ dolu, kapasite }: { dolu: number; kapasite: number }) {
-  const yuzde = kapasite > 0 ? Math.min(100, Math.round((dolu / kapasite) * 100)) : 0
-  const dolmak = yuzde >= 90
-  return (
-    <span class={dolmak ? 'doluluk-rozet doluluk-dolmak' : 'doluluk-rozet'}>
-      {dolmak ? <SimgeUyari boyut={14} /> : <SimgeAraba boyut={14} />}
-      <span style={{ marginLeft: '5px' }}>
-        {dolu}/{kapasite}
-      </span>
-    </span>
-  )
 }
 
 /**
@@ -132,21 +119,24 @@ export function Gise({ s, git }: EkranOzellik) {
     })
   }, [])
 
-  // Typing waits 300 ms before asking the server; a new search starts the
-  // lists from the top again.
+  // Owner 29.11 (search was slow): İçeride filters on every key from the
+  // list already here (icerideAra, the server's own rule); the first letter
+  // refreshes that list once so a car that just came in is found too.
+  // Çıkanlar still asks the server, 300 ms after typing stops.
   function aramaYaz(q: string) {
+    if (!sorgu.trim() && q.trim()) iceride.yenile()
     setSorgu(q)
+    setIcerdeAdet(ICERIDE_SAYFA)
     window.clearTimeout(zaman.current)
     zaman.current = window.setTimeout(() => {
       setAranan(q.trim())
-      setIcerdeAdet(ICERIDE_SAYFA)
       setCikanSayfa(1)
     }, 300)
   }
 
   const ozet = useYukle(() => gunlukOzet(s), [], 30000)
   const istisna = useYukle(() => acikIstisnaSayisi(s), [], 60000)
-  const iceride = useYukle(() => acikBiletler(s, aranan), [aranan])
+  const iceride = useYukle(() => acikBiletler(s, ''), [])
   const esik = useYukle(() => terkEsikSaat(s), [], 600000)
   const vardiyam = useYukle(() => vardiyamId(s), [], 60000)
   const adlar = useYukle(() => adlarAl(s), [], 300000)
@@ -171,14 +161,16 @@ export function Gise({ s, git }: EkranOzellik) {
   )
 
   // 088: camera entries of the last hour with no entry fiş yet → "Fiş ver".
-  const icerideListe = iceride.veri || []
-  const adaylar = fisAdaylari(icerideListe, Date.now())
+  // From the whole list, so typing never re-asks which have a fiş.
+  const tumIceride = iceride.veri || []
+  const icerideListe = icerideAra(tumIceride, sorgu, normalizePlaka)
+  const adaylar = fisAdaylari(tumIceride, Date.now())
   const fisli = useYukle(() => girisFisleri(s, adaylar), [adaylar.join(',')], 30000)
   const fisliler = fisli.veri
   const fisIste = fisliler ? adaylar.filter((id) => fisliler.indexOf(id) < 0) : []
 
   const esikSaat = esik.veri === undefined ? null : esik.veri
-  const icerde = icerideGorunen(icerideListe, icerdeAdet, aranan !== '', (b) => uzunKalan(b, esikSaat))
+  const icerde = icerideGorunen(icerideListe, icerdeAdet, sorgu.trim() !== '', (b) => uzunKalan(b, esikSaat))
   const ad = adlar.veri || new Map<string, string>()
   const o = ozet.veri
   const yuzde = o && o.kapasite > 0 ? Math.min(100, Math.round((o.doluluk / o.kapasite) * 100)) : 0
@@ -190,12 +182,8 @@ export function Gise({ s, git }: EkranOzellik) {
   return (
     <Ekran
       baslik="Gişe"
-      ust={
-        <span class="ust-sag">
-          {o && <DolulukRozeti dolu={o.doluluk} kapasite={o.kapasite} />}
-          <Geri metin="Devral" onBas={() => git({ ekran: 'pin' })} />
-        </span>
-      }
+      // Owner 29.11: no occupancy badge in the top bar; the Doluluk card says it.
+      ust={<Geri metin="Devral" onBas={() => git({ ekran: 'pin' })} />}
     >
       <p class="serit">{ben ? `Vardiyada: ${ben.ad_soyad}` : 'Vardiya'}</p>
       <Hata metin={benHata} />
@@ -430,7 +418,8 @@ function CikanSatir({
   git: EkranOzellik['git']
 }) {
   const borc = b.ucret_kurus - b.indirim_kurus
-  const alindi = b.tahsil_kurus > 0
+  // 094: "taken" = all of it; a prepaid ticket can still owe its extra time.
+  const alindi = b.tahsil_kurus > 0 && b.tahsil_kurus >= borc
   const bedava = borc === 0
   const toplanacak = !bedava && !alindi && kapaliBiletIslemYapabilir(b, false, vardiyam)
   return (

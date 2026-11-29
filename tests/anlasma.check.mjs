@@ -33,6 +33,18 @@ assert.equal(anlasmaSaatGecerli(Number.NaN), false)
 assert.equal(anlasmaBitis(giris, 72).toISOString(), '2026-11-30T10:03:00.000Z')
 // Ekranda İstanbul saatiyle, cihazın saat diliminden bağımsız.
 assert.equal(bitisMetni(anlasmaBitis(giris, 72)), '30.11 13:03')
+// P2 terminal: Chrome 56 has no Intl formatToParts (Chrome 57+). The Tahsilat
+// screen of a ticket with a deal end (every Peşin ticket, 094) went blank.
+{
+  const asil = Intl.DateTimeFormat.prototype.formatToParts
+  delete Intl.DateTimeFormat.prototype.formatToParts
+  try {
+    assert.equal(bitisMetni(anlasmaBitis(giris, 72)), '30.11 13:03')
+    assert.equal(bitisMetni('2026-12-31T21:30:00.000Z'), '01.01 00:30')
+  } finally {
+    Intl.DateTimeFormat.prototype.formatToParts = asil
+  }
+}
 
 const bitis = anlasmaBitis(giris, 72).toISOString()
 

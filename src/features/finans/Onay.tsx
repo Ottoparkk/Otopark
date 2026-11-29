@@ -288,7 +288,8 @@ export default function Onay() {
                         <p className="truncate text-body font-semibold text-ink">
                           {k.etiket ? formatPlaka(k.etiket) : 'Kaydı silinmiş'}
                           <span className="ml-2 text-label font-medium text-faint">
-                            {k.tur === 'BILET' ? 'Bilet' : 'Abonman'}
+                            {/* 094: a prepayment on the entry fiş — the car may still be inside. */}
+                            {k.tur === 'ABONMAN' ? 'Abonman' : k.aciklama?.startsWith('Peşin ödeme') ? 'Peşin' : k.aciklama === 'Çıkış düzeltildi' ? 'Düzeltme' : 'Bilet'}
                           </span>
                         </p>
                         <p className="mt-0.5 text-label text-faint">

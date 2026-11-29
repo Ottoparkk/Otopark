@@ -16,6 +16,7 @@ import {
   useFotoUrl,
   useUcretOnizleme,
   useYerKodlari,
+  useTicariUcreti,
   useYikamaUcreti,
 } from './api'
 import { PlakaInput } from '../../components/ui/PlakaInput'
@@ -37,10 +38,11 @@ import { formatTL } from '../../lib/money'
 import { sureMetni } from '../../lib/sure'
 import {
   biletBorcu,
+  cikisDuzeltilebilir,
   cikisGeriAlma,
   gosterilenUcret,
+  kalanBorc,
   kapaliBiletIslemYapabilir,
-  odemeAlindi,
   sureBitisi,
 } from '../../lib/bilet'
 import { useVardiyaOzetim } from '../vardiya/api'
@@ -58,6 +60,7 @@ import { FisSayfasi } from '../fis/FisSayfasi'
 import { useFisBasimlari, useFisYazdirir, type FisTur } from '../fis/api'
 import { sonradanUcretsizMi } from '../../lib/ucretsiz'
 import { UcretsizCikisPencereleri, type UcretsizGonderim } from './UcretsizCikis'
+import { CikisDuzeltSayfasi } from './CikisDuzeltSayfasi'
 
 /**
  * Full history of one ticket. Reached from the vehicles list, Finans and
@@ -103,6 +106,8 @@ export default function BiletDetay() {
   const yazici = useFisYazdirir()
   const { data: fisler = [] } = useFisBasimlari(id, yazici)
   const [fisSayfa, setFisSayfa] = useState<FisTur | null>(null)
+  // 095: "Çıkışı düzelt" sheet.
+  const [duzeltAcik, setDuzeltAcik] = useState(false)
   // An open ticket's stored fee is 0 until exit; the live price is the
   // server's, the same one Tahsilat shows. Not fetched for a closed ticket.
   const { data: canliUcret } = useUcretOnizleme(bilet?.durum === 'ACIK' ? bilet : null)
@@ -110,6 +115,8 @@ export default function BiletDetay() {
   const { data: vardiyaOzet } = useVardiyaOzetim()
   // 078: the tariff's wash price; null hides the Hizmetler card's switch.
   const yikamaTarife = useYikamaUcreti()
+  // 093: the tariff's Ticari araç price; null hides its switch.
+  const ticariTarife = useTicariUcreti()
 
   if (isPending) {
     return (
@@ -134,10 +141,16 @@ export default function BiletDetay() {
   // waive and "Araç çıkmadı" stay own-shift (034 / 066 / 054 / 060 refuse the
   // rest). A button the server will refuse is not offered; a line says why.
   const islem = kapaliBiletIslemYapabilir(bilet, yonetici, vardiyaOzet?.vardiya_id)
-  const borcluKapali = bilet.durum === 'KAPALI' && borc > 0 && !odemeAlindi(bilet)
+  // 094: what is still owed — a prepaid ticket can owe its extra time.
+  const kalan = kalanBorc(bilet)
+  const borcluKapali = kalan > 0
+  // "Araç çıkmadı" reverses only exit money; a prepayment stays (060 / 094).
+  const iade = bilet.tahsil_kurus - (bilet.pesin_kurus ?? 0)
   const odenmedi = borcluKapali && islem
   const kameraKapatti = bilet.durum === 'KAPALI' && bilet.cikis_kaynak === 'KAMERA'
   const geriAlma = islem ? cikisGeriAlma(bilet) : null
+  // 095: closed, paid, not free, no İptal waiting; same people as above.
+  const duzeltilebilir = cikisDuzeltilebilir(bilet, yonetici, vardiyaOzet?.vardiya_id)
   const baskaVardiya = bilet.durum === 'KAPALI' && !islem
   // 088: entry fiş while inside; exit fiş once nothing is owed. A closed
   // ticket with a debt gets no button — "Ödeme topla" comes first, and there
@@ -215,14 +228,19 @@ export default function BiletDetay() {
         {/* 080: the card also carries the deal, so it shows for every open
             non-abonman ticket, with or without a wash price in the tariff. */}
         {acik && (!bilet.abonman_id || yikamaTarife !== null || bilet.yikama_kurus) ? (
-          <HizmetlerKarti bilet={bilet} toplamKurus={canliUcret} tarifeKurus={yikamaTarife} />
+          <HizmetlerKarti
+            bilet={bilet}
+            toplamKurus={canliUcret}
+            tarifeKurus={yikamaTarife}
+            ticariTarifeKurus={ticariTarife}
+          />
         ) : null}
 
         {baskaVardiya && (
           <p className="rounded-field bg-field px-3.5 py-3 text-body text-soft">
             {borcluKapali && (
               <>
-                <strong className="font-semibold text-warn">{formatTL(borc)}</strong> ödeme
+                <strong className="font-semibold text-warn">{formatTL(kalan)}</strong> ödeme
                 alınmadı.{' '}
               </>
             )}
@@ -242,7 +260,7 @@ export default function BiletDetay() {
               </p>
               <p className="mt-1 text-body text-soft">
                 {kameraKapatti ? 'Kamera aracın çıkışını gördü. ' : 'Araç borçlu çıktı. '}
-                <strong className="font-semibold text-ink">{formatTL(borc)}</strong> ödeme
+                <strong className="font-semibold text-ink">{formatTL(kalan)}</strong> ödeme
                 bekliyor. Toplanan ödeme Yönetici onayına gider.
               </p>
             </div>
@@ -271,7 +289,7 @@ export default function BiletDetay() {
                 setTahsilOnay(true)
               }}
             >
-              {formatTL(borc)} Ödeme topla
+              {formatTL(kalan)} Ödeme topla
             </Button>
 
             {/* 066: the other answer to "Ödeme topla" — nothing is owed after
@@ -292,33 +310,6 @@ export default function BiletDetay() {
               </Button>
             )}
           </Card>
-        )}
-
-        {/* The car never actually left — put it back inside with its first
-            entry time. 054: the camera closed it and no money was taken (it
-            waited at the gate) → today's box, no reason. 060 (owner,
-            2026-11-15): any other closed ticket — the exit was given to the
-            wrong car, or the debt was already collected → the box asks a
-            reason and reverses the payment. The server checks everything
-            again (own shift, no second open ticket for this plate). */}
-        {geriAlma && (
-          <Button
-            variant="soft"
-            block
-            onClick={() => {
-              if (geriAlma === 'KAMERA') {
-                setGeriAcHata(null)
-                setGeriAcOnay(true)
-                return
-              }
-              setGeriAlSebep('')
-              setGeriAlSebepHata(null)
-              setGeriAlHata(null)
-              setGeriAlOnay(true)
-            }}
-          >
-            Araç çıkmadı
-          </Button>
         )}
 
         {fisTuru && (
@@ -361,6 +352,60 @@ export default function BiletDetay() {
         />
 
         <BiletKimKarti bilet={bilet} />
+
+        {/* The car never actually left — put it back inside with its first
+            entry time. 054: the camera closed it and no money was taken (it
+            waited at the gate) → today's box, no reason. 060 (owner,
+            2026-11-15): any other closed ticket — the exit was given to the
+            wrong car, or the debt was already collected → the box asks a
+            reason and reverses the payment. The server checks everything
+            again (own shift, no second open ticket for this plate). Owner
+            29.11: at the bottom, under the cards — beside the fiş button it
+            was easy to tap by mistake. */}
+        {/* 095 (owner 29.11): "Çıkışı düzelt" — the exit fiş went out with the
+            wrong payment method or services. The exit stays; only those are
+            corrected, then the exit fiş is printed again. Above "Araç
+            çıkmadı", which undoes the exit itself. */}
+        {(duzeltilebilir || geriAlma) && (
+          <div className="space-y-2 border-t border-divider pt-4">
+            {duzeltilebilir && (
+              <Button variant="soft" block onClick={() => setDuzeltAcik(true)}>
+                Çıkışı düzelt
+              </Button>
+            )}
+            {geriAlma && (
+              <Button
+                variant="soft"
+                block
+                onClick={() => {
+                  if (geriAlma === 'KAMERA') {
+                    setGeriAcHata(null)
+                    setGeriAcOnay(true)
+                    return
+                  }
+                  setGeriAlSebep('')
+                  setGeriAlSebepHata(null)
+                  setGeriAlHata(null)
+                  setGeriAlOnay(true)
+                }}
+              >
+                Araç çıkmadı
+              </Button>
+            )}
+          </div>
+        )}
+        {duzeltAcik && (
+          <CikisDuzeltSayfasi
+            bilet={bilet}
+            open
+            onOpenChange={(o) => !o && setDuzeltAcik(false)}
+            onDuzeltildi={() => {
+              setDuzeltAcik(false)
+              // Straight to the exit fiş: reprinting is why they came.
+              if (yazici) setFisSayfa('CIKIS')
+            }}
+          />
+        )}
 
         {/* Not on a ticket that is already cancelled — the server would only
             refuse it. Nor for Personel on a closed one: 050 refuses that
@@ -425,12 +470,12 @@ export default function BiletDetay() {
               {formatPlaka(bilet.plaka)}
             </span>
             <span className="mt-1 block">
-              <strong className="font-semibold text-ink tnum">{formatTL(borc)}</strong>
+              <strong className="font-semibold text-ink tnum">{formatTL(kalan)}</strong>
               {yontem ? ` · ${ODEME_ETIKET[yontem]}` : ''}. Ödeme Yönetici onayına gider.
             </span>
           </>
         }
-        confirmLabel={`${formatTL(borc)} Ödeme topla`}
+        confirmLabel={`${formatTL(kalan)} Ödeme topla`}
         loading={tahsil.isPending}
         error={tahsilHata}
         confirmDisabled={!yontem}
@@ -482,13 +527,16 @@ export default function BiletDetay() {
             <span className="block text-title font-semibold tracking-wide text-ink tnum">
               {formatPlaka(bilet.plaka)}
             </span>
-            {odemeAlindi(bilet) && (
+            {iade > 0 && (
               <span className="mt-1 block font-semibold text-warn tnum">
-                {formatTL(bilet.tahsil_kurus)}
+                {formatTL(iade)}
                 {bilet.odeme_yontemi ? ` · ${ODEME_ETIKET[bilet.odeme_yontemi]}` : ''} ödemesi geri
                 alınır.
               </span>
             )}
+            {bilet.pesin_kurus ? (
+              <span className="mt-1 block tnum">Peşin ödeme ({formatTL(bilet.pesin_kurus)}) bilette kalır.</span>
+            ) : null}
             <span className="mt-1 block">
               Bilet yeniden açılır; ücret çıkışta hesaplanır. Yönetici bilgilendirilir.
             </span>

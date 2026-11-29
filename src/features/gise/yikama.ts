@@ -31,7 +31,25 @@ export function puanaAcikKurus(netKurus: number, yikamaKurus: number | null): nu
   return otoparkKurus(netKurus, yikamaKurus)
 }
 
-/** The "Otopark" row of the Hizmetler card: the total without the wash. */
-export function otoparkKurus(toplamKurus: number, yikamaKurus: number | null): number {
-  return Math.max(0, toplamKurus - (yikamaKurus ?? 0))
+/** The "Otopark" row of the Hizmetler card: the total without the wash and
+ *  the charged Ticari araç fee (093). */
+export function otoparkKurus(toplamKurus: number, yikamaKurus: number | null | undefined, ticariKurus = 0): number {
+  return Math.max(0, toplamKurus - (yikamaKurus ?? 0) - ticariKurus)
+}
+
+/**
+ * Ticari araç (093, owner 29.11): the fee the server actually adds —
+ * `bilet_ucreti` charges it neither on an abonman (parking is covered) nor
+ * on an anlaşmalı fiyat (the deal is the total).
+ */
+export function ticariUygulanan(b: {
+  abonman_id: string | null
+  anlasma_kurus?: number | null
+  ticari_kurus?: number | null
+  giris_modu?: string | null
+}): number {
+  if (b.abonman_id) return 0
+  // 094: Peşin Ödeme is an anlaşma priced from the tariff; ticari counts there.
+  if (b.anlasma_kurus != null && b.giris_modu !== 'PESIN') return 0
+  return b.ticari_kurus ?? 0
 }

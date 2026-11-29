@@ -43,6 +43,7 @@ import {
   usePuanGeriAl,
   usePuanKullan,
   useUcretOnizleme,
+  useTicariUcreti,
   useYikamaUcreti,
   useYerKodlari,
 } from './api'
@@ -603,9 +604,14 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
   const abonman = Boolean(bilet.abonman_id)
   // 078: the tariff's wash price (null = no wash offered).
   const yikamaTarife = useYikamaUcreti()
+  const ticariTarife = useTicariUcreti() // 093
   const brutKurus = override?.kurus ?? onizleme ?? 0
   const netKurus = Math.max(0, brutKurus - bilet.indirim_kurus)
-  const odemeGerekli = netKurus > 0
+  // 094: money already taken on the entry fiş (Peşin Ödeme / prepaid deal).
+  // Only the rest is collected at the exit (bilet_kapat); nothing left = no method.
+  const pesinKurus = tam?.pesin_kurus ?? 0
+  const odenecekKurus = Math.max(0, netKurus - pesinKurus)
+  const odemeGerekli = odenecekKurus > 0
   // The fee field starts from the current fee, so it must exist first. A
   // subscriber has no fee to change; an override already is the fee.
   const degistirHazir = abonman || override !== null || onizleme !== undefined
@@ -643,6 +649,11 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
         return
       }
       setHata('Ücret henüz hesaplanmadı. Bir saniye bekleyip tekrar deneyin.')
+      return
+    }
+    // 094: the full row says whether something was prepaid.
+    if (!tam) {
+      setHata('Bilet yükleniyor. Bir saniye bekleyip tekrar deneyin.')
       return
     }
     // 082: a hand-set fee is a decision of its own (the server agrees).
@@ -758,7 +769,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
               </div>
             ) : (
               <p className="text-hero font-semibold tnum">
-                {formatTutar(netKurus)}
+                {formatTutar(odenecekKurus)}
                 <span className="ml-1 text-title font-medium text-on-brand-soft">₺</span>
               </p>
             )}
@@ -775,6 +786,15 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
               {tam?.yikama_kurus ? 'Abonman — otopark ücretsiz, oto yıkama alınır' : 'Abonman — ücretsiz çıkış'}
             </p>
           )}
+
+          {/* 094: prepaid on the entry fiş; the amount above is what is left. */}
+          {tam?.pesin_kurus ? (
+            <p className="mt-3 rounded-field bg-success-soft px-3 py-2 text-body text-success tnum">
+              Peşin ödendi · {tam.pesin_yontem ? `${ODEME_ETIKET[tam.pesin_yontem]} · ` : ''}
+              {formatTL(tam.pesin_kurus)}
+              {odenecekKurus > 0 ? ` · Toplam ${formatTL(netKurus)}` : ''}
+            </p>
+          ) : null}
 
           {/* on-brand-soft, not text-accent: indigo on the indigo panel would
               be all but unreadable. */}
@@ -802,6 +822,16 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
           )}
         </BrandPanel>
 
+        {/* 088: the entry fiş for a car already inside — Gişe marks camera
+            entries that still have none ("Fiş"). Personel only (the P2).
+            Owner 29.11: right under the amount. */}
+        {yazici && !kapandi && (
+          <Button variant="secondary" block onClick={() => setGirisFisAcik(true)}>
+            <IconFis size={18} />
+            Giriş fişi yazdır
+          </Button>
+        )}
+
         {/* 078: the same Hizmetler card as the ticket detail, right under the
             amount — the last chance to add a wash before the money is taken. */}
         {tam && !kapandi && (!tam.abonman_id || yikamaTarife !== null || tam.yikama_kurus) ? (
@@ -809,6 +839,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
             bilet={tam}
             toplamKurus={onizleme}
             tarifeKurus={yikamaTarife}
+            ticariTarifeKurus={ticariTarife}
             // A hand-set fee was for the old total; switching the wash must
             // not leave it in place (it would drop or double the wash).
             onDegisti={() => {
@@ -820,7 +851,8 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
         ) : null}
 
         {/* ---- points ------------------------------------------------- */}
-        {!abonman && puan?.hesap_var && bilet.indirim_kurus === 0 && maxPuan > 0 && (
+        {/* 094: no points on a prepaid ticket (the server refuses them too). */}
+        {!abonman && !pesinKurus && puan?.hesap_var && bilet.indirim_kurus === 0 && maxPuan > 0 && (
           <button
             type="button"
             onClick={() => {
@@ -859,14 +891,6 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
           </Card>
         )}
 
-        {/* 088: the entry fiş for a car already inside — Gişe marks camera
-            entries that still have none ("Fiş"). Personel only (the P2). */}
-        {yazici && !kapandi && (
-          <Button variant="secondary" block onClick={() => setGirisFisAcik(true)}>
-            <IconFis size={18} />
-            Giriş fişi yazdır
-          </Button>
-        )}
         {yazici && (
           <FisSayfasi biletId={bilet.id} tur="GIRIS" open={girisFisAcik} onOpenChange={setGirisFisAcik} />
         )}
@@ -926,13 +950,18 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
             disabled={kapandi}
             onClick={tahsilSor}
           >
-            {odemeGerekli ? `${formatTL(netKurus)} Tahsil Et ve Çıkış Ver` : 'Çıkışı Kaydet'}
+            {odemeGerekli
+              ? `${formatTL(odenecekKurus)} Tahsil Et ve Çıkış Ver`
+              : pesinKurus
+                ? 'Çıkış Ver'
+                : 'Çıkışı Kaydet'}
           </Button>
           {/* Secondary, and only when there is money to waive: "Ücretsiz"
               waives the fee with a reason (065). The "Çıkış Ver" (leave
               unpaid) half beside it was removed (owner, 2026-11-23). */}
           {/* 078: an abonman with a wash owes the wash, and may waive it too. */}
-          {odemeGerekli && (
+          {/* 094: a prepaid fee cannot be waived (bilet_kapat / the guard refuse it). */}
+          {odemeGerekli && !pesinKurus && (
             <Button
               variant="secondary"
               size="lg"
@@ -972,9 +1001,12 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
             {odemeGerekli ? (
               <>
                 <span className="mt-1 block">
-                  <strong className="font-semibold text-ink tnum">{formatTL(netKurus)}</strong>
+                  <strong className="font-semibold text-ink tnum">{formatTL(odenecekKurus)}</strong>
                   {yontem ? ` · ${ODEME_ETIKET[yontem]}` : ''} — tahsil edilip çıkış verilecek.
                 </span>
+                {pesinKurus > 0 && (
+                  <span className="mt-1 block tnum">Peşin ödenen {formatTL(pesinKurus)} düşüldü.</span>
+                )}
                 {override && (
                   <span className="mt-1 block text-warn">Ücret elle değiştirildi.</span>
                 )}
@@ -982,12 +1014,16 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
               </>
             ) : (
               <span className="mt-1 block">
-                {abonman ? 'Abonman — ücretsiz çıkış.' : 'Ödenecek ücret yok — çıkış verilecek.'}
+                {abonman
+                  ? 'Abonman — ücretsiz çıkış.'
+                  : pesinKurus
+                    ? `Peşin ödendi (${formatTL(pesinKurus)}) — çıkış verilecek.`
+                    : 'Ödenecek ücret yok — çıkış verilecek.'}
               </span>
             )}
           </>
         }
-        confirmLabel={odemeGerekli ? `${formatTL(netKurus)} Tahsil Et` : 'Çıkışı Kaydet'}
+        confirmLabel={odemeGerekli ? `${formatTL(odenecekKurus)} Tahsil Et` : pesinKurus ? 'Çıkış Ver' : 'Çıkışı Kaydet'}
         loading={kapat.isPending}
         error={hata}
         confirmDisabled={odemeGerekli && !yontem}

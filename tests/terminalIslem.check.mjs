@@ -87,6 +87,13 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   esit('yıkama yok', await G.yikamaUcreti(sahte({ 'sec:tarifeler': [] })), null)
 }
 {
+  // 093 Ticari araç ücreti: same pattern as the wash.
+  const s = sahte({ 'sec:tarifeler': [{ ticari_kurus: 10000 }] })
+  esit('ticari ücreti', await G.ticariUcreti(s), 10000)
+  esit('ticari sorgusu', s.kayit[0][1], 'select=ticari_kurus&gecerli_bitis=is.null&limit=1')
+  esit('ticari yok', await G.ticariUcreti(sahte({ 'sec:tarifeler': [{ ticari_kurus: null }] })), null)
+}
+{
   // "Uzun kalış" on the İçeride row reads the same threshold as the main app (terk_esik_saat).
   const s = sahte({ 'sec:otopark_ayarlari': [{ terk_esik_saat: 48 }] })
   esit('terk eşiği', await G.terkEsikSaat(s), 48)
@@ -115,6 +122,7 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   await G.cikisGeriAl(s, ID, ' araç içeride ')
   await G.iptalIste(s, ID, ' yanlış plaka ')
   await G.yikama(s, ID, true)
+  await G.ticari(s, ID, false)
   await G.anlasma(s, ID, 20000, 24)
   await G.asimKarar(s, ID, false)
   esit('tek çağrılar', s.kayit, [
@@ -124,6 +132,7 @@ const PLAKA = { normalizePlaka, plakaGecerli }
     ['rpc:bilet_cikis_geri_al', { p_bilet_id: ID, p_sebep: 'araç içeride' }],
     ['rpc:bilet_iptal', { p_bilet_id: ID, p_sebep: 'yanlış plaka' }],
     ['rpc:bilet_yikama', { p_bilet_id: ID, p_acik: true }],
+    ['rpc:bilet_ticari', { p_bilet_id: ID, p_acik: false }],
     ['rpc:bilet_anlasma', { p_bilet_id: ID, p_kurus: 20000, p_saat: 24 }],
     ['rpc:bilet_asim_karar', { p_bilet_id: ID, p_tam: false }],
   ])
@@ -138,6 +147,23 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   const s = sahte({ 'rpc:bilet_asim_onizle': [{ ilk_kurus: 100, tam_kurus: 300 }] })
   esit('aşım önizle', await G.asimOnizle(s, ID), { ilk_kurus: 100, tam_kurus: 300 })
   esit('aşım yok', await G.asimOnizle(sahte({ 'rpc:bilet_asim_onizle': [] }), ID), null)
+}
+{
+  // 095 Çıkışı düzelt: önizleme tek satır; düzeltme sebepsiz gitmez, çıkışta
+  // para yoksa yöntem gönderilmez (sunucu yok sayar ama ekran da göndermez).
+  const s = sahte({ 'rpc:bilet_cikis_duzelt_onizle': [{ ucret_kurus: 55000, cikista_eski: 40000, cikista_yeni: 55000 }] })
+  esit('düzelt önizle', await G.cikisDuzeltOnizle(s, ID, true, false), { ucret_kurus: 55000, cikista_eski: 40000, cikista_yeni: 55000 })
+  esit('düzelt önizle çağrısı', s.kayit[0], ['rpc:bilet_cikis_duzelt_onizle', { p_bilet_id: ID, p_yikama: true, p_ticari: false }])
+  esit('düzelt önizle boş', await hata(G.cikisDuzeltOnizle(sahte({ 'rpc:bilet_cikis_duzelt_onizle': [] }), ID, false, false)), 'Tutar hesaplanamadı.')
+  const d = sahte({})
+  esit('düzelt sebepsiz', await hata(G.cikisDuzelt(d, ID, { yikama: true, ticari: false, yontem: 'NAKIT', sebep: '  ' })), 'Sebep yazın.')
+  esit('düzelt sebepsiz çağrı yok', d.kayit.length, 0)
+  await G.cikisDuzelt(d, ID, { yikama: true, ticari: true, yontem: 'KREDI_KARTI', sebep: ' kartla ödedi ' })
+  await G.cikisDuzelt(d, ID, { yikama: false, ticari: false, yontem: null, sebep: 'abonman' })
+  esit('düzelt çağrıları', d.kayit, [
+    ['rpc:bilet_cikis_duzelt', { p_bilet_id: ID, p_yikama: true, p_ticari: true, p_odeme_yontemi: 'KREDI_KARTI', p_sebep: 'kartla ödedi' }],
+    ['rpc:bilet_cikis_duzelt', { p_bilet_id: ID, p_yikama: false, p_ticari: false, p_odeme_yontemi: null, p_sebep: 'abonman' }],
+  ])
 }
 {
   const s = sahte({})

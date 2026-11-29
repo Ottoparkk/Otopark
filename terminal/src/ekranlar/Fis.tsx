@@ -1,12 +1,26 @@
 import { useEffect, useState } from 'preact/hooks'
 import { cikisFisi, girisFisi, sureMetni, type FisSatiri } from '../../../src/features/fis/fisIcerik'
 import { fisTahminSecenekleri, parcala } from '../../../src/features/fis/fisSecenek'
+import {
+  MOD_ADI,
+  ayarFarki,
+  ayniAyar,
+  baslangicSecimi,
+  fisAyari,
+  onizlemeBileti,
+  pesinDegisir,
+  rpcGirdisi,
+  secimEksigi,
+  type GirisSecimi,
+} from '../../../src/features/fis/girisModu'
+import { anlasmaSaat, type AnlasmaBirim } from '../../../src/features/gise/anlasma'
 import { kademeAraliklari } from '../../../src/features/finans/kademe'
-import { formatTL } from '../../../src/lib/money'
+import { formatTL, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
 import { formatSaat, formatTam } from '../../../src/lib/dates'
 import { ucretsizEtiket } from '../../../src/lib/ucretsiz'
 import { formatPlaka } from '../../../src/lib/plaka'
-import { Bilgi, Dugme, Ekran, Hata } from '../parcalar'
+import { ODEME_ETIKET, type GirisModu } from '../../../src/lib/types'
+import { Alan, Bilgi, Dugme, Ekran, Hata, Onay, YontemSecici } from '../parcalar'
 import { cikisFisiBas, fisVerisi, girisFisiBas, type FisVerisi, type FisYardimcilari } from '../fisIslem'
 import { uyariAl } from './Giris'
 import type { EkranOzellik } from '../main'
@@ -19,7 +33,32 @@ const Y: FisYardimcilari = {
   fisTahminSecenekleri,
   parcala,
   kademeAraliklari,
+  rpcGirdisi,
 }
+
+const MODLAR: { mod: GirisModu; ad: string }[] = [
+  { mod: 'BELIRSIZ', ad: MOD_ADI.BELIRSIZ },
+  { mod: 'PESIN', ad: 'Peşin' },
+  { mod: 'ANLASMALI', ad: MOD_ADI.ANLASMALI },
+]
+
+interface AnlasmaMetni {
+  fiyat: string
+  sayi: string
+  birim: AnlasmaBirim
+}
+
+function anlasmaMetniOf(s: GirisSecimi): AnlasmaMetni {
+  const saat = s.anlasmaSaat
+  const gunle = saat === null || saat % 24 === 0
+  return {
+    fiyat: s.anlasmaKurus ? kurusToInput(s.anlasmaKurus) : '',
+    sayi: saat === null ? '' : String(gunle ? saat / 24 : saat),
+    birim: gunle ? 'gun' : 'saat',
+  }
+}
+
+type OnaySoru = 'ayni' | 'farkli' | 'pesin'
 
 /** The fiş's lines; the same markup is the preview and the paper. */
 function FisKagidi({ satirlar }: { satirlar: FisSatiri[] }) {
@@ -51,16 +90,20 @@ function FisKagidi({ satirlar }: { satirlar: FisSatiri[] }) {
 }
 
 /**
- * The entry fiş (spec 2026-11-28): "Müşteri ne kadar kalacak?", then Yazdır —
- * the number is taken from the server first, the paper is drawn with it,
- * then Chrome's print screen opens (one tap on Yazdır there, as tested 25.11).
+ * The entry fiş (spec 2026-11-28; modes 094, owner 29.11) — the main app's
+ * FisSayfasi: Belirsiz / Peşin / Anlaşmalı, the wash and ticari switches, the
+ * method when money is taken, the live preview. Yazdır asks first when it
+ * matters, the server applies the choices, the paper is drawn from the ticket
+ * it wrote, then Chrome's print screen opens.
  */
 export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId: string; tur?: 'GIRIS' | 'CIKIS' }) {
   const cikis = tur === 'CIKIS'
   const [uyari] = useState(() => (cikis ? null : uyariAl()))
   const [veri, setVeri] = useState<FisVerisi | null>(null)
   const [yukHata, setYukHata] = useState<string | null>(null)
-  const [tahminDk, setTahminDk] = useState<number | null>(null)
+  const [secim, setSecim] = useState<GirisSecimi | null>(null)
+  const [anlasmaMetin, setAnlasmaMetin] = useState<AnlasmaMetni | null>(null)
+  const [soru, setSoru] = useState<OnaySoru | null>(null)
   const [kagit, setKagit] = useState<FisSatiri[] | null>(null)
   const [yazdir, setYazdir] = useState(false)
   const [basildi, setBasildi] = useState(false)
@@ -73,7 +116,7 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
   }
   useEffect(yukle, [biletId])
 
-  // Print only after the paper with the server's number is on the page.
+  // Print only after the paper drawn from the server's ticket is on the page.
   useEffect(() => {
     if (!yazdir) return
     setYazdir(false)
@@ -81,17 +124,59 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
     setBasildi(true)
   }, [yazdir])
 
-  const kurus = tahminDk === null || !veri ? undefined : veri.fiyatlar.get(tahminDk)
-  const tahmin = tahminDk !== null && kurus !== undefined ? { dakika: tahminDk, kurus } : null
+  const secenekli = !cikis && veri !== null && veri.bilet.durum === 'ACIK' && !veri.bilet.abonman_id
+  const sec: GirisSecimi | null = secim || (veri && secenekli ? baslangicSecimi(veri.bilet) : null)
+  const am = anlasmaMetin || (sec ? anlasmaMetniOf(sec) : null)
+
+  function degis(yama: Partial<GirisSecimi>) {
+    if (!sec) return
+    setSecim({ ...sec, ...yama })
+    setKagit(null)
+    setBasildi(false)
+    setHata(null)
+  }
+  function anlasmaDegis(yama: Partial<AnlasmaMetni>) {
+    if (!am) return
+    const yeni = { ...am, ...yama }
+    setAnlasmaMetin(yeni)
+    degis({
+      anlasmaKurus: parseTLToKurus(yeni.fiyat),
+      anlasmaSaat: yeni.sayi === '' ? null : anlasmaSaat(Number(yeni.sayi), yeni.birim),
+    })
+  }
+
+  const parkKurus =
+    veri && sec && sec.mod === 'PESIN' && sec.dakika !== null ? (veri.fiyatlar.has(sec.dakika) ? veri.fiyatlar.get(sec.dakika)! : null) : null
+  const bilet =
+    veri && sec
+      ? onizlemeBileti(veri.bilet, sec, { parkKurus, yikamaKurus: veri.tarife.yikama, ticariKurus: veri.tarife.ticari })
+      : veri && veri.bilet
+  const yeniAyar = sec ? fisAyari(sec) : null
+  const sonAyar = veri ? veri.sonAyar : null
+  const oncedenBasildi = Boolean(veri && veri.sonAyar) || basildi
+  const fiyatBekliyor = Boolean(sec && sec.mod === 'PESIN' && sec.dakika !== null && parkKurus === null)
+  const pesinKurus = bilet && yeniAyar && yeniAyar.pesin_yontem ? (bilet.pesin_kurus === undefined ? null : bilet.pesin_kurus) : null
 
   function bas() {
     if (!veri) return
     setMesgul(true)
     setHata(null)
+    setSoru(null)
     const simdi = () => new Date().toISOString()
-    const p = cikis
-      ? cikisFisiBas(s, { bilet: veri.bilet, otopark: veri.otopark }, simdi, Y)
-      : girisFisiBas(s, { bilet: veri.bilet, otopark: veri.otopark, tahmin }, simdi, Y)
+    const p: Promise<FisSatiri[]> =
+      cikis || !secenekli || !sec
+        ? cikis
+          ? cikisFisiBas(s, { bilet: veri.bilet, otopark: veri.otopark }, simdi, Y)
+          : s
+              .rpc<number>('fis_basildi', { p_bilet_id: veri.bilet.id, p_tur: 'GIRIS', p_tahmin_dk: null })
+              .then(() => Y.girisFisi({ otopark: veri.otopark, bilet: veri.bilet, basimAt: simdi() }, Y.fis))
+        : girisFisiBas(s, { bilet: veri.bilet, otopark: veri.otopark, secim: sec }, simdi, Y).then((r) => {
+            // The ticket now carries these settings; the next print compares with them.
+            setVeri({ ...veri, bilet: r.bilet, sonAyar: fisAyari(sec) })
+            setSecim(null)
+            setAnlasmaMetin(null)
+            return r.satirlar
+          })
     p.then(
       (satirlar) => {
         setMesgul(false)
@@ -105,15 +190,25 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
     )
   }
 
+  function yazdirSor() {
+    setHata(null)
+    if (!secenekli || !sec || !yeniAyar) return bas()
+    const eksik = secimEksigi(sec)
+    if (eksik) return setHata(eksik)
+    if (oncedenBasildi) return setSoru(ayniAyar(sonAyar, yeniAyar) ? 'ayni' : 'farkli')
+    if (pesinKurus !== null) return setSoru('pesin')
+    bas()
+  }
+
   // The exit fiş refuses itself while money is owed; say so instead of a preview.
   let onizleme: FisSatiri[] | null = null
   let onizlemeHata: string | null = null
-  if (veri) {
+  if (veri && bilet) {
     const basimAt = new Date().toISOString()
     try {
       onizleme = cikis
-        ? Y.cikisFisi({ otopark: veri.otopark, bilet: veri.bilet, basim: 1, basimAt }, Y.fis)
-        : Y.girisFisi({ otopark: veri.otopark, bilet: veri.bilet, basim: 1, basimAt, tahmin }, Y.fis)
+        ? Y.cikisFisi({ otopark: veri.otopark, bilet, basimAt }, Y.fis)
+        : Y.girisFisi({ otopark: veri.otopark, bilet, basimAt }, Y.fis)
     } catch (e) {
       onizlemeHata = (e as Error).message
     }
@@ -123,6 +218,19 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
       Gişe
     </button>
   )
+  const yikamaVar = Boolean(veri && (veri.tarife.yikama !== null || veri.bilet.yikama_kurus))
+  const ticariVar = Boolean(veri && sec && sec.mod !== 'ANLASMALI' && (veri.tarife.ticari !== null || veri.bilet.ticari_kurus))
+  const yikamaFiyat = veri ? veri.bilet.yikama_kurus || veri.tarife.yikama : null
+  const ticariFiyat = veri ? veri.bilet.ticari_kurus || veri.tarife.ticari : null
+  const yontemGerek = Boolean(sec && (sec.mod === 'PESIN' || (sec.mod === 'ANLASMALI' && sec.pesin)))
+
+  let soruMetni = ''
+  if (soru === 'ayni') soruMetni = 'Bu fiş aynı ayarlarla zaten basıldı. Yine de yazdırılsın mı?'
+  else if (soru === 'farkli')
+    soruMetni =
+      sonAyar && yeniAyar
+        ? `Önceki fiş farklıydı: ${ayarFarki(sonAyar, yeniAyar, { sure: sureMetni, tl: formatTL })}. Bilet güncellenecek.`
+        : 'Bu bilete daha önce farklı bir giriş fişi basıldı. Bilet bu ayarlarla güncellenecek.'
 
   return (
     <>
@@ -132,44 +240,142 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
         <Hata metin={yukHata} />
         {yukHata && <Dugme metin="Tekrar dene" onBas={yukle} ikincil />}
         {!veri && !yukHata && <Bilgi metin="Yükleniyor…" />}
-        {veri && veri.secenekler.length > 0 && (
-          <div class="secenekler">
-            <p class="alan-etiket">Müşteri ne kadar kalacak?</p>
-            <button
-              type="button"
-              class={tahminDk === null ? 'secenek secili' : 'secenek'}
-              onClick={() => setTahminDk(null)}
-            >
-              <span>Söylemedi</span>
-            </button>
-            {veri.secenekler.map((x) => {
-              const f = veri.fiyatlar.get(x.dakika)
-              return (
-                <button
-                  key={x.dakika}
-                  type="button"
-                  class={tahminDk === x.dakika ? 'secenek secili' : 'secenek'}
-                  disabled={f === undefined}
-                  onClick={() => setTahminDk(x.dakika)}
-                >
-                  <span>{x.etiket}</span>
-                  <span class="secenek-fiyat">{f === undefined ? '—' : formatTL(f)}</span>
+
+        {veri && sec && (
+          <>
+            <div class="cipler">
+              {MODLAR.map((m) => (
+                <button key={m.mod} type="button" class={sec.mod === m.mod ? 'cip secili' : 'cip'} onClick={() => degis({ mod: m.mod })}>
+                  {m.ad}
                 </button>
-              )
-            })}
-          </div>
+              ))}
+            </div>
+
+            {sec.mod === 'PESIN' && (
+              <div class="secenekler">
+                <p class="alan-etiket">Süre</p>
+                {veri.secenekler.map((x) => {
+                  const f = veri.fiyatlar.get(x.dakika)
+                  return (
+                    <button
+                      key={x.dakika}
+                      type="button"
+                      class={sec.dakika === x.dakika ? 'secenek secili' : 'secenek'}
+                      disabled={f === undefined}
+                      onClick={() => degis({ dakika: x.dakika })}
+                    >
+                      <span>{x.etiket}</span>
+                      <span class="secenek-fiyat">{f === undefined ? '—' : formatTL(f)}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {sec.mod === 'ANLASMALI' && am && (
+              <div class="panel">
+                <Alan etiket="Anlaşma fiyatı (₺)" inputMode="decimal" value={am.fiyat} onInput={(e) => anlasmaDegis({ fiyat: e.currentTarget.value })} />
+                <Alan
+                  etiket="Süre"
+                  inputMode="numeric"
+                  value={am.sayi}
+                  onInput={(e) => anlasmaDegis({ sayi: e.currentTarget.value.replace(/\D/g, '').slice(0, 4) })}
+                />
+                <div class="cipler">
+                  <button type="button" class={am.birim === 'saat' ? 'cip secili' : 'cip'} onClick={() => anlasmaDegis({ birim: 'saat' })}>
+                    Saat
+                  </button>
+                  <button type="button" class={am.birim === 'gun' ? 'cip secili' : 'cip'} onClick={() => anlasmaDegis({ birim: 'gun' })}>
+                    Gün
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {yikamaVar && (
+              <label class="kart anahtar-satir">
+                <span class="esnek">
+                  <b>Oto yıkama</b>
+                  {yikamaFiyat ? <span class="kucuk-not">{formatTL(yikamaFiyat)}</span> : null}
+                </span>
+                <input type="checkbox" class="anahtar-kutu" checked={sec.yikama} onChange={(e) => degis({ yikama: e.currentTarget.checked })} />
+              </label>
+            )}
+            {ticariVar && (
+              <label class="kart anahtar-satir">
+                <span class="esnek">
+                  <b>Ticari araç</b>
+                  {ticariFiyat ? <span class="kucuk-not">{formatTL(ticariFiyat)}</span> : null}
+                </span>
+                <input type="checkbox" class="anahtar-kutu" checked={sec.ticari} onChange={(e) => degis({ ticari: e.currentTarget.checked })} />
+              </label>
+            )}
+            {/* Owner 29.11: the ticari line on the paper is optional; the price counts either way. */}
+            {ticariVar && sec.ticari && (
+              <label class="kart anahtar-satir alt-anahtar">
+                <span class="esnek">
+                  <b>Fişte göster</b>
+                  <span class="kucuk-not">Kapalıysa ticari ücret fişte ayrı satır olmaz; tutar değişmez.</span>
+                </span>
+                <input
+                  type="checkbox"
+                  class="anahtar-kutu"
+                  checked={sec.ticariFiste}
+                  onChange={(e) => degis({ ticariFiste: e.currentTarget.checked })}
+                />
+              </label>
+            )}
+            {sec.mod === 'ANLASMALI' && (
+              <label class="kart anahtar-satir">
+                <span class="esnek">
+                  <b>Peşin ödendi</b>
+                </span>
+                <input type="checkbox" class="anahtar-kutu" checked={sec.pesin} onChange={(e) => degis({ pesin: e.currentTarget.checked })} />
+              </label>
+            )}
+            {yontemGerek && (
+              <>
+                <p class="alan-etiket">Ödeme yöntemi</p>
+                <YontemSecici deger={sec.yontem} sec={(yontem) => degis({ yontem })} />
+              </>
+            )}
+          </>
         )}
+
         {onizleme && (
           <div class="onizleme">
-            <FisKagidi satirlar={kagit ?? onizleme} />
+            <FisKagidi satirlar={kagit || onizleme} />
           </div>
         )}
         <Hata metin={onizlemeHata} />
         <Hata metin={hata} />
+        {fiyatBekliyor && <Bilgi metin="Ücret hesaplanıyor…" />}
         {basildi && <Bilgi metin="Fiş yazdırıldı. Kâğıt çıkmadıysa tekrar yazdırın." />}
-        {veri && !onizlemeHata && <Dugme metin={basildi ? 'Tekrar yazdır' : 'Yazdır'} onBas={bas} mesgul={mesgul} buyuk />}
+        {veri && !onizlemeHata && (
+          <Dugme metin={basildi ? 'Tekrar yazdır' : 'Yazdır'} onBas={yazdirSor} mesgul={mesgul} devreDisi={fiyatBekliyor} buyuk />
+        )}
         {veri && <Dugme metin="Gişe'ye dön" onBas={() => git({ ekran: 'gise' })} ikincil />}
       </Ekran>
+      {soru && (
+        <Onay
+          baslik={soru === 'ayni' ? 'Aynı fiş yeniden basılsın mı?' : soru === 'farkli' ? 'Fiş değişti' : 'Peşin ödeme alınsın mı?'}
+          onayMetni={soru === 'ayni' ? 'Yine de yazdır' : soru === 'farkli' ? 'Güncelle ve yazdır' : 'Peşin al ve yazdır'}
+          hata={hata}
+          mesgul={mesgul}
+          onVazgec={() => setSoru(null)}
+          onOnay={bas}
+        >
+          {soruMetni && <p>{soruMetni}</p>}
+          {soru === 'farkli' && yeniAyar && pesinDegisir(sonAyar, yeniAyar) && (
+            <p class="yazi-uyari">Önceki peşin ödeme iptal edilip {pesinKurus !== null ? 'yenisi kaydedilecek' : 'kaldırılacak'}.</p>
+          )}
+          {soru !== 'ayni' && pesinKurus !== null && yeniAyar && yeniAyar.pesin_yontem && (
+            <p>
+              <b class="koyu">{formatTL(pesinKurus)}</b> · {ODEME_ETIKET[yeniAyar.pesin_yontem]} peşin alınır; ödeme Yönetici onayına gider.
+            </p>
+          )}
+        </Onay>
+      )}
       {kagit && (
         <div class="fis-baski" aria-hidden="true">
           <FisKagidi satirlar={kagit} />

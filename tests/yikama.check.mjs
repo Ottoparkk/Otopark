@@ -7,7 +7,7 @@
 // yıkama). Liste bunu yazar; abonmanda "Ücretsiz + 150 ₺" der.
 import assert from 'node:assert/strict'
 import { formatTL } from '../src/lib/money.ts'
-import { listeUcretMetni, otoparkKurus, puanaAcikKurus } from '../src/features/gise/yikama.ts'
+import { listeUcretMetni, otoparkKurus, puanaAcikKurus, ticariUygulanan } from '../src/features/gise/yikama.ts'
 
 const tl = (k) => k / 100 + ' ₺'
 const b = (o) => ({ abonman_id: null, ucret_kurus: 0, indirim_kurus: 0, yikama_kurus: null, ...o })
@@ -29,5 +29,19 @@ assert.equal(otoparkKurus(100, 15000), 0)
 assert.equal(puanaAcikKurus(35000, 15000), 20000)
 assert.equal(puanaAcikKurus(20000, null), 20000)
 assert.equal(puanaAcikKurus(15000, 15000), 0)
+
+// 093 Ticari araç (sahip 29.11): abonmanda ve anlaşmada alınmaz.
+const tb = (o) => ({ abonman_id: null, anlasma_kurus: null, ticari_kurus: null, ...o })
+assert.equal(ticariUygulanan(tb({ ticari_kurus: 10000 })), 10000)
+assert.equal(ticariUygulanan(tb({})), 0)
+assert.equal(ticariUygulanan(tb({ ticari_kurus: 10000, abonman_id: 'a' })), 0)
+assert.equal(ticariUygulanan(tb({ ticari_kurus: 10000, anlasma_kurus: 30000 })), 0)
+// 094: Peşin Ödeme de bir anlaşmadır ama ticari ücrete dahildir.
+assert.equal(ticariUygulanan(tb({ ticari_kurus: 10000, anlasma_kurus: 30000, giris_modu: 'PESIN' })), 10000)
+assert.equal(ticariUygulanan(tb({ ticari_kurus: 10000, anlasma_kurus: 30000, giris_modu: 'ANLASMALI' })), 0)
+// "Otopark" satırı: toplamdan yıkama ve ticari düşülür.
+assert.equal(otoparkKurus(45000, 15000, 10000), 20000)
+assert.equal(otoparkKurus(5000, 15000, 10000), 0)
+assert.equal(otoparkKurus(35000, 15000), 20000)
 
 console.log('yikama.check: hepsi geçti')

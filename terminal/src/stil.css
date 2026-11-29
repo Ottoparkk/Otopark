@@ -1005,29 +1005,6 @@ textarea.alan-girdi {
 
 /* The paper: the layout the P2 printed correctly from Chrome on 25.11. */
 /* ---- Gişe, as the main app (owner 28.11 "Build all of them") ----------- */
-.ust-sag {
-  display: -webkit-flex;
-  display: flex;
-  -webkit-align-items: center;
-  align-items: center;
-}
-.doluluk-rozet {
-  display: -webkit-inline-flex;
-  display: inline-flex;
-  -webkit-align-items: center;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.15);
-  color: var(--on-brand);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.doluluk-dolmak {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
 .dev-simge {
   display: inline-block;
   margin-right: 10px;
@@ -1193,6 +1170,10 @@ textarea.alan-girdi {
   -webkit-align-items: center;
   align-items: center;
   min-height: 48px;
+}
+/* 094: "Fişte göster" sits under Ticari araç, indented like the main app's sub-switch. */
+.alt-anahtar {
+  margin-left: 24px;
 }
 .anahtar-kutu {
   -webkit-appearance: none;
@@ -1367,6 +1348,12 @@ textarea.alan-girdi {
 }
 .iptal-bolumu {
   margin: 8px 0 12px;
+}
+/* A rarely used action, set apart at the bottom (Araç çıkmadı, owner 29.11). */
+.alt-bolum {
+  margin: 8px 0 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
 }
 .iptal-bolumu .dugme {
   width: 100%;

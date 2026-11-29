@@ -69,6 +69,8 @@ export default function Tarifeler() {
   const [kayip, setKayip] = useState('')
   // 078: oto yıkama price; empty = no wash offered.
   const [yikama, setYikama] = useState('')
+  // 093: Ticari araç surcharge; empty = no button.
+  const [ticari, setTicari] = useState('')
   const [kademeler, setKademeler] = useState<KademeSatiri[]>([])
   const [hata, setHata] = useState<string | null>(null)
   const [silinecek, setSilinecek] = useState<Tarife | null>(null)
@@ -84,6 +86,7 @@ export default function Tarifeler() {
     setTavan(kurusToInput(t.gunluk_tavan_kurus))
     setKayip(kurusToInput(t.kayip_bilet_kurus))
     setYikama(t.yikama_kurus ? kurusToInput(t.yikama_kurus) : '')
+    setTicari(t.ticari_kurus ? kurusToInput(t.ticari_kurus) : '')
     setKademeler(kademeBaslangic(t.kademeler, PARA))
     setHata(null)
   }
@@ -159,6 +162,7 @@ export default function Tarifeler() {
                     v={t.kayip_bilet_kurus > 0 ? formatTL(t.kayip_bilet_kurus) : 'tanımsız'}
                   />
                   <Satir k="Oto yıkama" v={t.yikama_kurus ? formatTL(t.yikama_kurus) : 'yok'} />
+                  <Satir k="Ticari araç" v={t.ticari_kurus ? formatTL(t.ticari_kurus) : 'yok'} />
                 </dl>
               </button>
             </Card>
@@ -261,6 +265,16 @@ export default function Tarifeler() {
             setHata('Tutarları geçerli girin (örn. 60 ya da 60,50).')
             return
           }
+          // 093: the same rule for Ticari araç.
+          const ticK = ticari.trim() === '' ? null : parseTLToKurus(ticari)
+          if (ticK !== null && ticK <= 0) {
+            setHata('Ticari araç ücreti sıfırdan büyük olmalı ya da boş bırakılmalı.')
+            return
+          }
+          if (ticari.trim() !== '' && ticK === null) {
+            setHata('Tutarları geçerli girin (örn. 60 ya da 60,50).')
+            return
+          }
           const ucD = Number(ucretsiz)
 
           if (ilkK === null || sonK === null || tavK === null || kayK === null || sabitK === null) {
@@ -298,6 +312,7 @@ export default function Tarifeler() {
               kayip_bilet_kurus: kayK,
               kademeler: kademeliMi ? kademeListesi(kademeler, PARA) : null,
               yikama_kurus: yikK,
+              ticari_kurus: ticK,
             })
             .then(() => setDuzenlenen(null))
             .catch((e) => setHata(rpcErrorText(e, 'Tarife güncellenemedi.')))
@@ -461,6 +476,13 @@ export default function Tarifeler() {
           onChange={(e) => setYikama(e.target.value)}
           inputMode="decimal"
           hint="Boş bırakılırsa yıkama düğmesi görünmez."
+        />
+        <Input
+          label="Ticari araç ücreti (₺)"
+          value={ticari}
+          onChange={(e) => setTicari(e.target.value)}
+          inputMode="decimal"
+          hint="Boş bırakılırsa ticari araç düğmesi görünmez."
         />
       </FormModal>
     </div>

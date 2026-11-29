@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { AsimOnizleme } from './asim'
+import type { DuzeltOnizleme } from './duzelt'
 import { yerleriSirala } from '../../lib/yerkodu'
 import { compressEvidence, fotoYolu } from '../../lib/image'
 import { normalizePlaka } from '../../lib/plaka'
@@ -95,6 +96,12 @@ export function useAktifTarifeler() {
 export function useYikamaUcreti(): number | null {
   const { data } = useAktifTarifeler()
   return data?.[0]?.yikama_kurus ?? null
+}
+
+/** 093: the current Ticari araç price, or null when the tariff offers none. */
+export function useTicariUcreti(): number | null {
+  const { data } = useAktifTarifeler()
+  return data?.[0]?.ticari_kurus ?? null
 }
 
 export function useParkYerleri() {
@@ -357,6 +364,8 @@ export function useUcretOnizleme(bilet: AcikBilet | Bilet | null | undefined) {
       bilet?.id,
       bilet?.giris_at,
       bilet?.yikama_kurus ?? null,
+      // 093: switching Ticari araç re-prices at once.
+      (bilet as Bilet | null | undefined)?.ticari_kurus ?? null,
       bilet?.anlasma_bitis ?? null,
       bilet?.anlasma_fazla_at ?? null,
       // 082: a decision on the first-tier cap re-prices at once.
@@ -687,6 +696,75 @@ export function useBiletCikisGeriAl() {
 }
 
 /**
+ * "Çıkışı düzelt" (095) live summary: the ticket's new total and what the
+ * exit takes before / after, priced by the server for the switches chosen.
+ * The server's refusal (e.g. Peşin floor) comes back as the query's error.
+ */
+export function useCikisDuzeltOnizle(
+  biletId: string | undefined,
+  yikama: boolean,
+  ticari: boolean,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ['cikis_duzelt_onizle', biletId, yikama, ticari],
+    enabled: enabled && Boolean(biletId),
+    queryFn: async (): Promise<DuzeltOnizleme> => {
+      const { data, error } = await supabase.rpc('bilet_cikis_duzelt_onizle', {
+        p_bilet_id: biletId!,
+        p_yikama: yikama,
+        p_ticari: ticari,
+      })
+      if (error) throw error
+      const satir = (data ?? [])[0] as DuzeltOnizleme | undefined
+      if (!satir) throw new Error('Tutar hesaplanamadı.')
+      return satir
+    },
+    retry: false,
+    staleTime: 0,
+  })
+}
+
+/**
+ * "Çıkışı düzelt" (095): payment method and Oto yıkama / Ticari of a closed,
+ * paid ticket. The exit stays; the server writes counter-entries and the new
+ * row (both wait in Onay). Never retried, like every money call.
+ */
+export function useCikisDuzelt() {
+  const invalidate = useGiseInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (girdi: {
+      bilet_id: string
+      yikama: boolean
+      ticari: boolean
+      odeme_yontemi: OdemeYontemi | null
+      sebep: string
+    }) => {
+      const { error } = await supabase.rpc('bilet_cikis_duzelt', {
+        p_bilet_id: girdi.bilet_id,
+        p_yikama: girdi.yikama,
+        p_ticari: girdi.ticari,
+        p_odeme_yontemi: girdi.odeme_yontemi,
+        p_sebep: girdi.sebep,
+      })
+      if (error) throw error
+    },
+    onSuccess: (_d, girdi) => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['bilet', girdi.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['bilet_tahsilat', girdi.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['cikan_biletler'] })
+      void qc.invalidateQueries({ queryKey: ['fis_basimlari'] })
+      void qc.invalidateQueries({ queryKey: ['onay'] })
+      void qc.invalidateQueries({ queryKey: ['onay_ozet'] })
+      void qc.invalidateQueries({ queryKey: ['kasa'] })
+    },
+  })
+}
+
+/**
  * Closing a ticket takes money, so it NEVER retries.
  *
  * A silent retry on a payment is how a double charge happens. The operator is
@@ -738,6 +816,31 @@ export function useBiletYikama() {
     retry: false,
     mutationFn: async (girdi: { bilet_id: string; acik: boolean }): Promise<number | null> => {
       const { data, error } = await supabase.rpc('bilet_yikama', {
+        p_bilet_id: girdi.bilet_id,
+        p_acik: girdi.acik,
+      })
+      if (error) throw error
+      return (data as number | null) ?? null
+    },
+    onSuccess: (_d, girdi) => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['bilet', girdi.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['ucret', girdi.bilet_id] })
+    },
+  })
+}
+
+/**
+ * 093: switch the Ticari araç fee on / off on an OPEN ticket — the wash's
+ * pattern. The server refuses it on an abonman or an anlaşma (owner 29.11).
+ */
+export function useBiletTicari() {
+  const invalidate = useGiseInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (girdi: { bilet_id: string; acik: boolean }): Promise<number | null> => {
+      const { data, error } = await supabase.rpc('bilet_ticari', {
         p_bilet_id: girdi.bilet_id,
         p_acik: girdi.acik,
       })

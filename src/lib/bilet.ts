@@ -105,10 +105,23 @@ export function odemeAlindi(b: Bilet): boolean {
  * server checks everything again (own shift, no other open ticket).
  */
 export function cikisGeriAlma(
-  b: Pick<Bilet, 'durum' | 'cikis_kaynak' | 'tahsil_kurus'>,
+  b: Pick<Bilet, 'durum' | 'cikis_kaynak' | 'tahsil_kurus' | 'pesin_kurus'>,
 ): 'KAMERA' | 'SEBEPLI' | null {
   if (b.durum !== 'KAPALI') return null
-  return b.cikis_kaynak === 'KAMERA' && b.tahsil_kurus <= 0 ? 'KAMERA' : 'SEBEPLI'
+  // 094: a prepayment is not exit money — the camera box keeps it (bilet_kamera_geri_ac).
+  return b.cikis_kaynak === 'KAMERA' && b.tahsil_kurus <= (b.pesin_kurus ?? 0) ? 'KAMERA' : 'SEBEPLI'
+}
+
+/**
+ * What a closed ticket still owes: fee − points − what was taken (094). Since
+ * a prepayment, "taken" can be part of the fee (extra time after Peşin), so
+ * "owes" is no longer "nothing was taken". Open and cancelled tickets: 0.
+ */
+export function kalanBorc(
+  b: Pick<Bilet, 'durum' | 'ucret_kurus' | 'indirim_kurus' | 'tahsil_kurus'>,
+): number {
+  if (b.durum !== 'KAPALI') return 0
+  return Math.max(0, b.ucret_kurus - b.indirim_kurus - b.tahsil_kurus)
 }
 
 /**
@@ -125,6 +138,35 @@ export function kapaliBiletIslemYapabilir(
 ): boolean {
   if (yonetici) return true
   return Boolean(b.kapatan_vardiya_id) && b.kapatan_vardiya_id === acikVardiyaId
+}
+
+/**
+ * May "Çıkışı düzelt" (095) be offered? A closed ticket with nothing owed,
+ * no free exit and no İptal request waiting, for the same people as any
+ * closed-ticket action. A borçlu ticket uses Ödeme topla first. The server
+ * (`bilet_cikis_duzelt_hesap`) checks all of it again.
+ */
+export function cikisDuzeltilebilir(
+  b: Pick<
+    Bilet,
+    | 'durum'
+    | 'ucret_kurus'
+    | 'indirim_kurus'
+    | 'tahsil_kurus'
+    | 'ucretsiz_sebep'
+    | 'iptal_talebi_at'
+    | 'kapatan_vardiya_id'
+  >,
+  yonetici: boolean,
+  acikVardiyaId: string | null | undefined,
+): boolean {
+  return (
+    b.durum === 'KAPALI' &&
+    !b.ucretsiz_sebep &&
+    !b.iptal_talebi_at &&
+    kalanBorc(b) === 0 &&
+    kapaliBiletIslemYapabilir(b, yonetici, acikVardiyaId)
+  )
 }
 
 /**

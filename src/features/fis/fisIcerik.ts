@@ -10,13 +10,17 @@ import type { Bilet, OdemeYontemi, OtoparkAyarlari, UcretsizSebep } from '../../
  *  - no "Mali değeri yoktur." line (owner 28.11) — the legal receipt is still the till's;
  *  - no grace or "leave within N minutes" text, ever ("No grace on the fiş");
  *  - no QR — nothing scans it yet, and it took a third of the paper (owner 28.11);
- *  - a reprint says so ("TEKRAR BASIM (n)"), n from `fis_basildi`;
- *  - the entry fiş's estimate is only an estimate: the fee is the real time;
+ *  - no "Fiş no" — no screen looks a ticket up by it; staff search by plate (owner 29.11);
+ *  - a reprint does not say so (owner 29.11): a same-settings reprint is
+ *    only warned about on screen;
+ *  - the entry fiş follows its mode (094): Belirsiz (wash / ticari only),
+ *    Peşin Ödeme (band, total, "NAKİT ÖDENDİ"), Anlaşmalı (deal, total, paid
+ *    when prepaid). The Ticari araç line can be hidden; its price stays in;
  *  - only the car park's name on top — no address, no phone (owner 28.11);
  *  - no price list: money appears only where it was set beforehand (an
- *    agreed price, a wash, the stay the customer named) — owner 28.11.
- * Every amount is read from the server (ticket row, `fis_tahmini`); nothing
- * here computes what anyone owes.
+ *    agreed price, a wash, a prepaid stay) — owner 28.11.
+ * Every amount is read from the server (ticket row, `giris_fisi_fiyatlari`
+ * for the preview); nothing here computes what anyone owes.
  */
 
 export type FisSatiri =
@@ -55,25 +59,26 @@ export type FisBileti = Pick<
   | 'odeme_yontemi'
   | 'abonman_id'
   | 'yikama_kurus'
+  | 'ticari_kurus'
   | 'anlasma_kurus'
   | 'anlasma_bitis'
   | 'ucretsiz_sebep'
+  | 'giris_modu'
+  | 'ticari_fiste'
+  | 'pesin_kurus'
+  | 'pesin_yontem'
 >
 
 export interface GirisFisiGirdisi {
   otopark: FisOtopark
+  /** After printing: the server's row. Before: the preview (girisModu onizlemeBileti). */
   bilet: FisBileti
-  /** This print's number for this ticket and type (1 = first). */
-  basim: number
   basimAt: string
-  /** The customer's stated stay, priced by `fis_tahmini`; null = none. */
-  tahmin: { dakika: number; kurus: number } | null
 }
 
 export interface CikisFisiGirdisi {
   otopark: FisOtopark
   bilet: FisBileti
-  basim: number
   basimAt: string
 }
 
@@ -83,9 +88,16 @@ const ODEME: Record<OdemeYontemi, string> = {
   HAVALE: 'Havale',
 }
 
-/** First 8 characters of the ticket id — what staff read out on the phone. */
-export function fisNo(id: string): string {
-  return id.replace(/-/g, '').slice(0, 8).toUpperCase()
+const ODENDI: Record<OdemeYontemi, string> = {
+  NAKIT: 'NAKİT ÖDENDİ',
+  KREDI_KARTI: 'KREDİ KARTI ÖDENDİ',
+  HAVALE: 'HAVALE ÖDENDİ',
+}
+
+/** 094: the Ticari araç fee is charged without an anlaşma, or inside Peşin Ödeme. */
+function ticariUcrette(b: FisBileti): number {
+  if (b.abonman_id || !b.ticari_kurus) return 0
+  return b.anlasma_kurus == null || b.giris_modu === 'PESIN' ? b.ticari_kurus : 0
 }
 
 /** 127 → "2 sa 7 dk", 1625 → "1 gün 3 sa 5 dk", 0 → "0 dk". */
@@ -101,11 +113,13 @@ export function sureMetni(dakika: number): string {
   return parca.join(' ')
 }
 
-function bas(o: FisOtopark, tur: string, basim: number): FisSatiri[] {
-  const s: FisSatiri[] = [{ t: 'baslik', metin: o.ad }, { t: 'cizgi' }]
-  if (basim > 1) s.push({ t: 'baslik', metin: `TEKRAR BASIM (${basim})` })
-  s.push({ t: 'baslik', metin: tur })
-  return s
+function bas(o: FisOtopark, tur: string): FisSatiri[] {
+  return [{ t: 'baslik', metin: o.ad }, { t: 'cizgi' }, { t: 'baslik', metin: tur }]
+}
+
+/** An end time: the time alone on the entry day, else the date too. */
+function bitisMetni(bitis: string, giris: string, a: FisAraclari): string {
+  return a.tam(bitis).slice(0, 10) === a.tam(giris).slice(0, 10) ? a.saat(bitis) : a.tam(bitis)
 }
 
 function son(basimAt: string, a: FisAraclari): FisSatiri[] {
@@ -115,33 +129,60 @@ function son(basimAt: string, a: FisAraclari): FisSatiri[] {
   ]
 }
 
-/** The entry fiş: who, when, and only the money agreed beforehand. */
+/** The entry fiş: who, when, and only the money agreed beforehand (094 modes). */
 export function girisFisi(g: GirisFisiGirdisi, a: FisAraclari): FisSatiri[] {
   const b = g.bilet
-  const s = bas(g.otopark, 'GİRİŞ FİŞİ', g.basim)
+  const s = bas(g.otopark, 'GİRİŞ FİŞİ')
   s.push({ t: 'buyuk', metin: a.plaka(b.plaka) })
   s.push({ t: 'satir', sol: 'Giriş', sag: a.tam(b.giris_at) })
-  s.push({ t: 'satir', sol: 'Fiş no', sag: fisNo(b.id) })
 
   if (b.abonman_id) {
     s.push({ t: 'satir', sol: 'Abonman', sag: 'Ücret alınmaz' })
     return [...s, ...son(g.basimAt, a)]
   }
 
-  if (b.anlasma_kurus != null) {
-    s.push({ t: 'satir', sol: 'Anlaşmalı fiyat', sag: a.tl(b.anlasma_kurus) })
-    if (b.anlasma_bitis) s.push({ t: 'satir', sol: 'Anlaşma bitişi', sag: a.saat(b.anlasma_bitis) })
-  }
-  if (b.yikama_kurus) s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(b.yikama_kurus) })
+  const yikama = b.yikama_kurus ?? 0
+  const ticariGoster = b.ticari_fiste !== false
 
-  if (g.tahmin) {
-    const bitis = new Date(new Date(b.giris_at).getTime() + g.tahmin.dakika * 60_000).toISOString()
-    s.push({ t: 'cizgi' })
-    // A band can reach 24 h: past midnight the time alone would read as today.
-    const ayniGun = a.tam(bitis).slice(0, 10) === a.tam(b.giris_at).slice(0, 10)
-    s.push({ t: 'satir', sol: 'Tahmini çıkış', sag: ayniGun ? a.saat(bitis) : a.tam(bitis) })
-    s.push({ t: 'satir', sol: `Hesaplanan ücret (${sureMetni(g.tahmin.dakika)})`, sag: a.tl(g.tahmin.kurus) })
+  if (b.giris_modu === 'PESIN') {
+    // Peşin Ödeme: the band's price (with a hidden ticari folded in), then
+    // ticari, wash, the end of the paid time, the total and how it was paid.
+    const ticari = b.ticari_kurus ?? 0
+    if (b.anlasma_kurus != null) {
+      const dk = b.anlasma_bitis
+        ? Math.round((new Date(b.anlasma_bitis).getTime() - new Date(b.giris_at).getTime()) / 60_000)
+        : null
+      const ad = dk !== null ? `Park ücreti (${sureMetni(dk)})` : 'Park ücreti'
+      s.push({ t: 'satir', sol: ad, sag: a.tl(b.anlasma_kurus + (ticariGoster ? 0 : ticari)) })
+    }
+    if (ticari && ticariGoster) s.push({ t: 'satir', sol: 'Ticari araç', sag: a.tl(ticari) })
+    if (yikama) s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
+    if (b.anlasma_bitis) s.push({ t: 'satir', sol: 'Süre bitişi', sag: bitisMetni(b.anlasma_bitis, b.giris_at, a) })
+    if (b.anlasma_kurus != null) {
+      s.push({ t: 'cizgi' })
+      s.push({ t: 'satir', sol: 'TOPLAM', sag: a.tl(b.anlasma_kurus + ticari + yikama), kalin: true })
+      if (b.pesin_yontem) s.push({ t: 'baslik', metin: ODENDI[b.pesin_yontem] })
+    }
+    return [...s, ...son(g.basimAt, a)]
   }
+
+  if (b.anlasma_kurus != null) {
+    // Anlaşmalı (or 080's deal from Tahsilat): the deal is the parking price;
+    // no ticari on top (093).
+    s.push({ t: 'satir', sol: 'Anlaşmalı fiyat', sag: a.tl(b.anlasma_kurus) })
+    if (b.anlasma_bitis) s.push({ t: 'satir', sol: 'Anlaşma bitişi', sag: bitisMetni(b.anlasma_bitis, b.giris_at, a) })
+    if (yikama) s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
+    if (yikama || b.pesin_yontem) {
+      s.push({ t: 'cizgi' })
+      s.push({ t: 'satir', sol: 'TOPLAM', sag: a.tl(b.anlasma_kurus + yikama), kalin: true })
+    }
+    if (b.pesin_yontem) s.push({ t: 'baslik', metin: ODENDI[b.pesin_yontem] })
+    return [...s, ...son(g.basimAt, a)]
+  }
+
+  // Belirsiz: no time, no parking price — only what was switched on.
+  if (yikama) s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
+  if (b.ticari_kurus && ticariGoster) s.push({ t: 'satir', sol: 'Ticari araç', sag: a.tl(b.ticari_kurus) })
   return [...s, ...son(g.basimAt, a)]
 }
 
@@ -154,15 +195,15 @@ export function cikisFisi(g: CikisFisiGirdisi, a: FisAraclari): FisSatiri[] {
   const b = g.bilet
   if (!b.cikis_at) throw new Error('Çıkış fişi araç çıkış yaptıktan sonra basılır.')
   const net = b.ucret_kurus - b.indirim_kurus
-  if (net > 0 && b.tahsil_kurus === 0) throw new Error('Önce ödeme toplayın.')
+  // 094: a prepaid ticket can still owe its extra time.
+  if (b.tahsil_kurus < net) throw new Error('Önce ödeme toplayın.')
 
-  const s = bas(g.otopark, 'ÇIKIŞ FİŞİ', g.basim)
+  const s = bas(g.otopark, 'ÇIKIŞ FİŞİ')
   s.push({ t: 'buyuk', metin: a.plaka(b.plaka) })
   s.push({ t: 'satir', sol: 'Giriş', sag: a.tam(b.giris_at) })
   s.push({ t: 'satir', sol: 'Çıkış', sag: a.tam(b.cikis_at) })
   const dk = (new Date(b.cikis_at).getTime() - new Date(b.giris_at).getTime()) / 60_000
   s.push({ t: 'satir', sol: 'Süre', sag: sureMetni(dk) })
-  s.push({ t: 'satir', sol: 'Fiş no', sag: fisNo(b.id) })
   s.push({ t: 'cizgi' })
 
   if (b.abonman_id) {
@@ -171,13 +212,29 @@ export function cikisFisi(g: CikisFisiGirdisi, a: FisAraclari): FisSatiri[] {
     s.push({ t: 'satir', sol: 'Ücretsiz çıkış', sag: a.ucretsizEtiket(b.ucretsiz_sebep) ?? '' })
   } else if (b.ucret_kurus > 0) {
     const yikama = b.yikama_kurus && b.yikama_kurus <= b.ucret_kurus ? b.yikama_kurus : 0
-    s.push({ t: 'satir', sol: 'Park ücreti', sag: a.tl(b.ucret_kurus - yikama) })
+    // 093/094: Ticari araç only without an anlaşma or inside Peşin Ödeme; a
+    // hidden line folds into the parking fee (the price is the same).
+    const t = ticariUcrette(b)
+    const ticari = t && t <= b.ucret_kurus - yikama ? t : 0
+    const goster = ticari && b.ticari_fiste !== false ? ticari : 0
+    s.push({ t: 'satir', sol: 'Park ücreti', sag: a.tl(b.ucret_kurus - yikama - goster) })
+    if (goster) s.push({ t: 'satir', sol: 'Ticari araç', sag: a.tl(goster) })
     if (yikama) s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
     if (b.indirim_kurus > 0) s.push({ t: 'satir', sol: 'Puan indirimi', sag: a.tl(-b.indirim_kurus) })
   }
   s.push({ t: 'satir', sol: 'TOPLAM', sag: a.tl(Math.max(net, 0)), kalin: true })
   if (b.tahsil_kurus > 0) {
-    if (b.odeme_yontemi) s.push({ t: 'satir', sol: 'Ödeme', sag: ODEME[b.odeme_yontemi] })
+    if (b.pesin_kurus && b.pesin_yontem) {
+      // 094: what was paid inside, then what was paid at the exit.
+      s.push({ t: 'satir', sol: `Peşin (${ODEME[b.pesin_yontem]})`, sag: a.tl(b.pesin_kurus) })
+      const kalan = b.tahsil_kurus - b.pesin_kurus
+      if (kalan > 0) {
+        const y = b.odeme_yontemi ? ` (${ODEME[b.odeme_yontemi]})` : ''
+        s.push({ t: 'satir', sol: `Çıkışta${y}`, sag: a.tl(kalan) })
+      }
+    } else if (b.odeme_yontemi) {
+      s.push({ t: 'satir', sol: 'Ödeme', sag: ODEME[b.odeme_yontemi] })
+    }
     s.push({ t: 'baslik', metin: 'ÖDENDİ' })
   }
   return [...s, ...son(g.basimAt, a)]

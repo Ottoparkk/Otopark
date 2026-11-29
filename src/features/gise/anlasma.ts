@@ -27,20 +27,15 @@ export function anlasmaBitis(girisIso: string, saat: number): Date {
   return new Date(Date.parse(girisIso) + saat * 3_600_000)
 }
 
-const bitisFmt = new Intl.DateTimeFormat('tr-TR', {
-  timeZone: 'Europe/Istanbul',
-  day: '2-digit',
-  month: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-})
-
-/** "30.11 13:03" in Istanbul time, whatever the device's zone. */
+/**
+ * "30.11 13:03" in Istanbul time, whatever the device's zone. Turkey is a
+ * fixed UTC+3 (no DST since 2016), so plain arithmetic — no Intl
+ * formatToParts, which Chrome 56 (the P2 terminal) does not have.
+ */
 export function bitisMetni(d: Date | string): string {
-  const parts = bitisFmt.formatToParts(typeof d === 'string' ? new Date(d) : d)
-  const p = (t: Intl.DateTimeFormatPartTypes) => parts.find((x) => x.type === t)?.value ?? ''
-  return `${p('day')}.${p('month')} ${p('hour')}:${p('minute')}`
+  const t = new Date((typeof d === 'string' ? Date.parse(d) : d.getTime()) + 3 * 3_600_000)
+  const iki = (n: number) => (n < 10 ? '0' : '') + n
+  return `${iki(t.getUTCDate())}.${iki(t.getUTCMonth() + 1)} ${iki(t.getUTCHours())}:${iki(t.getUTCMinutes())}`
 }
 
 export interface AnlasmaDurumu {

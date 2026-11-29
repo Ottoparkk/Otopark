@@ -27,6 +27,7 @@ const TON: Record<BildirimTur, Ton> = {
   BILET_IPTAL_KARAR: 'marka',
   ODEME_BEKLIYOR: 'uyari',
   KAMERA_GERI_ACILDI: 'uyari',
+  CIKIS_DUZELTILDI: 'uyari',
   KAMERA_GUNLUK: 'notr',
   YENI_ABONMAN: 'marka',
   UCRETSIZ_CIKIS: 'uyari',

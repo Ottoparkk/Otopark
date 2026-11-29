@@ -1,12 +1,14 @@
 /**
- * The entry fiş on the P2 (spec 2026-11-28): the same content as the app's
- * FisSayfasi — the ticket's own tariff bands, priced by the server
- * (fis_tahmini), and the print number taken from the server (fis_basildi)
- * BEFORE the paper is drawn. Type-only imports; helpers come in as `y`
+ * The entry fiş on the P2 (spec 2026-11-28; modes 094, owner 29.11): the same
+ * content as the app's FisSayfasi — Belirsiz / Peşin Ödeme / Anlaşmalı, the
+ * ticket's own tariff bands priced by the server (giris_fisi_fiyatlari), and
+ * on "Yazdır" the server applies the choices (giris_fisi_bas) BEFORE the paper
+ * is drawn from the ticket it wrote. Type-only imports; helpers come in as `y`
  * (tests/terminalFis.check.mjs).
  */
 import type { FisAraclari, FisBileti, FisOtopark, FisSatiri, cikisFisi, girisFisi, sureMetni } from '../../src/features/fis/fisIcerik'
 import type { FisTahminSecenegi, fisTahminSecenekleri, parcala } from '../../src/features/fis/fisSecenek'
+import type { FisAyari, GirisSecimi, rpcGirdisi } from '../../src/features/fis/girisModu'
 import type { kademeAraliklari } from '../../src/features/finans/kademe'
 import type { Tarife } from '../../src/lib/types'
 import type { Sunucu } from './sunucu'
@@ -19,78 +21,117 @@ export interface FisYardimcilari {
   fisTahminSecenekleri: typeof fisTahminSecenekleri
   parcala: typeof parcala
   kademeAraliklari: typeof kademeAraliklari
+  rpcGirdisi: typeof rpcGirdisi
 }
 
-type FisBiletSatiri = FisBileti & { tarife_id: string | null; durum: string }
+export type FisBiletSatiri = FisBileti & { tarife_id: string | null; durum: string }
 
 const BILET_SUTUNLARI =
-  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,puan_kullanilan,tahsil_kurus,odeme_yontemi,abonman_id,yikama_kurus,anlasma_kurus,anlasma_bitis,ucretsiz_sebep,tarife_id,durum'
+  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,puan_kullanilan,tahsil_kurus,odeme_yontemi,abonman_id,yikama_kurus,ticari_kurus,anlasma_kurus,anlasma_bitis,ucretsiz_sebep,giris_modu,ticari_fiste,pesin_kurus,pesin_yontem,tarife_id,durum'
 
-/** fis_tahmini takes at most 6 minutes a call (088). */
-const TAHMIN_PARCA = 6
+/** giris_fisi_fiyatlari takes at most 12 minutes a call (094). */
+const FIYAT_PARCA = 12
 
 export interface FisVerisi {
-  bilet: FisBileti
+  bilet: FisBiletSatiri
   otopark: FisOtopark
   secenekler: FisTahminSecenegi[]
-  /** minute → kuruş */
+  /** minute → kuruş (the band's parking price) */
   fiyatlar: Map<number, number>
+  /** The last entry fiş's settings, for the same / different warning. */
+  sonAyar: FisAyari | null
+  /** Today's wash and ticari prices (a price locked on the ticket wins). */
+  tarife: { yikama: number | null; ticari: number | null }
+}
+
+async function biletOku(s: Sunucu, biletId: string): Promise<FisBiletSatiri> {
+  const r = await s.sec<FisBiletSatiri>('biletler', `select=${BILET_SUTUNLARI}&id=eq.${biletId}`)
+  if (!r[0]) throw new Error('Bilet bulunamadı.')
+  return r[0]
 }
 
 export async function fisVerisi(s: Sunucu, biletId: string, y: FisYardimcilari): Promise<FisVerisi> {
-  const [biletler, ayarlar] = await Promise.all([
-    s.sec<FisBiletSatiri>('biletler', `select=${BILET_SUTUNLARI}&id=eq.${biletId}`),
+  const [bilet, ayarlar, basimlar] = await Promise.all([
+    biletOku(s, biletId),
     s.sec<{ ad: string }>('otopark_ayarlari', 'select=ad&limit=1'),
+    s.sec<{ ayar: FisAyari | null }>(
+      'fis_basimlari',
+      `select=ayar&bilet_id=eq.${biletId}&tur=eq.GIRIS&order=created_at.desc&limit=1`,
+    ),
   ])
-  const bilet = biletler[0]
-  if (!bilet) throw new Error('Bilet bulunamadı.')
   const otopark = { ad: ayarlar[0] ? ayarlar[0].ad : '' }
+  const sonAyar = (basimlar[0] && basimlar[0].ayar) || null
   const fiyatlar = new Map<number, number>()
+  const tarife = { yikama: null as number | null, ticari: null as number | null }
 
-  // Only an open ticket that pays gets "Müşteri ne kadar kalacak?" (as FisSayfasi).
+  // Only an open ticket that pays gets the modes (as FisSayfasi).
   if (bilet.durum !== 'ACIK' || bilet.abonman_id || !bilet.tarife_id) {
-    return { bilet, otopark, secenekler: [], fiyatlar }
+    return { bilet, otopark, secenekler: [], fiyatlar, sonAyar, tarife }
   }
-  const tarifeler = await s.sec<Pick<Tarife, 'id' | 'tur' | 'kademeler'>>(
-    'tarifeler',
-    `select=id,tur,kademeler&id=eq.${bilet.tarife_id}`,
-  )
+  const [tarifeler, aktif] = await Promise.all([
+    s.sec<Pick<Tarife, 'id' | 'tur' | 'kademeler'>>('tarifeler', `select=id,tur,kademeler&id=eq.${bilet.tarife_id}`),
+    s.sec<{ yikama_kurus: number | null; ticari_kurus: number | null }>(
+      'tarifeler',
+      'select=yikama_kurus,ticari_kurus&gecerli_bitis=is.null&limit=1',
+    ),
+  ])
+  if (aktif[0]) {
+    tarife.yikama = typeof aktif[0].yikama_kurus === 'number' ? aktif[0].yikama_kurus : null
+    tarife.ticari = typeof aktif[0].ticari_kurus === 'number' ? aktif[0].ticari_kurus : null
+  }
   const secenekler = y.fisTahminSecenekleri(tarifeler[0], { araliklar: y.kademeAraliklari, sure: y.sureMetni })
   for (const parca of y.parcala(
     secenekler.map((x) => x.dakika),
-    TAHMIN_PARCA,
+    FIYAT_PARCA,
   )) {
-    const satirlar = await s.rpc<{ dakika: number; kurus: number }[]>('fis_tahmini', {
+    const satirlar = await s.rpc<{ dakika: number; kurus: number }[]>('giris_fisi_fiyatlari', {
       p_bilet_id: biletId,
       p_dakikalar: parca,
     })
     for (const r of satirlar) fiyatlar.set(r.dakika, r.kurus)
   }
-  return { bilet, otopark, secenekler, fiyatlar }
+  return { bilet, otopark, secenekler, fiyatlar, sonAyar, tarife }
 }
 
-/** Takes this print's number first; a refused number means nothing prints. */
+export interface GirisBasimi {
+  satirlar: FisSatiri[]
+  basim: number
+  ayni: boolean
+  /** The ticket as the server left it (mode, prepayment…). */
+  bilet: FisBiletSatiri
+}
+
+/**
+ * The server applies the choices and records the print first; a refusal
+ * means nothing prints. The paper is drawn from the ticket it wrote.
+ */
 export async function girisFisiBas(
   s: Sunucu,
-  v: { bilet: FisBileti; otopark: FisOtopark; tahmin: { dakika: number; kurus: number } | null },
+  v: { bilet: FisBileti; otopark: FisOtopark; secim: GirisSecimi },
   simdi: () => string,
   y: FisYardimcilari,
-): Promise<FisSatiri[]> {
-  const basim = await s.rpc<number>('fis_basildi', {
-    p_bilet_id: v.bilet.id,
-    p_tur: 'GIRIS',
-    p_tahmin_dk: v.tahmin ? v.tahmin.dakika : null,
-  })
-  return y.girisFisi({ otopark: v.otopark, bilet: v.bilet, basim, basimAt: simdi(), tahmin: v.tahmin }, y.fis)
+): Promise<GirisBasimi> {
+  const r = await s.rpc<{ basim: number; ayni: boolean; pesin_kurus: number | null }[]>(
+    'giris_fisi_bas',
+    y.rpcGirdisi(v.bilet.id, v.secim),
+  )
+  const sonuc = r && r[0] ? r[0] : { basim: 1, ayni: false }
+  const bilet = await biletOku(s, v.bilet.id)
+  return {
+    satirlar: y.girisFisi({ otopark: v.otopark, bilet, basimAt: simdi() }, y.fis),
+    basim: sonuc.basim,
+    ayni: sonuc.ayni,
+    bilet,
+  }
 }
 
-/** The exit fiş: the server refuses a number while money is owed (088). */
+/** The exit fiş: the server refuses a number while money is owed (088 / 094). */
 export async function cikisFisiBas(
   s: Sunucu,
   v: { bilet: FisBileti; otopark: FisOtopark },
   simdi: () => string,
   y: FisYardimcilari,
 ): Promise<FisSatiri[]> {
-  const basim = await s.rpc<number>('fis_basildi', { p_bilet_id: v.bilet.id, p_tur: 'CIKIS', p_tahmin_dk: null })
-  return y.cikisFisi({ otopark: v.otopark, bilet: v.bilet, basim, basimAt: simdi() }, y.fis)
+  await s.rpc<number>('fis_basildi', { p_bilet_id: v.bilet.id, p_tur: 'CIKIS', p_tahmin_dk: null })
+  return y.cikisFisi({ otopark: v.otopark, bilet: v.bilet, basimAt: simdi() }, y.fis)
 }

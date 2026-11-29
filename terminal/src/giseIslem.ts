@@ -6,6 +6,7 @@
  */
 import type { AcikBilet, Bilet, BiletKapatSonuc, GunlukOzet, OdemeYontemi, UcretsizSebep } from '../../src/lib/types'
 import type { AsimOnizleme } from '../../src/features/gise/asim'
+import type { DuzeltOnizleme, DuzeltSecimi } from '../../src/features/gise/duzelt'
 import type { normalizePlaka, plakaGecerli } from '../../src/lib/plaka'
 import type { Sunucu } from './sunucu'
 
@@ -48,6 +49,25 @@ export async function gunlukOzet(s: Sunucu): Promise<GunlukOzet | null> {
 
 export async function acikBiletler(s: Sunucu, q: string): Promise<AcikBilet[]> {
   return (await s.rpc<AcikBilet[] | null>('acik_bilet_ara', { p_q: q })) || []
+}
+
+/**
+ * İçeride search on the device (owner 29.11: searching was slow). The same
+ * rule as `acik_bilet_ara` (082) over the list it returns with no search,
+ * which is already newest first: plate contains the normalised query
+ * (the "ends with" case is inside "contains"); exact match first, then
+ * plates that start with it, then the rest; a typed search shows at most 50.
+ */
+export function icerideAra<T extends { plaka: string }>(liste: T[], q: string, normalize: typeof normalizePlaka): T[] {
+  const n = normalize(q)
+  if (!n) return liste
+  const sira = (p: string) => (p === n ? 0 : p.indexOf(n) === 0 ? 1 : 2)
+  return liste
+    .filter((b) => b.plaka.indexOf(n) >= 0)
+    .map((b, i) => ({ b, i, s: sira(b.plaka) }))
+    .sort((x, y) => x.s - y.s || x.i - y.i)
+    .slice(0, 50)
+    .map((x) => x.b)
 }
 
 /**
@@ -130,6 +150,12 @@ export async function yikamaUcreti(s: Sunucu): Promise<number | null> {
   return r[0] && typeof r[0].yikama_kurus === 'number' ? r[0].yikama_kurus : null
 }
 
+/** 093 Ticari araç price on the current tarife; null = not offered. */
+export async function ticariUcreti(s: Sunucu): Promise<number | null> {
+  const r = await s.sec<{ ticari_kurus: number | null }>('tarifeler', 'select=ticari_kurus&gecerli_bitis=is.null&limit=1')
+  return r[0] && typeof r[0].ticari_kurus === 'number' ? r[0].ticari_kurus : null
+}
+
 /** The main app's "Uzun kalış" threshold (hours); null when unset. */
 export async function terkEsikSaat(s: Sunucu): Promise<number | null> {
   const r = await s.sec<{ terk_esik_saat: number | null }>('otopark_ayarlari', 'select=terk_esik_saat&limit=1')
@@ -173,6 +199,29 @@ export async function cikisGeriAl(s: Sunucu, id: string, sebep: string): Promise
   await s.rpc('bilet_cikis_geri_al', { p_bilet_id: id, p_sebep: sebep.trim() })
 }
 
+/** 095 "Çıkışı düzelt": the server prices the new total and exit amount. */
+export async function cikisDuzeltOnizle(s: Sunucu, id: string, yikama: boolean, ticari: boolean): Promise<DuzeltOnizleme> {
+  const r = await s.rpc<DuzeltOnizleme[] | null>('bilet_cikis_duzelt_onizle', {
+    p_bilet_id: id,
+    p_yikama: yikama,
+    p_ticari: ticari,
+  })
+  if (!r || !r[0]) throw new Error('Tutar hesaplanamadı.')
+  return r[0]
+}
+
+/** 095: payment method / wash / Ticari of a closed, paid ticket; exit stays. */
+export async function cikisDuzelt(s: Sunucu, id: string, d: DuzeltSecimi): Promise<void> {
+  if (!d.sebep.trim()) throw new Error('Sebep yazın.')
+  await s.rpc('bilet_cikis_duzelt', {
+    p_bilet_id: id,
+    p_yikama: d.yikama,
+    p_ticari: d.ticari,
+    p_odeme_yontemi: d.yontem,
+    p_sebep: d.sebep.trim(),
+  })
+}
+
 /** A Personel's İptal is a request the Yönetici approves (050). */
 export async function iptalIste(s: Sunucu, id: string, sebep: string): Promise<void> {
   if (!sebep.trim()) throw new Error('İptal sebebi zorunludur.')
@@ -181,6 +230,11 @@ export async function iptalIste(s: Sunucu, id: string, sebep: string): Promise<v
 
 export async function yikama(s: Sunucu, id: string, acik: boolean): Promise<void> {
   await s.rpc('bilet_yikama', { p_bilet_id: id, p_acik: acik })
+}
+
+/** 093: the server refuses it on an abonman or an anlaşma (owner 29.11). */
+export async function ticari(s: Sunucu, id: string, acik: boolean): Promise<void> {
+  await s.rpc('bilet_ticari', { p_bilet_id: id, p_acik: acik })
 }
 
 export async function anlasma(s: Sunucu, id: string, kurus: number, saat: number): Promise<void> {

@@ -258,6 +258,16 @@ export const IconYikama = (p: IconProps) => (
   </Icon>
 )
 
+/** 093: ticari araç — a small truck: cargo box, cab, two wheels. */
+export const IconKamyon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 6.5h10.5v9.5H3z" />
+    <path d="M13.5 9.5h4l3 3.5v3h-7" />
+    <circle cx="7" cy="17.5" r="1.8" />
+    <circle cx="17" cy="17.5" r="1.8" />
+  </Icon>
+)
+
 export const IconKisi = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="12" cy="8" r="4" />

@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../app/providers/AuthProvider'
+import { useGiseInvalidate } from '../gise/api'
 import { fisYazdirir } from './fisIste'
 import { parcala } from './fisSecenek'
-import type { Tarife } from '../../lib/types'
+import { rpcGirdisi, type FisAyari, type GirisSecimi } from './girisModu'
+import type { Bilet, Tarife } from '../../lib/types'
 
 /** Whether this account gets the fiş buttons (Personel, owner 28.11). */
 export function useFisYazdirir(): boolean {
@@ -17,16 +19,18 @@ export interface FisBasimi {
   tur: 'GIRIS' | 'CIKIS'
   basan: string | null
   tahmin_dk: number | null
+  /** 094: an entry fiş's settings (mode, band, switches, prepayment). */
+  ayar?: FisAyari | null
   created_at: string
 }
 
 export type FisTur = FisBasimi['tur']
 
 /**
- * Records a print and returns its number for this ticket and type (1 = first,
- * 2+ prints "TEKRAR BASIM"). `returns integer` → a bare scalar. The server
- * refuses an exit fiş while money is owed or the 082 decision is pending —
- * its Turkish text is what the sheet shows.
+ * Records an EXIT fiş print and returns its number (`returns integer` → a
+ * bare scalar). The server refuses it while money is owed or the 082 decision
+ * is pending — its Turkish text is what the sheet shows. The entry fiş goes
+ * through useGirisFisiBas (094).
  */
 export function useFisBasildi() {
   const qc = useQueryClient()
@@ -69,19 +73,18 @@ export function useBiletTarifesi(tarifeId: string | undefined) {
 }
 
 /**
- * The entry fiş's estimates, priced by the server at the full tariff (088
- * `fis_tahmini`). `returns table` → an array of rows. Map minute → kuruş.
- * The server takes at most 6 minutes a call, so longer lists go in parts.
+ * 094: each band's parking price for this ticket (`giris_fisi_fiyatlari`,
+ * full tariff, no wash / ticari). Map minute → kuruş. Up to 12 per call.
  */
-export function useFisTahmini(biletId: string | undefined, dakikalar: number[], enabled: boolean) {
+export function useGirisFisiFiyatlari(biletId: string | undefined, dakikalar: number[], enabled: boolean) {
   return useQuery({
-    queryKey: ['fis_tahmini', biletId, dakikalar],
+    queryKey: ['giris_fisi_fiyatlari', biletId, dakikalar],
     enabled: enabled && Boolean(biletId) && dakikalar.length > 0,
     staleTime: 60_000,
     queryFn: async (): Promise<Map<number, number>> => {
       const m = new Map<number, number>()
-      for (const parca of parcala(dakikalar, 6)) {
-        const { data, error } = await supabase.rpc('fis_tahmini', {
+      for (const parca of parcala(dakikalar, 12)) {
+        const { data, error } = await supabase.rpc('giris_fisi_fiyatlari', {
           p_bilet_id: biletId!,
           p_dakikalar: parca,
         })
@@ -89,6 +92,45 @@ export function useFisTahmini(biletId: string | undefined, dakikalar: number[], 
         for (const r of data as { dakika: number; kurus: number }[]) m.set(r.dakika, r.kurus)
       }
       return m
+    },
+  })
+}
+
+export interface GirisBasimSonucu {
+  basim: number
+  ayni: boolean
+  pesin_kurus: number | null
+  /** The ticket as the server left it — the paper is drawn from this. */
+  bilet: Bilet
+}
+
+/**
+ * 094: applies the fiş screen's choices to the ticket and records the print
+ * (`giris_fisi_bas`): mode, band or deal, wash, ticari, and the prepayment —
+ * an old one cancelled by a counter-entry when it changed. `returns table` →
+ * an array of one row.
+ */
+export function useGirisFisiBas() {
+  const qc = useQueryClient()
+  const invalidate = useGiseInvalidate()
+  return useMutation({
+    mutationFn: async (v: { biletId: string; secim: GirisSecimi }): Promise<GirisBasimSonucu> => {
+      const { data, error } = await supabase.rpc('giris_fisi_bas', rpcGirdisi(v.biletId, v.secim))
+      if (error) throw error
+      const r = (data as Omit<GirisBasimSonucu, 'bilet'>[] | null)?.[0] ?? { basim: 1, ayni: false, pesin_kurus: null }
+      const b = await supabase.from('biletler').select('*').eq('id', v.biletId).single()
+      if (b.error) throw b.error
+      return { ...r, bilet: b.data as Bilet }
+    },
+    onSuccess: (r, v) => {
+      qc.setQueryData(['bilet', v.biletId], r.bilet)
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['ucret', v.biletId] })
+      void qc.invalidateQueries({ queryKey: ['fazla', v.biletId] })
+      void qc.invalidateQueries({ queryKey: ['fis_basimlari', v.biletId] })
+      void qc.invalidateQueries({ queryKey: ['giris_fisleri'] })
+      void qc.invalidateQueries({ queryKey: ['onay'] })
+      void qc.invalidateQueries({ queryKey: ['onay_ozet'] })
     },
   })
 }
