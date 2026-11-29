@@ -12,11 +12,13 @@ export interface YikamaUcretli {
   ucret_kurus: number
   indirim_kurus: number
   yikama_kurus: number | null
+  /** 098: a guest's fixed price (null = not a guest); 0 reads like an abonman. */
+  misafir_kurus?: number | null
 }
 
 /** The fee line on an İçeride card: "Ücretsiz", "Ücretsiz + 150 ₺" or the net. */
 export function listeUcretMetni(b: YikamaUcretli, formatTL: (kurus: number) => string): string {
-  if (b.abonman_id) {
+  if (b.abonman_id || b.misafir_kurus === 0) {
     return b.yikama_kurus ? `Ücretsiz + ${formatTL(b.yikama_kurus)}` : 'Ücretsiz'
   }
   return formatTL(Math.max(0, b.ucret_kurus - b.indirim_kurus))

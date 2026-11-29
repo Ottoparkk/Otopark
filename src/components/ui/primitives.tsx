@@ -436,7 +436,7 @@ export function Chip({
   className = '',
 }: {
   children: ReactNode
-  tone?: 'neutral' | 'accent' | 'success' | 'danger' | 'warn'
+  tone?: 'neutral' | 'accent' | 'success' | 'danger' | 'warn' | 'sari'
   size?: 'sm' | 'md'
   className?: string
 }) {
@@ -446,6 +446,8 @@ export function Chip({
     success: 'bg-success-soft text-success',
     danger: 'bg-danger-soft text-danger',
     warn: 'bg-warn-soft text-warn',
+    // Misafir (owner 29.11): yellow, like its Yönetim tile.
+    sari: 'bg-sari-soft text-sari',
   }
   const sizes = {
     sm: 'gap-1 px-2 py-0.5 text-micro',

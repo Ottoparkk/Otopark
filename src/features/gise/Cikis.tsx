@@ -788,7 +788,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
           )}
           {/* 097: a guest's fixed price, however long the stay. */}
           {tam && tam.misafir_kurus != null && (
-            <p className="mt-3 rounded-field bg-success-soft px-3 py-2 text-body text-success tnum">
+            <p className="mt-3 rounded-field bg-sari-soft px-3 py-2 text-body text-sari tnum">
               {tam.misafir_kurus === 0
                 ? tam.yikama_kurus
                   ? 'Misafir — otopark ücretsiz, oto yıkama alınır'

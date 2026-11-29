@@ -235,7 +235,7 @@ export function Giris({ s, git }: EkranOzellik) {
         </p>
       )}
       {misafir && (
-        <p class="kart kart-basari">
+        <p class="kart kart-sari">
           <b>Misafir</b>
           {misafir.musteri_ad ? ` · ${misafir.musteri_ad}` : ''}
           <span class="kucuk-not">

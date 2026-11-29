@@ -371,7 +371,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
 
         {/* 097: the guest's fixed price, before the ticket opens. */}
         {misafir && (
-          <p className="rounded-card bg-success-soft px-4 py-3 text-body text-success">
+          <p className="rounded-card bg-sari-soft px-4 py-3 text-body text-sari">
             <strong className="font-semibold">Misafir</strong>
             {misafir.musteri_ad ? ` · ${misafir.musteri_ad}` : ''}
             <span className="mt-0.5 block text-label opacity-80 tnum">

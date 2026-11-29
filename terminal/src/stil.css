@@ -27,6 +27,8 @@
   --kart-soft: #e6edfd;
   --havale: #a3186e;
   --havale-soft: #fce4f1;
+  --sari: #7a5c00;
+  --sari-soft: #fdf3c4;
   --accent-ink: #ffffff;
   /* The main app's brand panel, flat (no gradient on the terminal). */
   --brand: #0c4a5b;
@@ -57,6 +59,8 @@
   --kart-soft: #1b2740;
   --havale: #f472b6;
   --havale-soft: #3a1528;
+  --sari: #facc15;
+  --sari-soft: #2b2610;
   --brand: #0e3a48;
   --on-brand: #ffffff;
   --on-brand-soft: #b9e2ee;
@@ -419,6 +423,12 @@ body {
   border-color: var(--success-soft);
   background: var(--success-soft);
   color: var(--success);
+}
+/* Misafir (097, owner 29.11): yellow, as in the main app. */
+.kart-sari {
+  border-color: var(--sari-soft);
+  background: var(--sari-soft);
+  color: var(--sari);
 }
 .kart-marka {
   border-color: var(--brand);
@@ -874,6 +884,11 @@ textarea.alan-girdi {
   background: var(--warn-soft);
   color: var(--warn);
 }
+/* Misafir (098, owner 29.11): the Gişe tile and chip. */
+.ton-sari {
+  background: var(--sari-soft);
+  color: var(--sari);
+}
 .ton-notr {
   background: var(--field);
   color: var(--soft);
@@ -1313,6 +1328,10 @@ textarea.alan-girdi {
 .ucret-panel .not-uyari {
   background: var(--warn-soft);
   color: var(--warn);
+}
+.ucret-panel .not-sari {
+  background: var(--sari-soft);
+  color: var(--sari);
 }
 .bolum-kalem {
   margin: 0 0 4px;

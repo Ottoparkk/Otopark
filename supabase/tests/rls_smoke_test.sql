@@ -14532,6 +14532,39 @@ end if;
 
 raise notice 'PASS 166: misafir_bul yalnızca giriş yapmışa açık; tetik fonksiyonları kimseye açık değil; anon tabloya erişemez';
 
+-- =====================================================================
+-- 167  Gişe'de misafir etiketi (098, sahip 29.11)
+--      acik_bilet_ara misafir biletinin sabit ücretini (misafir_kurus)
+--      döndürür, misafir olmayanda NULL; liste ücreti yine sabit ücrettir.
+--      Fonksiyon hâlâ yalnızca giriş yapmışa açık.
+-- =====================================================================
+perform pg_temp.login(u_yonetici);
+insert into public.misafirler (plaka, ucret_kurus) values ('ZZ167MS1', 4000);
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ167MS1', gen_random_uuid());
+select a.misafir_kurus into v_n from public.acik_bilet_ara('ZZ167MS1') a where a.id = v_bilet;
+if v_n is distinct from 4000 then
+  raise exception 'FAIL 167a: acik_bilet_ara misafir ücretini döndürmedi (%)', v_n;
+end if;
+select a.ucret_kurus into v_n from public.acik_bilet_ara('ZZ167MS1') a where a.id = v_bilet;
+if v_n is distinct from 4000 then
+  raise exception 'FAIL 167a: listedeki ücret sabit misafir ücreti değil (%)', v_n;
+end if;
+v_bilet := public.bilet_ac('ZZ167NM1', gen_random_uuid());
+select a.misafir_kurus into v_n from public.acik_bilet_ara('ZZ167NM1') a where a.id = v_bilet;
+if v_n is not null then
+  raise exception 'FAIL 167b: misafir olmayan bilette misafir_kurus dolu (%)', v_n;
+end if;
+perform pg_temp.logout();
+if has_function_privilege('anon', 'public.acik_bilet_ara(text)', 'execute')
+   or has_function_privilege('service_role', 'public.acik_bilet_ara(text)', 'execute')
+   or not has_function_privilege('authenticated', 'public.acik_bilet_ara(text)', 'execute') then
+  raise exception 'FAIL 167c: acik_bilet_ara yetkileri değişti';
+end if;
+
+raise notice 'PASS 167: Gişe listesi misafir ücretini döndürür (misafir olmayanda NULL); yetki yalnızca giriş yapmışa';
+
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';
 

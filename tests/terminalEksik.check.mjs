@@ -53,8 +53,9 @@ function sahte(cevaplar = {}) {
 const ID = '1a2b3c4d-0000-4000-8000-000000000001'
 
 // --- Gişe: Çıkanlar with the main app's period, Ödeme filter, search and pages ----------
+// 098 (owner 29.11): misafir_kurus so a closed guest row says "Misafir" (097 column).
 const SUTUN =
-  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,tahsil_kurus,abonman_id,yikama_kurus,ucretsiz_sebep,cikis_kaynak,durum,odeme_yontemi,kapatan_vardiya_id,cikis_by'
+  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,tahsil_kurus,abonman_id,misafir_kurus,yikama_kurus,ucretsiz_sebep,cikis_kaynak,durum,odeme_yontemi,kapatan_vardiya_id,cikis_by'
 {
   const s = sahte({ 'sec:biletler': [] })
   await G.cikanlar(s, { gte: '2026-11-26T00:00:00+03:00', lt: '2026-11-29T00:00:00+03:00', odeme: 'TUMU', q: '', sayfa: 0 })

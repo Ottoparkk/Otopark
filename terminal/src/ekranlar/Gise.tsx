@@ -364,7 +364,7 @@ function IcerideSatir({
 }) {
   return (
     <button type="button" class="arac" onClick={() => git({ ekran: 'bilet', biletId: b.id })}>
-      <span class={`tile ton-${b.abonman_id ? 'basari' : 'notr'}`}>
+      <span class={`tile ton-${b.abonman_id ? 'basari' : b.misafir_kurus != null ? 'sari' : 'notr'}`}>
         <SimgeAraba />
         {b.yikama_kurus ? (
           <span class="tile-rozet">
@@ -397,6 +397,7 @@ function IcerideSatir({
           {b.asim_bekliyor && <span class="kucuk-cip ton-uyari">Süre aşımı</span>}
           {b.iptal_talebi && <span class="kucuk-cip ton-uyari">İptal bekliyor</span>}
           {b.abonman_id && <span class="kucuk-cip ton-basari">Abonman</span>}
+          {b.misafir_kurus != null && <span class="kucuk-cip ton-sari">Misafir</span>}
         </span>
       </span>
     </button>
@@ -424,7 +425,7 @@ function CikanSatir({
   const toplanacak = !bedava && !alindi && kapaliBiletIslemYapabilir(b, false, vardiyam)
   return (
     <button type="button" class="arac" onClick={() => git({ ekran: 'bilet', biletId: b.id })}>
-      <span class={`tile ton-${toplanacak ? 'uyari' : 'notr'}`}>{toplanacak ? <SimgeKasa /> : <SimgeCikis />}</span>
+      <span class={`tile ton-${b.misafir_kurus != null ? 'sari' : toplanacak ? 'uyari' : 'notr'}`}>{toplanacak ? <SimgeKasa /> : <SimgeCikis />}</span>
       <span class="esnek" style={{ minWidth: 0 }}>
         <span class="satir-ust">
           <span class="esnek" style={{ minWidth: 0 }}>
@@ -444,6 +445,7 @@ function CikanSatir({
             {toplanacak ? 'Ödeme topla' : ODEME_DURUM_ETIKET[alindi ? 'ALINDI' : 'ALINMADI']}
           </span>
           {b.abonman_id && <span class="kucuk-cip ton-basari">Abonman</span>}
+          {b.misafir_kurus != null && <span class="kucuk-cip ton-sari">Misafir</span>}
           {alindi && b.odeme_yontemi && <span class={`kucuk-cip odeme-${b.odeme_yontemi}`}>{ODEME_ETIKET[b.odeme_yontemi]}</span>}
         </span>
       </span>

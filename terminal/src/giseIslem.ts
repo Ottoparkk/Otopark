@@ -25,6 +25,7 @@ export type CikanBilet = Pick<
   | 'indirim_kurus'
   | 'tahsil_kurus'
   | 'abonman_id'
+  | 'misafir_kurus'
   | 'yikama_kurus'
   | 'ucretsiz_sebep'
   | 'cikis_kaynak'
@@ -35,7 +36,7 @@ export type CikanBilet = Pick<
 >
 
 const CIKAN_SUTUNLARI =
-  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,tahsil_kurus,abonman_id,yikama_kurus,ucretsiz_sebep,cikis_kaynak,durum,odeme_yontemi,kapatan_vardiya_id,cikis_by'
+  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,tahsil_kurus,abonman_id,misafir_kurus,yikama_kurus,ucretsiz_sebep,cikis_kaynak,durum,odeme_yontemi,kapatan_vardiya_id,cikis_by'
 
 /** The main app's page size (src/features/gise/api.ts). */
 export const CIKAN_SAYFA = 20

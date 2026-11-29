@@ -124,7 +124,8 @@ export function BiletKart({
   // The tile colour carries the row's state, so a scanning eye sorts the list
   // before reading a single word. (052: the camera's "Kapıda" stamp is no
   // longer shown — the owner keeps only its push notification.)
-  const tone = bilet.abonman_id ? 'success' : 'neutral'
+  // 098 (owner 29.11): a guest's tile is yellow, like its Misafir chip.
+  const tone = bilet.abonman_id ? 'success' : bilet.misafir_kurus != null ? 'sari' : 'neutral'
   // Points already redeemed come off the fee in listeUcretMetni, the same
   // subtraction the collect screen makes, so the row never quotes more than
   // will be asked for. 078: an abonman with a wash reads "Ücretsiz + 150 ₺".
@@ -251,6 +252,11 @@ export function BiletKart({
           {bilet.abonman_id && (
             <Chip size="sm" tone="success" className="shrink-0">
               Abonman
+            </Chip>
+          )}
+          {bilet.misafir_kurus != null && (
+            <Chip size="sm" tone="sari" className="shrink-0">
+              Misafir
             </Chip>
           )}
           {/* Marker only. The note itself is not in this list on purpose — see
@@ -385,7 +391,9 @@ export function CikanKart({
       onClick={onClick}
       className="flex w-full items-center gap-3.5 rounded-card border border-border bg-surface p-3.5 text-left shadow-card transition-[filter,transform] duration-100 [contain-intrinsic-size:auto_100px] [content-visibility:auto] active:scale-[0.99] active:brightness-[0.97]"
     >
-      <IconTile tone={toplanacak ? 'warn' : 'neutral'}>
+      {/* 098 (owner 29.11): a guest's box is yellow, owed or not — the
+          "Ödeme topla" chip still flags the money; the till icon stays. */}
+      <IconTile tone={bilet.misafir_kurus != null ? 'sari' : toplanacak ? 'warn' : 'neutral'}>
         {toplanacak ? <IconKasa size={21} /> : <IconCikis size={21} />}
       </IconTile>
 
@@ -432,7 +440,7 @@ export function CikanKart({
             </Chip>
           )}
           {bilet.misafir_kurus != null && (
-            <Chip size="sm" tone="success" className="shrink-0">
+            <Chip size="sm" tone="sari" className="shrink-0">
               Misafir
             </Chip>
           )}

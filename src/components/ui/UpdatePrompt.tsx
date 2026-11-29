@@ -1,5 +1,6 @@
 import { useRegisterSW } from 'virtual:pwa-register/react'
 import { Button } from './primitives'
+import { swGuncellemeKur } from '../../lib/swGuncelle'
 
 /**
  * Service-worker update banner.
@@ -12,7 +13,20 @@ export function UpdatePrompt() {
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
-  } = useRegisterSW()
+  } = useRegisterSW({
+    // Owner 29.11: an app left open never asked, so the banner only came
+    // after a restart. Ask every 30 min and on coming back to the screen.
+    // Registered once per page load; it lives as long as the page.
+    onRegisteredSW(_url, r) {
+      swGuncellemeKur(r, {
+        simdi: () => Date.now(),
+        setInterval: (fn, ms) => window.setInterval(fn, ms),
+        clearInterval: (id) => window.clearInterval(id),
+        belge: document,
+        cevrimici: () => navigator.onLine,
+      })
+    },
+  })
 
   if (!needRefresh) return null
 

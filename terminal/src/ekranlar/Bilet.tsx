@@ -690,7 +690,7 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
         </p>
         {b.abonman_id && <p class="not">{b.yikama_kurus ? 'Abonman — otopark ücretsiz, oto yıkama alınır' : 'Abonman — ücretsiz çıkış'}</p>}
         {misafir && (
-          <p class="not">
+          <p class="not not-sari">
             {b.misafir_kurus === 0
               ? b.yikama_kurus
                 ? 'Misafir — otopark ücretsiz, oto yıkama alınır'

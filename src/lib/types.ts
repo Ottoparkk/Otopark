@@ -646,6 +646,8 @@ export interface AcikBilet {
   anlasma_fazla_at?: string | null
   /** 082: past the first tier and nobody has decided yet (the "Süre aşımı" chip). */
   asim_bekliyor?: boolean
+  /** 098: a guest's fixed price (097), null = not a guest — the "Misafir" chip. */
+  misafir_kurus?: number | null
   plaka: string
   giris_at: string
   abonman_id: string | null

@@ -16,6 +16,12 @@ assert.equal(listeUcretMetni(b({ abonman_id: 'a', ucret_kurus: 0 }), tl), 'Ücre
 assert.equal(listeUcretMetni(b({ abonman_id: 'a', ucret_kurus: 15000, yikama_kurus: 15000 }), tl), 'Ücretsiz + 150 ₺')
 assert.equal(listeUcretMetni(b({ ucret_kurus: 35000, indirim_kurus: 5000, yikama_kurus: 15000 }), tl), '300 ₺')
 assert.equal(listeUcretMetni(b({ ucret_kurus: 100, indirim_kurus: 500 }), tl), '0 ₺')
+// 098 (sahip 29.11): 0 TL misafir İçeride'de abonman gibi "Ücretsiz" (+ yıkama)
+// okunur; ücretli misafir sunucunun sabit ücretini gösterir.
+assert.equal(listeUcretMetni(b({ misafir_kurus: 0, ucret_kurus: 0 }), tl), 'Ücretsiz')
+assert.equal(listeUcretMetni(b({ misafir_kurus: 0, ucret_kurus: 15000, yikama_kurus: 15000 }), tl), 'Ücretsiz + 150 ₺')
+assert.equal(listeUcretMetni(b({ misafir_kurus: 5000, ucret_kurus: 5000 }), tl), '50 ₺')
+assert.equal(listeUcretMetni(b({ misafir_kurus: null, ucret_kurus: 0 }), tl), '0 ₺')
 // Gerçek biçimleyiciyle de çalışır (uygulamanın kullandığı).
 assert.equal(listeUcretMetni(b({ abonman_id: 'a', ucret_kurus: 15000, yikama_kurus: 15000 }), formatTL),
   'Ücretsiz + ' + formatTL(15000))
