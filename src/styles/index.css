@@ -87,6 +87,10 @@
      (Onay bekleyen), so no two rows share a colour. 6.0:1 on soft. */
   --color-mor: #6d28d9;
   --color-mor-soft: #ede9fe;
+  /* `sari` (owner 29.11): Misafirler's tile — yellow, so it is not read as
+     Abonmanlar (green) or Puan (amber `warn`). 5.6:1 on soft. */
+  --color-sari: #7a5c00;
+  --color-sari-soft: #fdf3c4;
 
   /* --- type ramp ------------------------------------------------------
      Deliberately short.
@@ -174,6 +178,8 @@
   --color-havale-soft: #3a1528;
   --color-mor: #a78bfa; /* 6.0:1 on soft */
   --color-mor-soft: #241a3d;
+  --color-sari: #facc15; /* 9.9:1 on soft */
+  --color-sari-soft: #2b2610;
 }
 
 /* ================================================ elevation + brand ===

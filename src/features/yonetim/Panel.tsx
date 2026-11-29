@@ -9,7 +9,6 @@ import {
   IconCop,
   IconKisi,
   IconPuan,
-  IconTerminal,
 } from '../../components/ui/icons'
 
 /**
@@ -74,7 +73,7 @@ export default function Panel() {
           <MenuKart
             satir
             to="/yonetim/misafir"
-            tone="success"
+            tone="sari"
             icon={<IconMisafir size={22} />}
             baslik="Misafirler"
             aciklama="Sabit ücretli plakalar"
@@ -102,15 +101,6 @@ export default function Panel() {
             icon={<IconKisi size={22} />}
             baslik="Personel"
             aciklama="Kayıt onayı, rol, durum ve PIN"
-          />
-          {/* 084: the shared handheld where workers switch with name + PIN. */}
-          <MenuKart
-            satir
-            to="/yonetim/terminaller"
-            tone="accent"
-            icon={<IconTerminal size={22} />}
-            baslik="Terminaller"
-            aciklama="Ortak el terminali: isim + PIN ile devir"
           />
           <MenuKart
             satir

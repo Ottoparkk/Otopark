@@ -34,7 +34,7 @@ export function MenuKart({
   icon: ReactNode
   baslik: string
   aciklama: string
-  tone?: 'accent' | 'success' | 'warn' | 'danger' | 'neutral' | 'mor'
+  tone?: 'accent' | 'success' | 'warn' | 'danger' | 'neutral' | 'mor' | 'sari'
   /** Icon beside the text instead of above it, at every width. */
   satir?: boolean
   /** A tighter row, for a card that sits among content rather than in a menu. */

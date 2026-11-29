@@ -25,7 +25,7 @@ export default function Terminaller() {
 
   return (
     <div>
-      <ScreenHeader title="Terminaller" subtitle="Ortak el terminali" back="/yonetim" />
+      <ScreenHeader title="Terminaller" subtitle="Ortak el terminali" back="/yonetim/ayarlar" />
 
       <div className="space-y-5 px-5">
         <Card>

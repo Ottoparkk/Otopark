@@ -138,7 +138,7 @@ export function BrandPanel({
 
 /* ---------------------------------------------------------------- IconTile */
 
-type TileTone = 'accent' | 'success' | 'warn' | 'danger' | 'neutral' | 'mor'
+type TileTone = 'accent' | 'success' | 'warn' | 'danger' | 'neutral' | 'mor' | 'sari'
 
 const TILE: Record<TileTone, string> = {
   accent: 'bg-accent-soft text-accent',
@@ -153,6 +153,8 @@ const TILE: Record<TileTone, string> = {
   // never appear beside a tile. Their SOFTS are what settled it — accent-soft
   // and kart-soft are both pale blues and would have read as the same tile.
   mor: 'bg-havale-soft text-havale',
+  // Misafirler (owner 29.11): yellow, apart from Abonmanlar's green and Puan's amber.
+  sari: 'bg-sari-soft text-sari',
 }
 
 /**

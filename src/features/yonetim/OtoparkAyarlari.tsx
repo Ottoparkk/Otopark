@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { IconIleri } from '../../components/ui/icons'
+import { IconIleri, IconTerminal } from '../../components/ui/icons'
 import {
   Button,
   Card,
@@ -22,6 +22,7 @@ import type { YerGrup } from '../../lib/yerkodu'
 import type { PlakaSaglayici } from '../../lib/types'
 import { PLAKA_MODELLERI, plakaModeliMetni } from '../../lib/plakaModelleri'
 import { tekKapiHatasi } from './tekKapiAyar'
+import { MenuKart } from './components'
 
 /** What pressing Kaydet will do to the layout, in one line. */
 function degisimMetni(d: { eklenecek: number; kapanacak: number }): string {
@@ -337,6 +338,17 @@ export default function OtoparkAyarlari() {
       <ScreenHeader title="Otopark Ayarları" back="/yonetim" />
 
       <div className="space-y-4 px-5">
+        {/* 084 terminals, moved here from the Yönetim menu (owner 29.11), at
+            the top. Its own screen: it writes at once, not with this form's Kaydet. */}
+        <MenuKart
+          satir
+          to="/yonetim/terminaller"
+          tone="accent"
+          icon={<IconTerminal size={22} />}
+          baslik="Terminaller"
+          aciklama="Ortak el terminali: isim + PIN ile devir"
+        />
+
         <Card className="space-y-4">
           <p className="text-label font-medium tracking-wide text-faint uppercase">Otopark</p>
           <Input label="Ad" value={ad} onChange={(e) => setAd(e.target.value)} maxLength={80} />
