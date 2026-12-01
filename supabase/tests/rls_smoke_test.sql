@@ -284,6 +284,16 @@ values ('34ABON01', 'Abonman Müşteri',
         (now() at time zone 'Europe/Istanbul')::date + 25, 150000)
 returning id into v_abonman;
 
+-- 104 (sahip 01.12): emin girişte eski açık bileti kapatmak yalnızca
+-- abonman ve misafir biletinde. 090/102'nin kapatma yolunu sınayan
+-- testlerin (76d, 136, 137a, 139c, 140b, 178) plakaları bu yüzden abone.
+insert into public.abonmanlar (plaka, musteri_ad, baslangic, bitis, ucret_kurus)
+select p, 'Smoke 104 abone',
+       (now() at time zone 'Europe/Istanbul')::date - 1,
+       (now() at time zone 'Europe/Istanbul')::date + 30, 0
+  from unnest(array['ZZ76DD404', 'ZZ136AB01', 'ZZ137CD02', 'ZZ139LM02', 'ZZ140NP03',
+                    'ZZ178MB01', 'ZZ178CD02', 'ZZ178EF03', 'ZZ178GH04', 'ZZ178JK05']) as p;
+
 insert into public.kasa_hareketleri (tur, tutar_kurus, aciklama) values ('GIDER', 5000, 'test gider');
 insert into public.hesaplar (ad) values ('Test Puan Hesabı') returning id into v_hesap;
 insert into public.hesap_araclari (hesap_id, plaka) values (v_hesap, '34PUAN01');
@@ -11345,7 +11355,8 @@ raise notice 'PASS 109: "Onayla" tam fiyatı, "ilk kademe kalsın" 200 ₺''yi b
 
 -- =====================================================================
 -- 110  Karar verilmeden çıkış yok (082 bilet_kapat)
---      Ödemeli ve ödemesiz çıkış, aşım bekleyen bilette reddedilir. Elle
+--      Ödemeli çıkış aşım bekleyen bilette reddedilir (ödemesiz: 104,
+--      PASS 180). Elle
 --      ücret (sebepli) bir karardır. Karar verilmiş ya da aşımsız bilet
 --      eskisi gibi çıkar.
 -- =====================================================================
@@ -11364,15 +11375,8 @@ exception when others then
     raise exception 'FAIL 110a: beklenmeyen hata (%)', sqlerrm;
   end if;
 end;
-begin
-  perform public.bilet_kapat(v_id2, null, null, null, null, 'MOBIL', false);
-  raise exception 'FAIL 110a: aşım kararı verilmeden ödemesiz çıkış yapıldı';
-exception when others then
-  if sqlerrm like 'FAIL%' then raise; end if;
-  if sqlerrm not like '%önce karar%' then
-    raise exception 'FAIL 110a: beklenmeyen hata (ödemesiz) (%)', sqlerrm;
-  end if;
-end;
+-- 104 (sahip 01.12): ödemesiz çıkış ("Sadece çıkış ver") artık karar
+-- istemez; ilk kademe borç yazılır, karar ödeme alınırken. PASS 180.
 
 select b.ucret_kurus into v_n  from public.bilet_kapat(v_bilet, 'NAKIT') b;
 select b.ucret_kurus into v_n2 from public.bilet_kapat(v_id, 'NAKIT') b;
@@ -11385,7 +11389,7 @@ if v_n is distinct from 45000 or v_n2 is distinct from 20000 or v_ucret is disti
     v_n, v_n2, v_ucret, v_ucret2;
 end if;
 
-raise notice 'PASS 110: aşım kararı verilmeden ödemeli ya da ödemesiz çıkış yok; karar, elle ücret ve aşımsız bilet eskisi gibi çıkar';
+raise notice 'PASS 110: aşım kararı verilmeden ödemeli çıkış yok (ödemesiz: PASS 180); karar, elle ücret ve aşımsız bilet eskisi gibi çıkar';
 
 -- =====================================================================
 -- 111  Kameranın kapattığı bilet (082)
@@ -11452,7 +11456,7 @@ exception when others then
 end;
 
 foreach v_txt in array array['public.bilet_asim_karar(uuid, boolean)',
-                             'public.bilet_asim_onizle(uuid)',
+                             'public.bilet_asim_onizle(uuid, timestamptz)',   -- 104
                              'public.bilet_kapat(uuid, public.odeme_yontemi, integer, text, text, public.kaynak, boolean)',
                              'public.bilet_tahsil(uuid, public.odeme_yontemi)',
                              'public.acik_bilet_ara(text)'] loop
@@ -15413,6 +15417,257 @@ if not has_function_privilege('authenticated', 'public.istisna_coz(uuid, text)',
 end if;
 
 raise notice 'PASS 179: çözülmemiş kaydı kapatmak Personel ve Yönetici için sebep ister; boş sebep reddedilir, kart açık kalır (103)';
+
+-- =====================================================================
+-- 180  "Sadece çıkış ver" süre aşımı kararı istemez (104)
+--     Sahip 01.12 (35TN011, kart 08:10): ödemesiz çıkış kameranın kapattığı
+--     bilet gibi olur — ilk kademe fiyatıyla borç, karar boş; karar ödeme
+--     alınırken verilir (bilet_tahsil eskisi gibi reddeder). Ödemeli çıkış
+--     eskisi gibi karar ister. Karttan çıkış da aynı yoldan.
+--     Kademeli tarife PASS 108'inki; PASS 181 sonunda eskisine döner.
+-- =====================================================================
+perform pg_temp.logout();
+select * into v_tr from public.tarifeler where gecerli_bitis is null;
+perform pg_temp.login(u_yonetici);
+perform public.tarife_guncelle(5, 0, 0, 0, 20000, 'KADEMELI', 0,
+  '[{"dakika":120,"kurus":20000},{"dakika":360,"kurus":45000},{"dakika":1440,"kurus":70000}]'::jsonb,
+  null);
+perform pg_temp.logout();
+
+perform pg_temp.login(u_personel);
+v_bilet  := public.bilet_ac('ZZ180AS1', gen_random_uuid());
+v_bilet2 := public.bilet_ac('ZZ180AS2', gen_random_uuid());
+perform pg_temp.logout();
+update public.biletler set giris_at = now() - interval '5 hours' where id in (v_bilet, v_bilet2);
+
+-- (a) Ödemeli çıkış karar ister.
+perform pg_temp.login(u_personel);
+begin
+  perform public.bilet_kapat(v_bilet, 'NAKIT');
+  raise exception 'FAIL 180a: aşım kararı verilmeden ödemeli çıkış yapıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%önce karar%' then raise exception 'FAIL 180a: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+-- (b) Ödemesiz çıkış geçer: ilk kademe, tahsil 0, karar boş.
+select b.ucret_kurus, b.tahsil_kurus into v_n, v_n2
+  from public.bilet_kapat(v_bilet, null, null, null, null, 'MOBIL', false) b;
+perform pg_temp.logout();
+if v_n is distinct from 20000 or v_n2 is distinct from 0
+   or not exists (select 1 from public.biletler
+                   where id = v_bilet and durum = 'KAPALI' and ucret_kurus = 20000
+                     and tahsil_kurus = 0 and asim_karar is null and ucret_degistirildi = false) then
+  raise exception 'FAIL 180b: ödemesiz çıkış ilk kademe borçla, kararsız kapanmadı (% / %)', v_n, v_n2;
+end if;
+-- (c) Ödeme alınırken karar istenir; "Onayla" sonra tam fiyat toplanır.
+perform pg_temp.login(u_personel);
+begin
+  perform public.bilet_tahsil(v_bilet, 'NAKIT');
+  raise exception 'FAIL 180c: aşım kararı verilmeden ödeme toplandı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%önce karar%' then raise exception 'FAIL 180c: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+perform public.bilet_asim_karar(v_bilet, true);
+v_n := public.bilet_tahsil(v_bilet, 'NAKIT');
+perform pg_temp.logout();
+if v_n is distinct from 45000
+   or not exists (select 1 from public.biletler
+                   where id = v_bilet and asim_karar = 'TAM' and ucret_kurus = 45000
+                     and tahsil_kurus = 45000) then
+  raise exception 'FAIL 180c: karardan sonra tam fiyat toplanmadı (%)', v_n;
+end if;
+-- (d) Karttan "Sadece çıkış ver" kartın saatinde, kararsız geçer.
+v_islem := gen_random_uuid();
+insert into public.istisnalar (tur, yon, kaynak, islem_id, kaynak_zaman)
+values ('OKUNAMADI', 'ORTAK', 'KAMERA', v_islem, now() - interval '1 hour')
+returning id into v_id;
+perform pg_temp.login(u_personel);
+select c.ucret_kurus, c.tahsil_kurus into v_n, v_n2
+  from public.istisna_cikis(v_id, v_bilet2, 'ZZ180AS2', null, false) c;
+perform pg_temp.logout();
+if v_n is distinct from 20000 or v_n2 is distinct from 0
+   or not exists (select 1 from public.biletler
+                   where id = v_bilet2 and durum = 'KAPALI' and cikis_at = now() - interval '1 hour'
+                     and ucret_kurus = 20000 and asim_karar is null)
+   or not exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is not null) then
+  raise exception 'FAIL 180d: karttan ödemesiz çıkış kartın saatinde, kararsız geçmedi (% / %)', v_n, v_n2;
+end if;
+
+raise notice 'PASS 180: "Sadece çıkış ver" süre aşımı kararı istemez — ilk kademe borç, karar ödeme alınırken; ödemeli çıkış karar ister; karttan da aynı (104)';
+
+-- =====================================================================
+-- 181  Süre aşımı önizlemesi verilen çıkış saatinde (104)
+--     Sahip 01.12: kartın Çıkış sayfası aşımı şimdiye göre gösteriyordu
+--     (1 gün 14 sa, 1.000 ₺) ama çıkış kartın saatinde (08:10).
+--     bilet_asim_onizle(bilet, çıkış): açık bilette verilen saat girişle
+--     şimdi arasına sıkıştırılır; kapanmış bilette cikis_at. Kullanılan
+--     saat bitis_at olarak döner.
+-- =====================================================================
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ181AS1', gen_random_uuid());
+perform pg_temp.logout();
+update public.biletler set giris_at = now() - interval '8 hours' where id = v_bilet;
+perform pg_temp.login(u_personel);
+select o.tam_kurus, o.bitis_at into v_n, v_ts from public.bilet_asim_onizle(v_bilet) o;
+select o.tam_kurus, o.bitis_at into v_n2, v_ts2
+  from public.bilet_asim_onizle(v_bilet, now() - interval '4 hours') o;
+perform pg_temp.logout();
+if v_n is distinct from 70000 or v_ts is distinct from now()
+   or v_n2 is distinct from 45000 or v_ts2 is distinct from now() - interval '4 hours' then
+  raise exception 'FAIL 181a: önizleme verilen saatte değil (% % / % %)', v_n, v_ts, v_n2, v_ts2;
+end if;
+perform pg_temp.login(u_personel);
+select o.tam_kurus, o.bitis_at into v_n, v_ts
+  from public.bilet_asim_onizle(v_bilet, now() + interval '3 hours') o;
+select count(*) into v_n2 from public.bilet_asim_onizle(v_bilet, now() - interval '9 hours');
+select count(*) into v_ucret from public.bilet_asim_onizle(v_bilet, now() - interval '7 hours');
+perform pg_temp.logout();
+if v_n is distinct from 70000 or v_ts is distinct from now() or v_n2 <> 0 or v_ucret <> 0 then
+  raise exception 'FAIL 181b: ileri saat şimdiye, girişten önceki girişe sıkışmadı ya da ilk kademede satır döndü (% % / % / %)',
+    v_n, v_ts, v_n2, v_ucret;
+end if;
+-- Kapanmış bilette verilen saat yok sayılır (cikis_at).
+perform pg_temp.login(u_personel);
+perform public.bilet_kapat(v_bilet, null, null, null, null, 'MOBIL', false);
+select o.tam_kurus, o.bitis_at into v_n, v_ts
+  from public.bilet_asim_onizle(v_bilet, now() - interval '4 hours') o;
+perform pg_temp.logout();
+if v_n is distinct from 70000 or v_ts is distinct from now() then
+  raise exception 'FAIL 181c: kapanmış bilette önizleme cikis_at''te değil (% %)', v_n, v_ts;
+end if;
+if to_regprocedure('public.bilet_asim_onizle(uuid)') is not null
+   or not has_function_privilege('authenticated', 'public.bilet_asim_onizle(uuid, timestamptz)', 'execute')
+   or has_function_privilege('anon', 'public.bilet_asim_onizle(uuid, timestamptz)', 'execute')
+   or has_function_privilege('service_role', 'public.bilet_asim_onizle(uuid, timestamptz)', 'execute') then
+  raise exception 'FAIL 181d: bilet_asim_onizle imzası ya da yetkileri yanlış';
+end if;
+
+perform pg_temp.login(u_yonetici);
+perform public.tarife_guncelle(v_tr.ucretsiz_dakika, v_tr.ilk_saat_kurus, v_tr.sonraki_saat_kurus,
+  v_tr.gunluk_tavan_kurus, v_tr.kayip_bilet_kurus, v_tr.tur, v_tr.sabit_kurus, v_tr.kademeler,
+  v_tr.yikama_kurus, v_tr.ticari_kurus);
+perform pg_temp.logout();
+
+raise notice 'PASS 181: süre aşımı önizlemesi verilen çıkış saatinde (girişle şimdi arasına sıkışır), kapanmış bilette cikis_at; tek imza, yalnızca giriş yapmış kullanıcı (104)';
+
+-- =====================================================================
+-- 182  Emin girişte eski bilet yalnızca abonman ve misafirde kendiliğinden
+--      kapanır (104)
+--     Sahip 01.12: normal müşterinin bileti ödemesiz kapanınca para kaçar.
+--     Normal bilet: 090 öncesi gibi GIRISTE_ACIK_BILET kartı, bilet açık,
+--     yeni bilet yok, "Çıkışı görülmedi" bildirimi yok. Giriş kartıyla
+--     eşleşen (F4) yollar da kapatmaz; kart insana açık kalır.
+-- =====================================================================
+perform pg_temp.logout();
+update public.otopark_ayarlari
+   set tek_kapi_giris_yoksay_dk = 2, tek_kapi_cikis_yoksay_dk = 5, kamera_gecikme_limiti_dk = 720
+ where id = 1;
+insert into public.misafirler (plaka, ucret_kurus) values ('ZZ182MS1', 5000);
+insert into public.abonmanlar (plaka, musteri_ad, baslangic, bitis, ucret_kurus)
+values ('ZZ182AB1', 'Smoke 182', (now() at time zone 'Europe/Istanbul')::date - 1,
+        (now() at time zone 'Europe/Istanbul')::date + 30, 0);
+
+-- (a) Normal bilet: kart, bilet açık kalır.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ182NR1', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+v_islem := gen_random_uuid();
+select public.kamera_tek_kapi('ZZ182NR1', v_islem, now(), null, null, 'GIRDI') into v_json;
+perform pg_temp.logout();
+select id into v_id from public.istisnalar where islem_id = v_islem;
+if v_json ->> 'karar' is distinct from 'ISTISNA' or v_json ->> 'sebep' is distinct from 'GIRIS_ACIK_BILET'
+   or not exists (select 1 from public.biletler where id = v_bilet and durum = 'ACIK')
+   or (select count(*) from public.biletler where plaka = 'ZZ182NR1') <> 1
+   or not exists (select 1 from public.istisnalar
+                   where id = v_id and tur::text = 'GIRISTE_ACIK_BILET' and cozuldu_at is null
+                     and aday_bilet_ids = array[v_bilet])
+   or exists (select 1 from public.notifications
+               where baslik = 'Çıkışı görülmedi' and link = '/gise/bilet/' || v_bilet)
+   or exists (select 1 from public.audit_log
+               where action = 'kamera_cikis_gorulmedi' and row_id = v_bilet) then
+  raise exception 'FAIL 182a: normal bilet kendiliğinden kapandı ya da kart yazılmadı (%)', v_json;
+end if;
+
+-- (b) Misafir ve abone eskisi gibi kapanır, yeni bilet açılır.
+perform pg_temp.kamera();
+v_bilet2 := public.bilet_ac('ZZ182MS1', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+v_id2 := public.bilet_ac('ZZ182AB1', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+select public.kamera_tek_kapi('ZZ182MS1', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json;
+select public.kamera_tek_kapi('ZZ182AB1', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json2;
+perform pg_temp.logout();
+if v_json ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI'
+   or v_json2 ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI'
+   or not exists (select 1 from public.biletler
+                   where id = v_bilet2 and durum = 'KAPALI' and misafir_kurus = 5000)
+   or not exists (select 1 from public.biletler
+                   where id = v_id2 and durum = 'KAPALI' and abonman_id is not null) then
+  raise exception 'FAIL 182b: misafir / abone eski bileti kapanmadı (% / %)', v_json, v_json2;
+end if;
+
+-- (c) Giriş kartıyla eşleşen içeride okuma (F4) normal bileti kapatmaz.
+perform pg_temp.kamera();
+v_bilet2 := public.bilet_ac('ZZ182NR2', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+v_islem := gen_random_uuid();
+v_id2 := public.kamera_okunamadi('ORTAK', v_islem, now() - interval '1 hour', null, null,
+                                 jsonb_build_object('hareket', 'GIRDI'));
+select public.kamera_tek_kapi('ZZ182NR2', gen_random_uuid(), now(), null,
+                              jsonb_build_object('giris_islem_id', v_islem::text), 'ICERIDE') into v_json;
+perform pg_temp.logout();
+if v_json ->> 'sebep' is not distinct from 'ESKI_BILET_KAPANDI'
+   or not exists (select 1 from public.biletler where id = v_bilet2 and durum = 'ACIK')
+   or (select count(*) from public.biletler where plaka = 'ZZ182NR2') <> 1
+   or not exists (select 1 from public.istisnalar where id = v_id2 and cozuldu_at is null) then
+  raise exception 'FAIL 182c: giriş kartı yolu normal bileti kapattı ya da kartı çözdü (%)', v_json;
+end if;
+
+raise notice 'PASS 182: emin girişte eski açık bilet yalnızca abonman ve misafirde kendiliğinden kapanır; normal bilet kart olur, bilet açık kalır (104)';
+
+-- =====================================================================
+-- 183  "Giren aracın eski bileti açık" kartında Çıkış yeni bileti de açar
+--      (104)
+--     Sahip 01.12: kartın Çıkış'ı eski bileti kartın saatinde kapatır ve
+--     yeni ziyaretin biletini aynı saatten, kartın kimliği ve
+--     fotoğrafıyla açar. İkinci dokunuş reddedilir (iki bilet olmaz).
+-- =====================================================================
+perform pg_temp.login(u_personel);
+select c.yeni_bilet_id into v_id2
+  from public.istisna_cikis(v_id, v_bilet, 'ZZ182NR1', null, false) c;
+perform pg_temp.logout();
+select i.islem_id, i.kaynak_zaman into v_islem, v_ts from public.istisnalar i where i.id = v_id;
+if v_id2 is null
+   or not exists (select 1 from public.biletler
+                   where id = v_bilet and durum = 'KAPALI' and cikis_at = v_ts)
+   or not exists (select 1 from public.biletler
+                   where id = v_id2 and plaka = 'ZZ182NR1' and durum = 'ACIK'
+                     and giris_at = v_ts and islem_id = v_islem
+                     and notlar = 'Kamera: eski bileti açıkken girdi (kart)')
+   or (select count(*) from public.biletler where plaka = 'ZZ182NR1' and durum = 'ACIK') <> 1
+   or not exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is not null) then
+  raise exception 'FAIL 183a: kartın Çıkış''ı eski bileti kapatıp yenisini kartın saatinden açmadı (%)', v_id2;
+end if;
+perform pg_temp.login(u_personel);
+begin
+  perform public.istisna_cikis(v_id, v_id2, 'ZZ182NR1', null, false);
+  raise exception 'FAIL 183b: aynı kartla ikinci çıkış verildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%zaten çözülmüş%' then raise exception 'FAIL 183b: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+-- Başka kart türünde yeni bilet açılmaz.
+v_islem := gen_random_uuid();
+insert into public.istisnalar (tur, yon, kaynak, islem_id, kaynak_zaman)
+values ('OKUNAMADI', 'ORTAK', 'KAMERA', v_islem, now())
+returning id into v_id;
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ183OK1', gen_random_uuid());
+select c.yeni_bilet_id into v_id2 from public.istisna_cikis(v_id, v_bilet, 'ZZ183OK1', null, false) c;
+perform pg_temp.logout();
+if v_id2 is not null or exists (select 1 from public.biletler where plaka = 'ZZ183OK1' and durum = 'ACIK') then
+  raise exception 'FAIL 183c: GIRISTE_ACIK_BILET olmayan kartta yeni bilet açıldı';
+end if;
+
+raise notice 'PASS 183: "Giren aracın eski bileti açık" kartında Çıkış eski bileti kartın saatinde kapatır, yeni bileti aynı saatten kartın kimliğiyle açar; ikinci dokunuş reddedilir (104)';
 
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';

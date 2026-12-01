@@ -249,8 +249,12 @@ export async function anlasma(s: Sunucu, id: string, kurus: number, saat: number
   await s.rpc('bilet_anlasma', { p_bilet_id: id, p_kurus: kurus, p_saat: saat })
 }
 
-export async function asimOnizle(s: Sunucu, id: string): Promise<AsimOnizleme | null> {
-  const r = await s.rpc<AsimOnizleme[] | null>('bilet_asim_onizle', { p_bilet_id: id })
+/** 104: `cikis` prices an open ticket at a card's time instead of now (owner 01.12). */
+export async function asimOnizle(s: Sunucu, id: string, cikis?: string | null): Promise<AsimOnizleme | null> {
+  const r = await s.rpc<AsimOnizleme[] | null>(
+    'bilet_asim_onizle',
+    cikis ? { p_bilet_id: id, p_cikis: cikis } : { p_bilet_id: id },
+  )
   return (r && r[0]) || null
 }
 

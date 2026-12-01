@@ -50,7 +50,7 @@ import {
 import { formatPlaka } from '../../lib/plaka'
 import { formatTutar, formatTL, digitsOnly } from '../../lib/money'
 import { sureMetni } from '../../lib/sure'
-import { formatGoreceli, formatSaat, formatTam, istanbulGun } from '../../lib/dates'
+import { formatGoreceli, formatGunSaat, formatSaat, formatTam, istanbulGun } from '../../lib/dates'
 import { rpcErrorText } from '../../lib/errors'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
@@ -80,7 +80,8 @@ import { ucretsizEtiket } from '../../lib/ucretsiz'
 import { FiltreChip } from '../../components/ui/FiltreChip'
 import { UcretsizCikisPencereleri, type UcretsizGonderim } from './UcretsizCikis'
 import { useKartCikis, useKartCikisOnizleme } from '../istisna/api'
-import { kartCikisUyarisi, type KartCikisi, type KartCikisOnizleme } from '../istisna/cikisSaati'
+import { kartCikisUyarisi, yeniBiletNotu, type KartCikisi, type KartCikisOnizleme } from '../istisna/cikisSaati'
+import { asimEngeli, sadeceAsimNotu } from './asim'
 import { useGecikmeli } from '../../lib/useGecikmeli'
 import { FisSayfasi } from '../fis/FisSayfasi'
 import { useFisYazdirir, useGirisFisleri } from '../fis/api'
@@ -598,9 +599,10 @@ export function Tahsilat({
   const ucretHatali = kart ? kartSorgu.isError : canli.isError
   const ucretYenile = kart ? kartSorgu.refetch : canli.refetch
   const { data: puan } = usePuanDurumu(bilet.plaka, Boolean(ayarlar?.puan_aktif))
-  // 082: past the first tier, a person decides before the car leaves (the
-  // block is in the Hizmetler card; bilet_kapat refuses it too).
-  const asim = useAsim(tam)
+  // 082: past the first tier, a person decides before the money is taken
+  // (the block is in the Hizmetler card; bilet_kapat refuses it too). 104:
+  // in the sheet it is priced at the card's time, not now.
+  const asim = useAsim(tam, kartSatir?.cikis_at ?? null)
   const aksiyon = useBiletAksiyonlari(tam, { onSilindi: onKapat })
 
   const kapat = useBiletKapat()
@@ -624,6 +626,11 @@ export function Tahsilat({
   // "Sadece çıkış ver" has its own box: the money stays owed.
   const [sadeceOnay, setSadeceOnay] = useState(false)
   const [puanGeriOnay, setPuanGeriOnay] = useState(false)
+  // 104 (owner 01.12): a refusal under the buttons is scrolled to, so the
+  // operator sees why nothing happened.
+  const hataRef = useRef<HTMLParagraphElement>(null)
+  // Bumped on each refused tap: the same message twice must scroll again.
+  const [hataIsaret, setHataIsaret] = useState(0)
   const [puanGeriHata, setPuanGeriHata] = useState<string | null>(null)
   // 054: the camera closed this ticket while it was on screen.
   const [kapandi, setKapandi] = useState(false)
@@ -633,6 +640,8 @@ export function Tahsilat({
     null,
   )
   const [odemesizBitti, setOdemesizBitti] = useState(false)
+  // 104: the card's Çıkış also opened the new visit's ticket (GIRISTE_ACIK_BILET).
+  const [yeniBilet, setYeniBilet] = useState<string | null>(null)
   // 065 (owner, 2026-11-15): free exit — a car that only asked the price, the
   // police… Reason + REQUIRED note in the form; the form only asks, the box
   // reads it back and sends it (owner, 2026-11-14). The form and box are
@@ -674,6 +683,14 @@ export function Tahsilat({
    * reads "Çıkışı Kaydet" (no fee yet), and a box saying "free exit" for a
    * car that owes money is exactly the mistake the box is there to stop.
    */
+  // 082 / 104: shared by the gate and "Sadece çıkış ver"'s box.
+  const asimBekliyor = kart ? Boolean(kartSatir?.asim) : asim.durum === 'BEKLIYOR'
+  const sadeceNotu = override === null ? sadeceAsimNotu(asimBekliyor, asim.onizle?.ilk_kurus, formatTL) : null
+
+  useEffect(() => {
+    if (hata && !tahsilOnay && !sadeceOnay) hataRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }, [hata, hataIsaret, tahsilOnay, sadeceOnay])
+
   function tahsilSor(sadece = false) {
     if (cikisBekliyor) return
     setHata(null)
@@ -701,9 +718,12 @@ export function Tahsilat({
     }
     // 082: a hand-set fee is a decision of its own (the server agrees). In
     // the sheet the cap is judged at the card's time (istisna_cikis_onizle).
-    const asimBekliyor = kart ? Boolean(kartSatir?.asim) : asim.durum === 'BEKLIYOR'
-    if (override === null && asimBekliyor) {
-      setHata('Önce süre aşımı için karar verin.')
+    // 104 (owner 01.12): only the paid exit waits; "Sadece çıkış ver" leaves
+    // the first tier owed and the decision is made when collecting.
+    const engel = asimEngeli({ sadece, override: override !== null, bekliyor: asimBekliyor })
+    if (engel) {
+      setHata(engel)
+      setHataIsaret((n) => n + 1)
       return
     }
     if (sadece) {
@@ -728,13 +748,20 @@ export function Tahsilat({
       tahsil: g.tahsil,
     }
     if (kart) {
-      return kartCikis.mutateAsync({
-        ...ortak,
-        istisna_id: kart.istisnaId,
-        bilet_id: bilet.id,
-        plaka: kart.plaka,
-        ucretsiz: g.ucretsiz ?? null,
-      })
+      return kartCikis
+        .mutateAsync({
+          ...ortak,
+          istisna_id: kart.istisnaId,
+          bilet_id: bilet.id,
+          plaka: kart.plaka,
+          ucretsiz: g.ucretsiz ?? null,
+        })
+        .then((r) => {
+          if (kartSatir) {
+            setYeniBilet(yeniBiletNotu(r.yeni_bilet_id, formatPlaka(bilet.plaka), kartSatir.cikis_at, formatGunSaat))
+          }
+          return r
+        })
     }
     return kapat.mutateAsync({ ...ortak, bilet_id: bilet.id })
   }
@@ -827,6 +854,7 @@ export function Tahsilat({
         ucretsiz={ucretsizBitti}
         biletId={bilet.id}
         gomulu={Boolean(kart)}
+        yeniBilet={yeniBilet}
         onTamam={onKapat}
       />
     )
@@ -840,6 +868,7 @@ export function Tahsilat({
         odemesiz={odemesizBitti}
         biletId={bilet.id}
         gomulu={Boolean(kart)}
+        yeniBilet={yeniBilet}
         onTamam={onKapat}
       />
     )
@@ -849,6 +878,7 @@ export function Tahsilat({
     ? kartCikisUyarisi(kartSatir, {
         saat: formatSaat,
         tam: formatTam,
+        gunSaat: formatGunSaat,
         gun: (iso) => istanbulGun(new Date(iso)),
         tl: (k) => formatTL(k),
         sure: (g, c) => sureMetni(g, c),
@@ -985,6 +1015,7 @@ export function Tahsilat({
             toplamKurus={onizleme}
             tarifeKurus={yikamaTarife}
             ticariTarifeKurus={ticariTarife}
+            asimCikis={kartSatir?.cikis_at ?? null}
             // A hand-set fee was for the old total; switching the wash must
             // not leave it in place (it would drop or double the wash).
             onDegisti={() => {
@@ -1075,7 +1106,7 @@ export function Tahsilat({
             the button that failed, and a second copy behind the overlay is
             one the operator cannot read anyway. */}
         {hata && !tahsilOnay && !sadeceOnay && (
-          <p role="alert" className="rounded-card bg-danger-soft px-4 py-3 text-body text-danger">
+          <p ref={hataRef} role="alert" className="rounded-card bg-danger-soft px-4 py-3 text-body text-danger">
             {hata}
           </p>
         )}
@@ -1157,6 +1188,7 @@ export function Tahsilat({
               olarak kalır; biletin sayfasından sonra toplanır.
             </span>
             {kartUyari && <span className="mt-1 block tnum">{kartUyari.baslik}.</span>}
+            {sadeceNotu && <span className="mt-1 block tnum">{sadeceNotu}</span>}
           </>
         }
         confirmLabel="Çıkış ver"
@@ -1329,9 +1361,12 @@ function Fis({
   odemesiz = false,
   gomulu = false,
   biletId,
+  yeniBilet = null,
   onTamam,
 }: {
   plaka: string
+  /** 104: "Yeni bilet açıldı: …" after a GIRISTE_ACIK_BILET card's Çıkış. */
+  yeniBilet?: string | null
   /** "Sadece çıkış ver": nothing (or only the prepaid part) was taken. */
   odemesiz?: boolean
   /** Inside the card's sheet (100): no full-screen height. */
@@ -1376,6 +1411,12 @@ function Fis({
       {sonuc.indirim > 0 && (
         <p className="mt-3 text-label text-faint">
           {formatTL(sonuc.ucret)} ücret · −{formatTL(sonuc.indirim)} puan indirimi
+        </p>
+      )}
+
+      {yeniBilet && (
+        <p role="status" className="mt-4 rounded-field bg-accent-soft px-3 py-2 text-body font-medium text-accent tnum">
+          {yeniBilet}
         </p>
       )}
 

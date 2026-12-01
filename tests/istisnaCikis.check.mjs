@@ -9,7 +9,9 @@ import {
   KART_CIKIS_YOK,
   kartCikisSonucu,
   kartCikisUyarisi,
+  yeniBiletNotu,
 } from '../src/features/istisna/cikisSaati.ts'
+import { formatGunSaat } from '../src/lib/dates.ts'
 
 let gecen = 0
 let kalan = 0
@@ -27,6 +29,7 @@ function esit(ad, gercek, beklenen) {
 const araclar = {
   saat: (iso) => `S(${iso.slice(11, 16)})`,
   tam: (iso) => `T(${iso.slice(5, 10)} ${iso.slice(11, 16)})`,
+  gunSaat: (iso) => `G(${iso.slice(5, 10)} ${iso.slice(11, 16)})`,
   gun: (iso) => iso.slice(0, 10),
   tl: (k) => `${k / 100} ₺`,
   sure: (g, c) => `D(${g.slice(11, 16)}-${c.slice(11, 16)})`,
@@ -52,9 +55,10 @@ esit('iki satır → uyarı (emin değil)', kartCikisSonucu([satir, { ...satir, 
 esit('uyarı metni', KART_CIKIS_YOK, 'Bu plakayla içeride bilet bulunamadı. Doğru yazdığınızdan emin olun.')
 
 // 2. Uyarı kartı: başlık kartın saati, altında giriş → çıkış ve ücret.
+//    104 (sahip 01.12): çıkışta gün ve ay da yazar ("Çıkış 01.12 08:10").
 esit('aynı gün', kartCikisUyarisi(satir, araclar), {
-  baslik: 'Çıkış S(03:45) olarak yapılacak',
-  aralik: 'Giriş S(01:10) → Çıkış S(03:45)',
+  baslik: 'Çıkış G(11-30 03:45) olarak yapılacak',
+  aralik: 'Giriş S(01:10) → Çıkış G(11-30 03:45)',
   sure: 'D(01:10-03:45)',
   ucret: '150 ₺',
 })
@@ -62,13 +66,24 @@ esit(
   'giriş başka gün: giriş tarihiyle',
   kartCikisUyarisi({ ...satir, giris_at: '2026-11-29T19:10:00.000Z' }, araclar),
   {
-    baslik: 'Çıkış S(03:45) olarak yapılacak',
-    aralik: 'Giriş T(11-29 19:10) → Çıkış S(03:45)',
+    baslik: 'Çıkış G(11-30 03:45) olarak yapılacak',
+    aralik: 'Giriş T(11-29 19:10) → Çıkış G(11-30 03:45)',
     sure: 'D(19:10-03:45)',
     ucret: '150 ₺',
   },
 )
 esit('ücretsiz kalış', kartCikisUyarisi({ ...satir, ucret_kurus: 0 }, araclar).ucret, '0 ₺')
+
+// 3. Gerçek biçimleyici: İstanbul saatiyle "GG.AA SS:DD" (cihazın dilimi ne olursa).
+esit('formatGunSaat', formatGunSaat('2026-12-01T05:10:00.000Z'), '01.12 08:10')
+esit('formatGunSaat gece yarısı', formatGunSaat('2026-11-30T21:05:00.000Z'), '01.12 00:05')
+
+// 4. 104: "Giren aracın eski bileti açık" kartında Çıkış yeni bileti de açar
+//    (sunucu yeni_bilet_id döner); sonuç ekranı bunu kartın saatiyle söyler.
+esit('yeni bilet notu', yeniBiletNotu('y1', '35 TN 011', satir.cikis_at, araclar.gunSaat),
+  'Yeni bilet açıldı: 35 TN 011 (G(11-30 03:45))')
+esit('yeni bilet yok', yeniBiletNotu(null, '35 TN 011', satir.cikis_at, araclar.gunSaat), null)
+esit('eski sunucu (alan yok)', yeniBiletNotu(undefined, '35 TN 011', satir.cikis_at, araclar.gunSaat), null)
 
 console.log(`istisnaCikis: ${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

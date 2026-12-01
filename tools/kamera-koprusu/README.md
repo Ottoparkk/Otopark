@@ -122,7 +122,9 @@ approach, touching the picture edge):
   refuse a wrong guess, never to open or close on its own: a car seen leaving
   with no open ticket → Çözülmemiş kayıt (no ghost entry — site 11.11 11:35 /
   13:46); a car seen entering whose OLD ticket is open → Çözülmemiş kayıt
-  `GIRISTE_ACIK_BILET` (the ticket is not closed). No hint (old queued files,
+  `GIRISTE_ACIK_BILET` (the ticket is not closed; its Çıkış closes it at the
+  card's time and opens the new ticket — server 104. Only an Abonman or
+  Misafir ticket is closed by the server itself, 090 / 104). No hint (old queued files,
   the 1.3.4 pass rule, one-frame / lost-at-gate / gateless / start-up events,
   unknown value) → exactly the old decision. Staff cards never carry it.
 - **Car moving inside the yard (1.4.2, B6, single gate only)** — `otopark
@@ -545,7 +547,9 @@ bırakın.
   çalıştı, ikisi de yanlıştı).
 - **F4** — plakasız GİRDİ kartı açan izin sonraki gönderimleri (çıkış, içeride
   sorusu) o kartın kimliğini taşır (`giris_islem_id`). 090: bilet kartın
-  saatinden açılır, kart çözülür; çıkışta açılıp kapanır.
+  saatinden açılır, kart çözülür; çıkışta açılıp kapanır. 104: aracın eski
+  açık bileti varsa bu yalnızca abonman / misafirde olur; normal bilette kart
+  insana açık kalır.
 - **F5** — içeride sorusu son kapı olayından 5 sn sonra, Gecitci'nin bekleyen
   kartı varken hiç gitmez (en çok 120 sn); bir karenin kapı olayları içeride
   olaylarından önce ele alınır. Kopan parçanın kartı sorudan önce gider.

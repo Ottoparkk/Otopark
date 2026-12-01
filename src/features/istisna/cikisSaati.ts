@@ -3,7 +3,7 @@
  *
  * The card's Çıkış looks up the typed plate at once (istisna_cikis_onizle).
  * Exactly one open ticket → the sheet opens with a warning card saying the
- * exit is recorded at the card's time, the giriş → çıkış hours and the fee
+ * exit is recorded at the card's time (with its day, 104), the giriş → çıkış hours and the fee
  * up to then. Anything else → a warning on the card, nothing closes.
  *
  * No runtime imports (tests/istisnaCikis.check.mjs runs this under Node):
@@ -41,6 +41,8 @@ export interface KartCikisAraclari {
   saat: (iso: string) => string
   /** Date + time Istanbul, for an entry on another day. */
   tam: (iso: string) => string
+  /** "01.12 08:10" Istanbul: the exit always names its day (104). */
+  gunSaat: (iso: string) => string
   /** Istanbul day 'YYYY-MM-DD'. */
   gun: (iso: string) => string
   tl: (kurus: number) => string
@@ -58,11 +60,25 @@ export interface KartCikisUyarisi {
 export function kartCikisUyarisi(o: KartCikisOnizleme, a: KartCikisAraclari): KartCikisUyarisi {
   const ayniGun = a.gun(o.giris_at) === a.gun(o.cikis_at)
   return {
-    baslik: `Çıkış ${a.saat(o.cikis_at)} olarak yapılacak`,
-    aralik: `Giriş ${ayniGun ? a.saat(o.giris_at) : a.tam(o.giris_at)} → Çıkış ${a.saat(o.cikis_at)}`,
+    baslik: `Çıkış ${a.gunSaat(o.cikis_at)} olarak yapılacak`,
+    aralik: `Giriş ${ayniGun ? a.saat(o.giris_at) : a.tam(o.giris_at)} → Çıkış ${a.gunSaat(o.cikis_at)}`,
     sure: a.sure(o.giris_at, o.cikis_at),
     ucret: a.tl(o.ucret_kurus),
   }
+}
+
+/**
+ * 104 (owner 01.12): on a "Giren aracın eski bileti açık" card the Çıkış also
+ * opens the new visit's ticket from the card's time (istisna_cikis returns
+ * yeni_bilet_id). The result screen says so; null = no new ticket.
+ */
+export function yeniBiletNotu(
+  yeniBiletId: string | null | undefined,
+  plakaMetni: string,
+  cikisAt: string,
+  gunSaat: (iso: string) => string,
+): string | null {
+  return yeniBiletId ? `Yeni bilet açıldı: ${plakaMetni} (${gunSaat(cikisAt)})` : null
 }
 
 /** What the card hands the sheet (Tahsilat's `kart`). */

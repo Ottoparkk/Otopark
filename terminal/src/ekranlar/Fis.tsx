@@ -23,6 +23,7 @@ import { ODEME_ETIKET, type GirisModu } from '../../../src/lib/types'
 import { Alan, Bilgi, Dugme, Ekran, Hata, Onay, YontemSecici } from '../parcalar'
 import { cikisFisiBas, fisVerisi, girisFisiBas, type FisVerisi, type FisYardimcilari } from '../fisIslem'
 import { uyariAl } from './Giris'
+import { yeniBiletNotuAl } from '../istisnaIslem'
 import type { EkranOzellik } from '../main'
 
 const Y: FisYardimcilari = {
@@ -98,7 +99,8 @@ function FisKagidi({ satirlar }: { satirlar: FisSatiri[] }) {
  */
 export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId: string; tur?: 'GIRIS' | 'CIKIS' }) {
   const cikis = tur === 'CIKIS'
-  const [uyari] = useState(() => (cikis ? null : uyariAl()))
+  // 104: after a card's exit, the new visit's ticket (GIRISTE_ACIK_BILET).
+  const [uyari] = useState(() => (cikis ? yeniBiletNotuAl() : uyariAl()))
   const [veri, setVeri] = useState<FisVerisi | null>(null)
   const [yukHata, setYukHata] = useState<string | null>(null)
   const [secim, setSecim] = useState<GirisSecimi | null>(null)

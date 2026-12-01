@@ -762,7 +762,7 @@ or closes a ticket on the hint alone:
 | The bridge saw the car… | and the plate… | Result |
 |---|---|---|
 | leaving (`CIKTI`) | has no open ticket (and none of the "ignored" rows above) | **Çözülmemiş kayıtlar** `ACIK_BILET_YOK` — no ghost entry (site 11.11 11:35 / 13:46) |
-| entering (`GIRDI`) | has an open ticket older than the entry window (2 minutes) | **Çözülmemiş kayıtlar** `GIRISTE_ACIK_BILET` with that ticket — it is NOT closed |
+| entering (`GIRDI`) | has an open ticket older than the entry window (2 minutes) | **Çözülmemiş kayıtlar** `GIRISTE_ACIK_BILET` with that ticket — it is NOT closed. Its **Çıkış** closes it at the card's time and opens the new visit's ticket from that time (104). Only an Abonman or Misafir ticket is closed by the camera itself (090 / 104) |
 | inside the yard (`ICERIDE`) | has an open ticket, one one character off, was closed in the last 5 minutes (or one character off such), or already has an open in-yard card | ignored — never closed |
 | inside the yard (`ICERIDE`) | none of these | **Çözülmemiş kayıtlar** `ICERIDE_BILETSIZ` — **Giriş aç** opens it from the moment it was seen inside |
 

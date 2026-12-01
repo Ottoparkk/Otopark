@@ -19,8 +19,9 @@ const TUR_ACIKLAMA: Record<IstisnaTur, string> = {
   COKLU_ESLESME: 'Doğru aracı Çıkış\'tan seçin.',
   YON_BELIRSIZ: 'Araç çıkıyorsa Çıkış\'a basın. Yeni gelen araçsa girişini Gişe\'den açın.',
   OKUNAMADI: 'Bileti yoksa plakayı yazıp Giriş aç\'a, varsa Kapat\'a basın.',
+  // 104: Çıkış closes the old ticket at the card's time and opens the new one.
   GIRISTE_ACIK_BILET:
-    'Araç çıkıp döndüyse eski bileti Çıkış\'tan kapatın. Hiç çıkmadıysa Kapat\'a basın.',
+    'Araç çıkıp döndüyse Çıkış\'a basın: eski bilet kapanır, yenisi açılır. Hiç çıkmadıysa Kapat\'a basın.',
   // 054: the camera may have closed this car's ticket as an exit by mistake —
   // then the fix is "Araç çıkmadı" on that ticket, not a new entry.
   ICERIDE_BILETSIZ:

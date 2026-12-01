@@ -2,12 +2,12 @@ import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
 import { formatTL, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
-import { formatGoreceli, formatSaat, formatTam, istanbulGun } from '../../../src/lib/dates'
+import { formatGoreceli, formatGunSaat, formatSaat, formatTam, istanbulGun } from '../../../src/lib/dates'
 import { sureMetni } from '../../../src/lib/sure'
 import { formatTel, normalizeTel, telGonderilebilir } from '../../../src/lib/telefon'
 import { biletBorcu, cikisDuzeltilebilir, cikisGeriAlma, kalanBorc, kapaliBiletIslemYapabilir, sureBitisi } from '../../../src/lib/bilet'
 import { UCRETSIZ_SEBEPLER, sonradanUcretsizMi, ucretsizEtiket, ucretsizHatasi } from '../../../src/lib/ucretsiz'
-import { asimDurumu, type AsimOnizleme } from '../../../src/features/gise/asim'
+import { asimDurumu, asimEngeli, sadeceAsimNotu, type AsimOnizleme } from '../../../src/features/gise/asim'
 import { otoparkKurus, ticariUygulanan } from '../../../src/features/gise/yikama'
 import {
   baslangicDuzeltme,
@@ -26,7 +26,8 @@ import {
   type DegistirTaslak,
 } from '../../../src/features/gise/degistir'
 import { ODEME_ETIKET, type Bilet as BiletTipi, type OdemeYontemi, type UcretsizSebep } from '../../../src/lib/types'
-import { kartCikisUyarisi, type KartCikisi, type KartCikisOnizleme } from '../../../src/features/istisna/cikisSaati'
+import { kartCikisUyarisi, yeniBiletNotu, type KartCikisi, type KartCikisOnizleme } from '../../../src/features/istisna/cikisSaati'
+import type { BiletKapatSonuc } from '../../../src/lib/types'
 import {
   AltBar,
   AltSayfa,
@@ -90,7 +91,8 @@ async function yukle(s: EkranOzellik['s'], id: string, kart: KartCikisi | null):
       : null
   const [ucret, asim, yikamaTarife, ticariTarife, vardiyam, fisler, adlar] = await Promise.all([
     acik ? (kart ? Promise.resolve(kartSatir ? kartSatir.ucret_kurus : null) : G.ucretOnizle(s, id)) : Promise.resolve(null),
-    acik ? G.asimOnizle(s, id) : Promise.resolve(null),
+    // 104: in the card's sheet, priced at the card's time (owner 01.12).
+    acik ? G.asimOnizle(s, id, kartSatir ? kartSatir.cikis_at : null) : Promise.resolve(null),
     acik ? G.yikamaUcreti(s) : Promise.resolve(null),
     // 093: a failed lookup only hides the Ticari button.
     acik ? sessiz(G.ticariUcreti(s), null) : Promise.resolve(null),
@@ -129,6 +131,13 @@ export function Bilet({
   const [acik, setAcik] = useState<Acik>(null)
   const [mesgul, calistir] = useTekSefer()
   const [hata, setHata] = useState<string | null>(null)
+  // 104 (owner 01.12): a refused exit scrolls to its message, so the operator
+  // sees why nothing happened; bumped on each refusal (same text twice too).
+  const [hataIsaret, setHataIsaret] = useState(0)
+  useEffect(() => {
+    const h = hataIsaret ? document.querySelector('.hata') : null
+    if (h) h.scrollIntoView(true)
+  }, [hataIsaret])
   const [yontem, setYontem] = useState<OdemeYontemi | null>(null)
   const [sebep, setSebep] = useState<UcretsizSebep | null>(null)
   const [metin, setMetin] = useState('')
@@ -200,11 +209,16 @@ export function Bilet({
     ? kartCikisUyarisi(kartSatir, {
         saat: formatSaat,
         tam: formatTam,
+        gunSaat: formatGunSaat,
         gun: (iso) => istanbulGun(new Date(iso)),
         tl: (k) => formatTL(k),
         sure: (g, c) => sureMetni(g, c),
       })
     : null
+  // 104: a GIRISTE_ACIK_BILET card's Çıkış also opens the new visit's ticket.
+  function yeniNotu(r: BiletKapatSonuc): string | null {
+    return kartSatir ? yeniBiletNotu(r.yeni_bilet_id, formatPlaka(b.plaka), kartSatir.cikis_at, formatGunSaat) : null
+  }
   const acikBilet = b.durum === 'ACIK'
   const asimD = asimDurumu(b, asim)
   const brut = override ? override.kurus : ucret || 0
@@ -300,7 +314,7 @@ export function Bilet({
                         yontem: odemeGerekli ? yontem : null,
                         tahsil: true,
                         elle: override,
-                      })
+                      }).then((r) => I.yeniBiletNotuKoy(yeniNotu(r)))
                     : G.biletKapat(s, b.id, odemeGerekli ? yontem : null, override),
                 () => git({ ekran: 'cfis', biletId: b.id }),
               )
@@ -336,6 +350,8 @@ export function Bilet({
   }
   // "Sadece çıkış ver": the car leaves, the fee stays owed (main app's box).
   function sadeceSayfasi() {
+    // 104: the card's Çıkış may also open the new visit's ticket.
+    let yeni: string | null = null
     return (
       <Onay
         baslik="Ödemesiz çıkış verilsin mi?"
@@ -347,11 +363,20 @@ export function Bilet({
           is(
             () =>
               kart
-                ? I.kartCikis(s, { istisnaId: kart.istisnaId, biletId: b.id, plaka: kart.plaka, yontem: null, tahsil: false })
+                ? I.kartCikis(s, { istisnaId: kart.istisnaId, biletId: b.id, plaka: kart.plaka, yontem: null, tahsil: false }).then(
+                    (r) => {
+                      yeni = yeniNotu(r)
+                    },
+                  )
                 : G.biletKapat(s, b.id, null, null, false),
             () => {
               // The sheet closes and the list says it; the ticket page shows the debt.
-              if (kart && kapat) kapat({ plaka: b.plaka, biletId: b.id, metin: `ödemesiz çıkış · ${formatTL(net)} borç kaldı` })
+              if (kart && kapat)
+                kapat({
+                  plaka: b.plaka,
+                  biletId: b.id,
+                  metin: `ödemesiz çıkış · ${formatTL(net)} borç kaldı` + (yeni ? `. ${yeni}` : ''),
+                })
               else bitir()
             },
           )
@@ -362,6 +387,7 @@ export function Bilet({
           <b class="koyu">{formatTL(net)}</b> borç olarak kalır; biletin sayfasından sonra toplanır.
         </p>
         {kartUyari && <p>{kartUyari.baslik}.</p>}
+        {sadeceNotu && <p>{sadeceNotu}</p>}
       </Onay>
     )
   }
@@ -397,7 +423,7 @@ export function Bilet({
                       yontem: null,
                       tahsil: false,
                       ucretsiz: { sebep: sebep as UcretsizSebep, not: metin },
-                    })
+                    }).then((r) => I.yeniBiletNotuKoy(yeniNotu(r)))
                   : G.ucretsizCikis(s, b.id, sebep as UcretsizSebep, metin),
               acikBilet ? () => git({ ekran: 'cfis', biletId: b.id }) : bitir,
             )
@@ -779,9 +805,18 @@ export function Bilet({
   // 082: in the sheet the cap is judged at the card's time (istisna_cikis_onizle).
   const asimBekliyor = kart ? Boolean(kartSatir && kartSatir.asim) : asimD === 'BEKLIYOR'
   const kartGecersiz = kart !== null && !kartSatir
+  // 104: "Sadece çıkış ver"'s box says the first tier stays owed.
+  const sadeceNotu = override === null ? sadeceAsimNotu(asimBekliyor, asim ? asim.ilk_kurus : null, formatTL) : null
   function cikisSor(sadece: boolean) {
     if (kartGecersiz) return setHata('Bu kayıttan çıkış artık verilemiyor. Sayfayı kapatıp kartı yeniden açın.')
-    if (override === null && asimBekliyor) return setHata('Önce süre aşımı için karar verin.')
+    // 104 (owner 01.12): only the paid exit waits; "Sadece çıkış ver" leaves
+    // the first tier owed and the decision is made when collecting.
+    const engel = asimEngeli({ sadece, override: override !== null, bekliyor: asimBekliyor })
+    if (engel) {
+      setHata(engel)
+      setHataIsaret(hataIsaret + 1)
+      return
+    }
     ac(sadece ? 'sadece' : 'tahsil')
   }
   return kabuk(

@@ -936,19 +936,25 @@ export function useFazlaOnizleme(bilet: Bilet | null | undefined, aktif: boolean
 /**
  * 082: the first tier and the full tariff price, when the stay is past the
  * first tier. null = no overrun (or a type the cap does not apply to).
+ * 104: `cikis` prices an open ticket at that time (a Çözülmemiş card's
+ * time, owner 01.12) instead of now; the server clamps it.
  */
-export function useAsimOnizleme(bilet: Bilet | null | undefined, aktif: boolean) {
+export function useAsimOnizleme(bilet: Bilet | null | undefined, aktif: boolean, cikis: string | null = null) {
   return useQuery({
-    queryKey: ['asim', bilet?.id, bilet?.giris_at, bilet?.cikis_at ?? null, bilet?.asim_karar ?? null],
+    queryKey: ['asim', bilet?.id, bilet?.giris_at, bilet?.cikis_at ?? null, bilet?.asim_karar ?? null, cikis],
     enabled: Boolean(bilet) && aktif,
     queryFn: async (): Promise<AsimOnizleme | null> => {
-      const { data, error } = await supabase.rpc('bilet_asim_onizle', { p_bilet_id: bilet!.id })
+      const { data, error } = await supabase.rpc(
+        'bilet_asim_onizle',
+        cikis ? { p_bilet_id: bilet!.id, p_cikis: cikis } : { p_bilet_id: bilet!.id },
+      )
       if (error) throw error
       const satir = (data as AsimOnizleme[] | null)?.[0]
       return satir ?? null
     },
-    // An open ticket can cross the first tier while the screen is open.
-    refetchInterval: bilet?.cikis_at ? false : 30_000,
+    // An open ticket can cross the first tier while the screen is open
+    // (not at a fixed card time).
+    refetchInterval: bilet?.cikis_at || cikis ? false : 30_000,
     staleTime: 0,
   })
 }

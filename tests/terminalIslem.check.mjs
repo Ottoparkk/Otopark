@@ -166,6 +166,18 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   const s = sahte({ 'rpc:bilet_asim_onizle': [{ ilk_kurus: 100, tam_kurus: 300 }] })
   esit('aşım önizle', await G.asimOnizle(s, ID), { ilk_kurus: 100, tam_kurus: 300 })
   esit('aşım yok', await G.asimOnizle(sahte({ 'rpc:bilet_asim_onizle': [] }), ID), null)
+  // Ana uygulama gibi: saat yoksa yalnızca bilet; varsa p_cikis (104, kartın saati).
+  esit('aşım önizle argümanı', s.kayit[0], ['rpc:bilet_asim_onizle', { p_bilet_id: ID }])
+  const s2 = sahte({ 'rpc:bilet_asim_onizle': [{ ilk_kurus: 100, tam_kurus: 300, bitis_at: '2026-12-01T05:10:00Z' }] })
+  esit('aşım önizle kartın saatiyle', await G.asimOnizle(s2, ID, '2026-12-01T05:10:00Z'), {
+    ilk_kurus: 100,
+    tam_kurus: 300,
+    bitis_at: '2026-12-01T05:10:00Z',
+  })
+  esit('aşım önizle kartın saati argümanı', s2.kayit[0], [
+    'rpc:bilet_asim_onizle',
+    { p_bilet_id: ID, p_cikis: '2026-12-01T05:10:00Z' },
+  ])
 }
 {
   // 095 Çıkışı düzelt: önizleme tek satır; düzeltme sebepsiz gitmez, çıkışta

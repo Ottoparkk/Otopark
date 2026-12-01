@@ -72,8 +72,19 @@ bridge is Python, in `tools/kamera-koprusu/`.
   the exit.
 - The camera closes a ticket only unpaid (054); collecting is always a
   person (`bilet_tahsil`), and every collection waits in Onay.
+- Süre aşımı (082): the decision is asked only before money is taken. 104
+  (owner 01.12): an unpaid exit ("Sadece çıkış ver", Gişe or card) closes at
+  the first tier with `asim_karar` null, like a camera close;
+  `bilet_tahsil` refuses until someone decides. The over-time preview takes
+  the exit time (`bilet_asim_onizle(bilet, çıkış)`), so a card's sheet
+  prices at the card's time.
 - Single gate, 090 (owner 28.11): an exit **guess** closes nothing
-  (`kamera_tahmin_cikis` returns null). A sure entry (GIRDI) with an old open
+  (`kamera_tahmin_cikis` returns null). 104 (owner 01.12): only an
+  **Abonman or Misafir** ticket is ever closed by the camera this way
+  (`kamera_eski_bileti_kapat`); a normal ticket becomes a
+  `GIRISTE_ACIK_BILET` card, whose Çıkış closes it at the card's time and
+  opens the new visit's ticket from the same time (`istisna_cikis`). For
+  those two types: a sure entry (GIRDI) with an old open
   ticket closes it unpaid at its last inside sighting (else its own entry
   time), notes it, notifies the Yönetici and opens a new ticket. 102 (owner
   01.12): if exactly one open camera card lies between (plate or guess equal

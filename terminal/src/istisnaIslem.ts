@@ -82,6 +82,18 @@ export interface KartCikisGirdi {
   ucretsiz?: { sebep: UcretsizSebep; not: string } | null
 }
 
+// 104: "Yeni bilet açıldı: …" travels to the exit fiş screen (as Giriş's
+// uyariAl): a card's paid or free exit goes there, not back to the list.
+let bekleyenYeniBilet: string | null = null
+export function yeniBiletNotuKoy(not: string | null): void {
+  bekleyenYeniBilet = not
+}
+export function yeniBiletNotuAl(): string | null {
+  const n = bekleyenYeniBilet
+  bekleyenYeniBilet = null
+  return n
+}
+
 /** The exit at the card's time; the card moves to Çözülmüş (100). */
 export async function kartCikis(s: Sunucu, g: KartCikisGirdi): Promise<BiletKapatSonuc> {
   const r = await s.rpc<BiletKapatSonuc[] | null>('istisna_cikis', {

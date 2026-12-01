@@ -57,7 +57,7 @@ import {
   type AnlasmaBirim,
 } from './anlasma'
 import { biletBorcu, odemeAlindi, uzunKalan } from '../../lib/bilet'
-import { asimDurumu, asimKararMetni, type AsimDurumu, type AsimOnizleme } from './asim'
+import { asimBitis, asimDurumu, asimKararMetni, type AsimDurumu, type AsimOnizleme } from './asim'
 import {
   ODEME_CHIP,
   ODEME_DURUM_ETIKET,
@@ -918,6 +918,7 @@ export function HizmetlerKarti({
   tarifeKurus,
   ticariTarifeKurus = null,
   onDegisti,
+  asimCikis = null,
 }: {
   bilet: Bilet
   /** The live fee (bilet_ucret_onizle): parking + wash. Undefined while loading. */
@@ -928,6 +929,8 @@ export function HizmetlerKarti({
   ticariTarifeKurus?: number | null
   /** Called after the server accepted a switch (Tahsilat clears its override). */
   onDegisti?: () => void
+  /** 104: a card's exit time — the over-time block prices to it, not now. */
+  asimCikis?: string | null
 }) {
   const yikama = useBiletYikama()
   const ticari = useBiletTicari()
@@ -975,7 +978,7 @@ export function HizmetlerKarti({
       )}
       {/* 082: past the first tier — the report and the decision. */}
       {!anlasmaVar && !bilet.abonman_id && !misafir && (
-        <AsimBlogu bilet={bilet} onDegisti={onDegisti} className="mt-3" />
+        <AsimBlogu bilet={bilet} onDegisti={onDegisti} cikis={asimCikis} className="mt-3" />
       )}
       {/* 080: no deal for an abonman car (the server refuses it too). */}
       {!bilet.abonman_id && !misafir && (
@@ -1032,14 +1035,17 @@ export function HizmetlerKarti({
  * 082: where a ticket stands on the first-tier cap. One query per ticket (the
  * key is shared, so the card and the exit button ask once).
  */
-export function useAsim(bilet: Bilet | null | undefined): { durum: AsimDurumu; onizle: AsimOnizleme | null } {
+export function useAsim(
+  bilet: Bilet | null | undefined,
+  cikis: string | null = null,
+): { durum: AsimDurumu; onizle: AsimOnizleme | null } {
   const aktif =
     Boolean(bilet) &&
     !bilet?.abonman_id &&
     bilet?.misafir_kurus == null &&
     bilet?.anlasma_kurus == null &&
     bilet?.durum !== 'IPTAL'
-  const q = useAsimOnizleme(bilet, aktif)
+  const q = useAsimOnizleme(bilet, aktif, cikis)
   return { durum: bilet ? asimDurumu(bilet, q.data) : 'YOK', onizle: q.data ?? null }
 }
 
@@ -1054,12 +1060,15 @@ export function AsimBlogu({
   bilet,
   onDegisti,
   className = '',
+  cikis = null,
 }: {
   bilet: Bilet
   onDegisti?: () => void
   className?: string
+  /** 104: price to this time (a card's exit), not now. */
+  cikis?: string | null
 }) {
-  const { durum, onizle } = useAsim(bilet)
+  const { durum, onizle } = useAsim(bilet, cikis)
   const karar = useAsimKarar()
   const adlar = useAdlar()
   const [hata, setHata] = useState<string | null>(null)
@@ -1087,7 +1096,7 @@ export function AsimBlogu({
       <dl className="mt-2 space-y-1.5 text-body">
         <div className="flex justify-between gap-3">
           <dt className="text-soft">Kaldığı süre</dt>
-          <dd className="font-medium text-ink tnum">{sureMetni(bilet.giris_at, bilet.cikis_at)}</dd>
+          <dd className="font-medium text-ink tnum">{sureMetni(bilet.giris_at, asimBitis(onizle, bilet.cikis_at))}</dd>
         </div>
         <div className="flex justify-between gap-3">
           <dt className="text-soft">İlk kademe</dt>

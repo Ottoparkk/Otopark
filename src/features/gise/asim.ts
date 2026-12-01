@@ -14,6 +14,8 @@ export type AsimDurumu = 'YOK' | 'BEKLIYOR' | AsimKarar
 export interface AsimOnizleme {
   ilk_kurus: number
   tam_kurus: number
+  /** 104: the time the server priced to (a card's time, else now / cikis_at). */
+  bitis_at?: string | null
 }
 
 export interface AsimBilet {
@@ -43,4 +45,35 @@ export function asimDurumu(b: AsimBilet, onizle: AsimOnizleme | null | undefined
 export function asimKararMetni(karar: AsimKarar, ad: string | null | undefined): string {
   const metin = karar === 'TAM' ? 'Tam ücret onaylandı' : 'İlk kademe ücreti bırakıldı'
   return ad ? `${metin} · ${ad}` : metin
+}
+
+export const ASIM_KARAR_ONCE = 'Önce süre aşımı için karar verin.'
+
+/**
+ * 104 (owner 01.12): only "Tahsil Et ve Çıkış Ver" waits for the decision.
+ * "Sadece çıkış ver" leaves the first tier owed, like a camera close; the
+ * decision is made when the money is collected. A hand-set fee is a
+ * decision of its own. The server agrees (bilet_kapat_saatli, bilet_tahsil).
+ */
+export function asimEngeli(g: { sadece: boolean; override: boolean; bekliyor: boolean }): string | null {
+  return g.bekliyor && !g.sadece && !g.override ? ASIM_KARAR_ONCE : null
+}
+
+/** 104: the line "Sadece çıkış ver"'s box adds while the decision is waiting. */
+export function sadeceAsimNotu(
+  bekliyor: boolean,
+  ilkKurus: number | null | undefined,
+  tl: (kurus: number) => string,
+): string | null {
+  if (!bekliyor) return null
+  const tutar = ilkKurus != null ? ` (${tl(ilkKurus)})` : ''
+  return `Süre aşımı kararı ödeme alınırken verilir; şimdilik ilk kademe${tutar} borç yazılır.`
+}
+
+/**
+ * 104: where "Kaldığı süre" ends — the time the server priced to (a card's
+ * time in the card sheet), else the ticket's exit; null = now.
+ */
+export function asimBitis(onizle: AsimOnizleme, cikisAt: string | null | undefined): string | null {
+  return onizle.bitis_at ?? cikisAt ?? null
 }

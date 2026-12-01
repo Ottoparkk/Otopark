@@ -203,7 +203,12 @@ esit('girişte eski bilet: düğmeler', eylemler(GIRISTE), { girisAc: false, cik
 esit('içeride biletsiz: düğmeler', eylemler(ICERIDE), { girisAc: true, cikis: false, kapat: true, girisAcSaatli: false, bileteGit: null })
 esit('girişte eski bilet: kısa durum', kisaDurum(GIRISTE), 'Giren aracın eski bileti açık')
 esit('içeride biletsiz: kısa durum', kisaDurum(ICERIDE), 'İçerideki aracın bileti yok')
-esit('girişte eski bilet: açıklama', aciklama(GIRISTE).startsWith('Araç çıkıp döndüyse eski bileti Çıkış'), true)
+// 104 (sahip 01.12): Çıkış eski bileti kartın saatinde kapatır, yenisini açar.
+esit(
+  'girişte eski bilet: açıklama',
+  aciklama(GIRISTE),
+  "Araç çıkıp döndüyse Çıkış'a basın: eski bilet kapanır, yenisi açılır. Hiç çıkmadıysa Kapat'a basın.",
+)
 // Kamera aracı yanlışlıkla "çıktı" diye kapattıysa (054) doğru eylem eski
 // bilette "Araç çıkmadı"dır, yeni giriş değil — metin bunu söylemeli.
 esit('içeride biletsiz: yanlış çıkışta "Araç çıkmadı" söylenir', aciklama(ICERIDE).includes('Araç çıkmadı'), true)

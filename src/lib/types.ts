@@ -716,6 +716,8 @@ export interface BiletKapatSonuc {
   ucret_kurus: number
   indirim_kurus: number
   tahsil_kurus: number
+  /** 104: istisna_cikis on a GIRISTE_ACIK_BILET card opens the new visit's ticket. */
+  yeni_bilet_id?: string | null
 }
 
 export interface VardiyaKapatSonuc {
