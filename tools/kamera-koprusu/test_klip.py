@@ -142,8 +142,14 @@ def test_kare_kucultulur_960():
 def test_pencere():
     # Araç ilk görülmeden 5 sn önce .. olaydan 5 sn sonra.
     assert klip.pencere(50.0, 60.0) == (45.0, 65.0)
-    # En çok 60 sn geri: uzun kalan aracın klibi şişmez.
-    assert klip.pencere(0.0, 100.0) == (40.0, 105.0)
+    # 1.4.8 F5 (29.11: klip klasörü ~22 saatte doluyordu; iz 2989 2,5 saat
+    # yaşadı, her olayı 65 sn klip): en çok 15 sn geri.
+    assert klip.pencere(0.0, 100.0) == (85.0, 105.0)
+    # Kapıdan geçiş anı verildiyse 15 sn o andan geri (GİRDİ kararı araç
+    # park edince gelir; geçiş klipte kalmalı).
+    assert klip.pencere(0.0, 100.0, an=90.0) == (75.0, 105.0)
+    assert klip.pencere(88.0, 100.0, an=90.0) == (83.0, 105.0)
+    assert klip.pencere(50.0, 60.0, an=None) == (45.0, 65.0)
 
 
 def test_son_gelmeden_yazilmaz_gelince_yazilir():

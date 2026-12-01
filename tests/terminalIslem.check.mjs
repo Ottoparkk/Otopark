@@ -58,6 +58,14 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   esit('günlük özet çağrısı', s.kayit[0], ['rpc:gunluk_ozet', {}])
   esit('özet boş → null', await G.gunlukOzet(sahte({ 'rpc:gunluk_ozet': [] })), null)
 }
+// 099 N3: kamera girişi kapalı mı (ana uygulamanın personel şeridiyle aynı RPC)
+{
+  const s = sahte({ 'rpc:kamera_girisi_kapali': true })
+  esit('kamera girişi kapalı', await G.kameraGirisiKapali(s), true)
+  esit('kamera girişi çağrısı', s.kayit[0], ['rpc:kamera_girisi_kapali', {}])
+  esit('kamera girişi açık', await G.kameraGirisiKapali(sahte({ 'rpc:kamera_girisi_kapali': false })), false)
+  esit('kamera girişi boş → false', await G.kameraGirisiKapali(sahte({ 'rpc:kamera_girisi_kapali': null })), false)
+}
 {
   const s = sahte({ 'rpc:acik_bilet_ara': null })
   esit('içeride boş', await G.acikBiletler(s, '34'), [])
@@ -113,6 +121,17 @@ const PLAKA = { normalizePlaka, plakaGecerli }
     p_tahsil: true,
   })
   esit('kapat sonuçsuz', await hata(G.biletKapat(sahte({ 'rpc:bilet_kapat': [] }), ID, null)), 'Tahsilat sonucu alınamadı.')
+  // "Sadece çıkış ver" (owner 30.11): unpaid exit, no method (main app's p_tahsil=false).
+  await G.biletKapat(s, ID, null, null, false)
+  esit('sadece çıkış gövdesi', s.kayit[1][1], {
+    p_bilet_id: ID,
+    p_odeme_yontemi: null,
+    p_ucret_override_kurus: null,
+    p_sebep: null,
+    p_foto: null,
+    p_kaynak: 'MOBIL',
+    p_tahsil: false,
+  })
 }
 {
   const s = sahte({})
@@ -188,16 +207,48 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   const s = sahte({ 'sec:istisnalar': [], 'rpc:istisna_bilet_ac': { bilet_id: 'b1' }, 'rpc:istisna_bilet_ac_saatli': { bilet_id: 'b3' } })
   await I.bekleyenIstisnalar(s)
   esit('bekleyen sorgusu', s.kayit[0][1], 'select=*&cozuldu_at=is.null&order=created_at.desc&limit=200')
-  await I.istisnaKapat(s, 'i1', '  ')
+  // 103 (owner 01.12): Kapat needs a reason — an empty one never reaches the server.
+  esit('kapat sebepsiz', await hata(I.istisnaKapat(s, 'i1', '  ')), 'Sebep yazın.')
   await I.istisnaKapat(s, 'i2', ' çift kayıt ')
-  esit('kapat notsuz', s.kayit[1], ['rpc:istisna_coz', { p_id: 'i1', p_not: null }])
-  esit('kapat notlu', s.kayit[2], ['rpc:istisna_coz', { p_id: 'i2', p_not: 'çift kayıt' }])
+  esit('kapat sebepsiz sunucuya gitmez', s.kayit.length, 2)
+  esit('kapat sebepli', s.kayit[1], ['rpc:istisna_coz', { p_id: 'i2', p_not: 'çift kayıt' }])
   esit('giriş aç', await I.istisnaBiletAc(s, 'i3', '34 abc 1', PLAKA), { bilet_id: 'b1' })
-  esit('giriş aç gövdesi', s.kayit[3], ['rpc:istisna_bilet_ac', { p_id: 'i3', p_plaka: '34ABC1' }])
+  esit('giriş aç gövdesi', s.kayit[2], ['rpc:istisna_bilet_ac', { p_id: 'i3', p_plaka: '34ABC1' }])
   esit('giriş aç geçersiz', await hata(I.istisnaBiletAc(s, 'i3', 'x', PLAKA)), 'Plakayı kontrol edin.')
   await I.istisnaBiletAcSaatli(s, 'i4', '34abc1', '2026-11-28T08:00:00.000Z', ' çıkmıyordu ', PLAKA)
-  esit('saatli gövdesi', s.kayit[4], ['rpc:istisna_bilet_ac_saatli', { p_id: 'i4', p_plaka: '34ABC1', p_giris_at: '2026-11-28T08:00:00.000Z', p_sebep: 'çıkmıyordu' }])
+  esit('saatli gövdesi', s.kayit[3], ['rpc:istisna_bilet_ac_saatli', { p_id: 'i4', p_plaka: '34ABC1', p_giris_at: '2026-11-28T08:00:00.000Z', p_sebep: 'çıkmıyordu' }])
   esit('saatli sebepsiz', await hata(I.istisnaBiletAcSaatli(s, 'i4', '34abc1', '2026-11-28T08:00:00.000Z', ' ', PLAKA)), 'Sebep yazın.')
+}
+{
+  // 100: Çıkış from a card at the card's time — same calls as istisna/api.ts.
+  const satir = { bilet_id: 'b1', plaka: '59Y1115', giris_at: 'g', cikis_at: 'c', ucret_kurus: 15000, asim: false }
+  const s = sahte({
+    'rpc:istisna_cikis_onizle': [satir],
+    'rpc:istisna_cikis': [{ ucret_kurus: 15000, indirim_kurus: 0, tahsil_kurus: 15000 }],
+  })
+  esit('kart önizleme', await I.kartCikisOnizle(s, 'i5', '59 y 1115', PLAKA), [satir])
+  esit('kart önizleme gövdesi', s.kayit[0], ['rpc:istisna_cikis_onizle', { p_istisna_id: 'i5', p_plaka: '59Y1115' }])
+  esit('kart önizleme boş', await I.kartCikisOnizle(sahte({ 'rpc:istisna_cikis_onizle': null }), 'i5', '59Y1115', PLAKA), [])
+  esit('kart önizleme boş plaka', await I.kartCikisOnizle(sahte(), 'i5', '  ', PLAKA), [])
+  const r = await I.kartCikis(s, { istisnaId: 'i5', biletId: 'b1', plaka: '59Y1115', yontem: 'NAKIT', tahsil: true })
+  esit('kart çıkış sonucu', r, { ucret_kurus: 15000, indirim_kurus: 0, tahsil_kurus: 15000 })
+  esit('kart çıkış gövdesi', s.kayit[1], ['rpc:istisna_cikis', {
+    p_istisna_id: 'i5', p_bilet_id: 'b1', p_plaka: '59Y1115', p_odeme_yontemi: 'NAKIT', p_tahsil: true,
+    p_ucret_override_kurus: null, p_sebep: null, p_ucretsiz_sebep: null, p_ucretsiz_not: null,
+  }])
+  await I.kartCikis(s, { istisnaId: 'i5', biletId: 'b1', plaka: '59Y1115', yontem: null, tahsil: false })
+  esit('kart sadece çıkış', s.kayit[2][1].p_tahsil, false)
+  await I.kartCikis(s, {
+    istisnaId: 'i5', biletId: 'b1', plaka: '59Y1115', yontem: null, tahsil: true,
+    elle: { kurus: 9000, sebep: ' müşteri ' },
+  })
+  esit('kart elle ücret', [s.kayit[3][1].p_ucret_override_kurus, s.kayit[3][1].p_sebep], [9000, 'müşteri'])
+  await I.kartCikis(s, {
+    istisnaId: 'i5', biletId: 'b1', plaka: '59Y1115', yontem: null, tahsil: false,
+    ucretsiz: { sebep: 'POLIS', not: ' ekip ' },
+  })
+  esit('kart ücretsiz', [s.kayit[4][1].p_tahsil, s.kayit[4][1].p_ucretsiz_sebep, s.kayit[4][1].p_ucretsiz_not], [false, 'POLIS', 'ekip'])
+  esit('kart çıkış sonuçsuz', await hata(I.kartCikis(sahte({ 'rpc:istisna_cikis': [] }), { istisnaId: 'i5', biletId: 'b1', plaka: 'x', yontem: null, tahsil: true })), 'Çıkış sonucu alınamadı.')
 }
 
 // --- Abonman ---------------------------------------------------------------------------

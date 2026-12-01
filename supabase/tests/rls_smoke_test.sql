@@ -5346,8 +5346,18 @@ select coalesce(array_agg(x), '{}'::text[]) into v_liste
   from public.foto_temizlik_listesi(5000) as t(x);
 perform pg_temp.logout();
 if not ('zz-test-65/a-cok-eski.jpg' = any(v_liste)
-        and 'zz-test-65/b-cok-eski.jpg' = any(v_liste)
-        and 'zz-test-65/c-11-gun.jpg' = any(v_liste)) then
+        and 'zz-test-65/b-cok-eski.jpg' = any(v_liste)) then
+  raise exception 'FAIL 65d: saklama süresini (10 gün) aşan fotoğraf listede yok';
+end if;
+-- 01.12: canlı kovada 11 günden eski 1000'den fazla gerçek fotoğraf varken
+-- liste (en çok 1000, en eski önce) c'ye sıra getirmez — bu doğru davranış,
+-- c bir sonraki turda silinir. O durumda liste dolu olmalı ve içindeki her
+-- dosya c'den eski olmalı; değilse c gerçekten atlanmıştır.
+if not ('zz-test-65/c-11-gun.jpg' = any(v_liste))
+   and (cardinality(v_liste) < 1000
+        or exists (select 1 from storage.objects o
+                    where o.bucket_id = 'plaka-foto' and o.name = any(v_liste)
+                      and o.created_at > now() - interval '11 days')) then
   raise exception 'FAIL 65d: saklama süresini (10 gün) aşan fotoğraf listede yok';
 end if;
 if 'zz-test-65/d-9-gun.jpg' = any(v_liste) then
@@ -10079,15 +10089,15 @@ raise notice 'PASS 92: kamera girişi kapalıyken şerit KAPALI, "haber yok" / k
 --       · gece işi üçünü de saklama süresi dolunca boşaltır, kapanmış
 --         bilette hata vermeden.
 --     Eski webhook (adlı 4 argüman) aynen çalışmalı: p_yakin varsayılan null.
---     GEÇİCİ (2026-11-23): 074 köprü 1.4.6 ile koşulur; o zamana kadar bu
---     blok atlanır (075 ondan önce koşulabilsin). 074 koşulunca bu "if"
---     kalkar.
+--     074 hiç koşulmadı (gövdeleri 082/083/095 ile eskidi); aynı tasarım
+--     101'de son gövdelerin üstüne kuruldu (köprü 1.4.8 F6, sahip 01.12).
+--     Karttan açılan bilet yakın planı 101'in tetiğiyle taşır.
 -- =====================================================================
 perform pg_temp.logout();
 
 if to_regprocedure('public.kamera_foto_bagla(uuid, uuid, timestamptz, text, text)') is null then
-  raise notice 'PASS 93 ATLANDI: 074 (yakın plan) henüz koşulmadı';
-else
+  raise exception 'FAIL 93a: 5 argümanlı kamera_foto_bagla yok — 101 koşulmamış';
+end if;
 
 -- (a) Sütunlar ve imza.
 if (select count(*) from information_schema.columns
@@ -10095,7 +10105,7 @@ if (select count(*) from information_schema.columns
        and ((table_name = 'biletler' and column_name in ('giris_yakin', 'cikis_yakin'))
          or (table_name = 'istisnalar' and column_name = 'yakin_path'))
        and data_type = 'text' and is_nullable = 'YES') <> 3 then
-  raise exception 'FAIL 93a: yakın plan sütunları yok — 074 koşulmamış';
+  raise exception 'FAIL 93a: yakın plan sütunları yok — 101 koşulmamış';
 end if;
 if to_regprocedure('public.kamera_foto_bagla(uuid, uuid, timestamptz, text)') is not null then
   raise exception 'FAIL 93a: eski 4 argümanlı kamera_foto_bagla duruyor (iki tanım)';
@@ -10305,7 +10315,6 @@ if (select giris_yakin from public.biletler where id = v_bilet) is null then
 end if;
 
 raise notice 'PASS 93: aracın yakın planı sahne fotoğrafının yanına aynı kurallarla bağlanır (girişte, kameranın kapattığı bilette, kayıtta); yol yalnızca bu olayınki; eski 4 argümanlı çağrı çalışır; karttan açılan bilet taşır; gece işi boşaltır';
-end if;   -- 074 koşulmadıysa PASS 93 atlanır (geçici)
 
 -- =====================================================================
 -- 94  Çözülmemiş kayıtlar: Bekleyen / Çözülmüş / Kapatılan (075)
@@ -10336,7 +10345,7 @@ select public.kamera_okunamadi('GIRIS', v_islem, now() - interval '5 minutes',
                                null, null, null) into v_id;
 perform pg_temp.logout();
 perform pg_temp.login(u_personel);
-perform public.istisna_coz(v_id, null);
+perform public.istisna_coz(v_id, 'Test 94b');   -- 103: sebep zorunlu
 perform pg_temp.logout();
 if not exists (select 1 from public.istisnalar
                 where id = v_id and cozuldu_at is not null and cozuldu_by = u_personel
@@ -14564,6 +14573,846 @@ if has_function_privilege('anon', 'public.acik_bilet_ara(text)', 'execute')
 end if;
 
 raise notice 'PASS 167: Gişe listesi misafir ücretini döndürür (misafir olmayanda NULL); yetki yalnızca giriş yapmışa';
+
+-- =====================================================================
+-- 168-171  Köprü 1.4.8 + 099: 1.4.7 saha kontrolü ve 29.11 akşamı
+--   Sahibin kararları (30.11, plan onayı): tek karede emin okunan plaka
+--   yalnızca birebir tek açık bilete çıkış olur (3a); kamera girişi
+--   kapalıyken uygulama uyarır. Rapor: kamera-147 v4.
+-- =====================================================================
+perform pg_temp.logout();
+if to_regprocedure('public.kamera_girisi_kapali()') is null
+   or not exists (select 1 from information_schema.columns
+                   where table_schema = 'public' and table_name = 'otopark_ayarlari'
+                     and column_name = 'kamera_kapali_at') then
+  raise exception 'FAIL 168: 099 çalıştırılmadı (kamera_girisi_kapali / kamera_kapali_at yok)';
+end if;
+update public.otopark_ayarlari
+   set tek_kapi_giris_yoksay_dk = 2, tek_kapi_cikis_yoksay_dk = 5, kamera_gecikme_limiti_dk = 720
+ where id = 1;
+if exists (select 1 from public.biletler b,
+                  unnest(array['ZZ168KA01', 'ZZ168KB02', 'ZZ169QX81', 'ZZ169LB02', 'ZZ169LB03', 'ZZ169MC05',
+                               'ZZ169ND07', 'ZZ169PE09']) as p(plaka)
+            where b.plaka = p.plaka or public.plaka_yakin(b.plaka, p.plaka)) then
+  raise exception 'FAIL 168: fixture — ZZ168-169 plakalarından birine eşit ya da bir karakter yakın bilet var';
+end if;
+update public.istisnalar set cozuldu_at = now()
+ where tur::text = 'OKUNAMADI' and yon = 'ORTAK' and cozuldu_at is null
+   and kaynak_zaman > now() - interval '11 hours';
+
+-- 168 (F2, KIA 34UU4765 28.11 22:42-22:47): kamera bileti çıkış diye
+--     kapattı, araç 5 dk içinde içeride görüldü → Çıkmamış olabilir kartı.
+--     Pencere geçince aynı araç yine içeride görüldü: 090 F6 yeni bilet
+--     açıyordu ve kart açık kalıyordu (personel "Araç çıkmadı"ya basarsa
+--     bir araca iki açık bilet). 099: F6 o plakanın bekleyen kartını
+--     çözer, bilet KARTIN saatinden açılır; eski bilet kapalı kalır.
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('ZZ168KA01', gen_random_uuid(), now() - interval '60 minutes') into v_json;
+v_bilet := (v_json ->> 'bilet_id')::uuid;
+select public.kamera_tek_kapi('ZZ168KA01', gen_random_uuid(), now() - interval '8 minutes',
+                              null, null, 'CIKTI') into v_json;
+v_islem := gen_random_uuid();
+select public.kamera_tek_kapi('ZZ168KA01', v_islem, now() - interval '4 minutes',
+                              null, null, 'ICERIDE') into v_json2;
+perform pg_temp.logout();
+if v_json ->> 'karar' is distinct from 'CIKIS' or v_json2 ->> 'sebep' is distinct from 'CIKMAMIS_OLABILIR' then
+  raise exception 'FAIL 168a: hazırlık — çıkış / Çıkmamış olabilir kartı kurulamadı (% / %)', v_json, v_json2;
+end if;
+select id into v_id from public.istisnalar where islem_id = v_islem;
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('ZZ168KA01', gen_random_uuid(), now(), null, null, 'ICERIDE') into v_json;
+perform pg_temp.logout();
+v_bilet2 := (v_json ->> 'bilet_id')::uuid;
+if v_json ->> 'karar' is distinct from 'GIRIS' or v_bilet2 is null then
+  raise exception 'FAIL 168b: pencere sonrası içeride görülen araca bilet açılmadı (%)', v_json;
+end if;
+if (select giris_at from public.biletler where id = v_bilet2) is distinct from now() - interval '4 minutes' then
+  raise exception 'FAIL 168b: yeni bilet kartın saatinden açılmadı (%)',
+    (select giris_at from public.biletler where id = v_bilet2);
+end if;
+if not exists (select 1 from public.istisnalar
+                where id = v_id and cozuldu_at is not null and cozuldu_by is null
+                  and cozum_notu like 'Kamera:%bilet açıldı%') then
+  raise exception 'FAIL 168b: Çıkmamış olabilir kartı çözülmedi';
+end if;
+if not exists (select 1 from public.biletler where id = v_bilet and durum = 'KAPALI') then
+  raise exception 'FAIL 168b: eski bilet değişti';
+end if;
+-- (c) Başka plakanın kartı ve insanın çözdüğü kart alınmaz.
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('ZZ168KB02', gen_random_uuid(), now() - interval '60 minutes') into v_json;
+select public.kamera_tek_kapi('ZZ168KB02', gen_random_uuid(), now() - interval '8 minutes',
+                              null, null, 'CIKTI') into v_json;
+v_islem := gen_random_uuid();
+select public.kamera_tek_kapi('ZZ168KB02', v_islem, now() - interval '4 minutes',
+                              null, null, 'ICERIDE') into v_json;
+perform pg_temp.logout();
+update public.istisnalar set cozuldu_at = now(), cozuldu_by = u_yonetici, cozum_notu = 'insan'
+ where islem_id = v_islem;
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('ZZ168KB02', gen_random_uuid(), now(), null, null, 'ICERIDE') into v_json;
+perform pg_temp.logout();
+if v_json ->> 'sebep' is distinct from 'ICERIDE_GORULDU'
+   or (select giris_at from public.biletler where id = (v_json ->> 'bilet_id')::uuid) is distinct from now()
+   or not exists (select 1 from public.istisnalar where islem_id = v_islem and cozum_notu = 'insan') then
+  raise exception 'FAIL 168c: insanın çözdüğü kart yeniden kullanıldı (%)', v_json;
+end if;
+
+raise notice 'PASS 168: Çıkmamış olabilir kartı bekleyen araç pencereden sonra içeride görülünce bilet kartın saatinden açılır, kart çözülür; insanın çözdüğü kart alınmaz (099)';
+
+-- 169 (3a, Clio 34EVR165 28.11 19:49): tek karede emin okunan plaka
+--     (köprü 1.4.8 `tek_kare_emin`) ÇIKTI kartında birebir tek açık bilete
+--     çıkış olur. Benzer açık bilet, giriş penceresi, işaretsiz / yanlış
+--     türde işaret, ÇIKTI olmayan hareket ya da birebir bilet yoksa kart.
+--     (01.12: 169a'nın plakası 168'in açık bıraktığı ZZ168KA01'e bir
+--     karakter yakındı — benzer kuralı haklı olarak reddetti; plaka değişti.)
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ169QX81', gen_random_uuid(), 'KAMERA', now() - interval '1 hour');
+v_islem := gen_random_uuid();
+v_id := public.kamera_tahmin_cikis('ZZ169QX81', 0.98, v_islem, now(),
+                                   jsonb_build_object('hareket', 'CIKTI', 'tek_kare_emin', true));
+v_id2 := public.kamera_tahmin_cikis('ZZ169QX81', 0.98, v_islem, now(),
+                                    jsonb_build_object('hareket', 'CIKTI', 'tek_kare_emin', true));
+perform pg_temp.logout();
+if v_id is distinct from v_bilet or v_id2 is distinct from v_bilet
+   or not exists (select 1 from public.biletler where id = v_bilet and durum = 'KAPALI'
+                                                 and cikis_kaynak::text = 'KAMERA' and tahsil_kurus = 0)
+   or not exists (select 1 from public.audit_log where action = 'kamera_tahmin_cikis' and row_id = v_bilet) then
+  raise exception 'FAIL 169a: tek karede emin okuma birebir bileti kapatmadı (% / %)', v_id, v_id2;
+end if;
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ169LB02', gen_random_uuid(), 'KAMERA', now() - interval '1 hour');
+v_bilet2 := public.bilet_ac('ZZ169LB03', gen_random_uuid(), 'KAMERA', now() - interval '1 hour');
+v_id := public.kamera_tahmin_cikis('ZZ169LB02', 0.98, gen_random_uuid(), now(),
+                                   jsonb_build_object('hareket', 'CIKTI', 'tek_kare_emin', true));
+perform pg_temp.logout();
+if v_id is not null or not exists (select 1 from public.biletler where id = v_bilet and durum = 'ACIK') then
+  raise exception 'FAIL 169b: benzer açık bilet varken tek kare okuma kapattı';
+end if;
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ169MC05', gen_random_uuid(), 'KAMERA', now() - interval '1 minute');
+v_id := public.kamera_tahmin_cikis('ZZ169MC05', 0.98, gen_random_uuid(), now(),
+                                   jsonb_build_object('hareket', 'CIKTI', 'tek_kare_emin', true));
+v_bilet2 := public.bilet_ac('ZZ169ND07', gen_random_uuid(), 'KAMERA', now() - interval '1 hour');
+v_id2 := public.kamera_tahmin_cikis('ZZ169ND07', 0.98, gen_random_uuid(), now(),
+                                    jsonb_build_object('hareket', 'CIKTI', 'tek_kare_emin', 'true'));
+perform pg_temp.logout();
+if v_id is not null or v_id2 is not null then
+  raise exception 'FAIL 169c: giriş penceresinde ya da metin işaretle kapattı (% / %)', v_id, v_id2;
+end if;
+perform pg_temp.kamera();
+v_id := public.kamera_tahmin_cikis('ZZ169ND07', 0.98, gen_random_uuid(), now(),
+                                   jsonb_build_object('hareket', 'GIRDI', 'tek_kare_emin', true));
+v_id2 := public.kamera_tahmin_cikis('ZZ169ND07', 0.85, gen_random_uuid(), now(),
+                                    jsonb_build_object('hareket', 'CIKTI', 'tek_kare_emin', true));
+v_bilet := public.kamera_tahmin_cikis('ZZ169PE09', 0.98, gen_random_uuid(), now(),
+                                      jsonb_build_object('hareket', 'CIKTI', 'tek_kare_emin', true));
+perform pg_temp.logout();
+if v_id is not null or v_id2 is not null or v_bilet is not null
+   or not exists (select 1 from public.biletler where id = v_bilet2 and durum = 'ACIK') then
+  raise exception 'FAIL 169d: GIRDI, düşük güven ya da birebir bilet yokken kapattı';
+end if;
+
+raise notice 'PASS 169: tek karede emin okunan plaka yalnızca ÇIKTI kartında, birebir tek açık bilete, benzeri yokken ve giriş penceresi geçmişse çıkış olur; tekrar aynı bileti döndürür (099)';
+
+-- 170 (F4, 18:42/18:44 bırakıp alma, 2 dk 43 sn): aynı iz plakasız girdi,
+--     5 dk içinde plakasız ÇIKTI: iki kart da sistemce çözülür. 5 dk
+--     sonrası (144a: 20 dk) ve ÇIKTI olmayan olay eskisi gibi tek kart.
+update public.istisnalar set cozuldu_at = now()
+ where tur::text = 'OKUNAMADI' and yon = 'ORTAK' and cozuldu_at is null
+   and kaynak_zaman > now() - interval '11 hours';
+v_islem := gen_random_uuid();
+perform pg_temp.kamera();
+v_id := public.kamera_okunamadi('ORTAK', v_islem, now() - interval '163 seconds', null, null,
+                                jsonb_build_object('hareket', 'GIRDI'));
+v_id2 := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now(), null, null,
+                                 jsonb_build_object('hareket', 'CIKTI', 'giris_islem_id', v_islem::text));
+perform pg_temp.logout();
+if v_id2 is null
+   or not exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is not null and cozuldu_by is null)
+   or not exists (select 1 from public.istisnalar
+                   where id = v_id2 and cozuldu_at is not null and cozuldu_by is null
+                     and cozum_notu like 'Kamera: kısa ziyaret%') then
+  raise exception 'FAIL 170a: 5 dk içindeki plakasız giriş-çıkışın kartları çözülmedi';
+end if;
+v_islem := gen_random_uuid();
+perform pg_temp.kamera();
+v_id := public.kamera_okunamadi('ORTAK', v_islem, now() - interval '6 minutes', null, null,
+                                jsonb_build_object('hareket', 'GIRDI'));
+v_id2 := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now(), null, null,
+                                 jsonb_build_object('hareket', 'CIKTI', 'giris_islem_id', v_islem::text));
+perform pg_temp.logout();
+if not exists (select 1 from public.istisnalar where id = v_id2 and cozuldu_at is null) then
+  raise exception 'FAIL 170b: 6 dk sonraki çıkış kartı çözüldü';
+end if;
+v_islem := gen_random_uuid();
+perform pg_temp.kamera();
+v_id := public.kamera_okunamadi('ORTAK', v_islem, now() - interval '1 minute', null, null,
+                                jsonb_build_object('hareket', 'GIRDI'));
+v_id2 := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now(), null, null,
+                                 jsonb_build_object('giris_islem_id', v_islem::text));
+perform pg_temp.logout();
+if not exists (select 1 from public.istisnalar where id = v_id2 and cozuldu_at is null) then
+  raise exception 'FAIL 170c: ÇIKTI olmayan olayın kartı çözüldü';
+end if;
+
+raise notice 'PASS 170: aynı izin 5 dk içindeki plakasız giriş ve çıkışı iki kartı da çözer; sonrası ve ÇIKTI olmayan olay tek kart (099)';
+
+-- 171 (N3, 29.11 16:49-20:44): kamera girişi kapalıyken köprü çalıştı,
+--     22 araç atıldı, kimse bilmedi. (a) Kapanış anı damgalanır; istemci
+--     onu yazamaz. (b) Personel ve Yönetici "giriş kapalı, kamera canlı"yı
+--     okur; kamerası olmayan ya da susan kamera için false; PENDING
+--     reddedilir. (c) 30 dk'dan uzun kapalıyken gelen kalp Yönetici'ye
+--     saatte en çok bir bildirim yazar.
+select kamera_aktif into v_bool from public.otopark_ayarlari where id = 1;
+update public.otopark_ayarlari set kamera_aktif = true where id = 1;
+if (select kamera_kapali_at from public.otopark_ayarlari where id = 1) is not null then
+  raise exception 'FAIL 171a: açık kamerada kapanış anı dolu';
+end if;
+update public.otopark_ayarlari set kamera_aktif = false where id = 1;
+if (select kamera_kapali_at from public.otopark_ayarlari where id = 1) is distinct from now() then
+  raise exception 'FAIL 171a: kapatılınca kapanış anı damgalanmadı';
+end if;
+perform pg_temp.login(u_yonetici);
+update public.otopark_ayarlari set kamera_kapali_at = now() - interval '5 hours' where id = 1;
+perform pg_temp.logout();
+if (select kamera_kapali_at from public.otopark_ayarlari where id = 1) is distinct from now() then
+  raise exception 'FAIL 171a: istemci kapanış anını değiştirdi';
+end if;
+
+update public.otopark_ayarlari
+   set kamera_kalp_atisi = now() - interval '2 minutes', kamera_kalp_esik_dk = 15 where id = 1;
+perform pg_temp.login(u_personel);
+v_txt := public.kamera_girisi_kapali()::text;
+perform pg_temp.logout();
+perform pg_temp.login(u_yonetici);
+v_txt2 := public.kamera_girisi_kapali()::text;
+perform pg_temp.logout();
+if v_txt is distinct from 'true' or v_txt2 is distinct from 'true' then
+  raise exception 'FAIL 171b: kapalı giriş + canlı kamera okunamadı (% / %)', v_txt, v_txt2;
+end if;
+update public.otopark_ayarlari set kamera_kalp_atisi = now() - interval '1 hour' where id = 1;
+update public.kamera_cihazlari set son_gorulme = now() - interval '1 day', durum_at = now() - interval '1 day';
+update public.kamera_saglik set zaman = now() - interval '1 day';
+perform pg_temp.login(u_personel);
+v_txt := public.kamera_girisi_kapali()::text;
+perform pg_temp.logout();
+update public.otopark_ayarlari set kamera_aktif = true, kamera_kalp_atisi = now() where id = 1;
+perform pg_temp.login(u_personel);
+v_txt2 := public.kamera_girisi_kapali()::text;
+perform pg_temp.logout();
+if v_txt is distinct from 'false' or v_txt2 is distinct from 'false' then
+  raise exception 'FAIL 171b: susan kamera ya da açık giriş true döndü (% / %)', v_txt, v_txt2;
+end if;
+perform pg_temp.login(u_pending);
+begin
+  perform public.kamera_girisi_kapali();
+  raise exception 'FAIL 171b: PENDING kamera_girisi_kapali okudu';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+perform pg_temp.logout();
+v_txt := 'public.kamera_girisi_kapali()';
+if has_function_privilege('anon', v_txt, 'execute')
+   or has_function_privilege('service_role', v_txt, 'execute')
+   or not has_function_privilege('authenticated', v_txt, 'execute') then
+  raise exception 'FAIL 171b: kamera_girisi_kapali yetkileri yanlış';
+end if;
+
+delete from public.notifications where tur = 'KAMERA';
+update public.otopark_ayarlari set kamera_aktif = false where id = 1;
+update public.otopark_ayarlari set kamera_kapali_at = now() - interval '10 minutes' where id = 1;
+perform pg_temp.kamera();
+perform public.kamera_kalp_bilgi(null, '{"kuyruk": 0}');
+perform pg_temp.logout();
+if exists (select 1 from public.notifications where tur = 'KAMERA') then
+  raise exception 'FAIL 171c: 10 dk kapalı kamera bildirim yazdı';
+end if;
+update public.otopark_ayarlari set kamera_kapali_at = now() - interval '31 minutes' where id = 1;
+perform pg_temp.kamera();
+perform public.kamera_kalp_bilgi(null, '{"kuyruk": 0}');
+perform public.kamera_kalp_bilgi(null, '{"kuyruk": 0}');
+perform pg_temp.logout();
+if (select count(*) from public.notifications
+     where tur = 'KAMERA' and link = '/yonetim/ayarlar?kamera=kapali' and profile_id = u_yonetici) <> 1
+   or exists (select 1 from public.notifications where tur = 'KAMERA' and profile_id = u_personel) then
+  raise exception 'FAIL 171c: 30 dk kapalı kamera Yönetici''ye tek bildirim yazmadı';
+end if;
+update public.otopark_ayarlari set kamera_aktif = v_bool where id = 1;
+
+raise notice 'PASS 171: kamera girişinin kapanış anı damgalanır (istemci yazamaz); personel ve Yönetici "giriş kapalı, kamera canlı"yı okur, PENDING okuyamaz; 30 dk''dan uzun kapalıyken kalp Yönetici''ye saatte bir bildirim yazar (099)';
+
+-- =====================================================================
+-- 100  Çözülmemiş kayıttan çıkış, KARTIN saatiyle (sahibi 30.11)
+--   Karttaki Çıkış yazılan plakayı hemen arar; birebir tek açık bilet
+--   varsa çıkış kartın saatinde yapılır, ücret o ana kadar hesaplanır,
+--   kart Çözülmüş'e geçer. Bilet yoksa ya da kart girişten önceyse hiçbir
+--   şey kapanmaz. "Sadece çıkış ver" (ödemesiz) aynı yoldan.
+-- =====================================================================
+perform pg_temp.logout();
+if to_regprocedure('public.istisna_cikis(uuid, uuid, text, public.odeme_yontemi, boolean, integer, text, public.ucretsiz_sebep, text)') is null
+   or to_regprocedure('public.istisna_cikis_onizle(uuid, text)') is null
+   or to_regprocedure('public.bilet_kapat_saatli(uuid, timestamptz, public.odeme_yontemi, integer, text, text, public.kaynak, boolean)') is null then
+  raise exception 'FAIL 172: 100 çalıştırılmadı (istisna_cikis / istisna_cikis_onizle / bilet_kapat_saatli yok)';
+end if;
+if exists (select 1 from public.biletler b,
+                  unnest(array['ZZ172CK01', 'ZZ173CK02', 'ZZ173CK06', 'ZZ174CK03', 'ZZ174CK04', 'ZZ175CK05']) as p(plaka)
+            where b.durum = 'ACIK' and (b.plaka = p.plaka or public.plaka_yakin(b.plaka, p.plaka))) then
+  raise exception 'FAIL 172: fixture — ZZ172-175 plakalarından birine eşit ya da bir karakter yakın açık bilet var';
+end if;
+
+-- 172: kart 2 saat önce, bilet 3 saat önce. Önizleme ve çıkış kartın saatiyle.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ172CK01', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+perform pg_temp.logout();
+v_ts := now() - interval '2 hours';
+insert into public.istisnalar (tur, yon, kaynak, islem_id, kaynak_zaman)
+values ('OKUNAMADI', 'ORTAK', 'KAMERA', gen_random_uuid(), v_ts)
+returning id into v_id;
+select public.bilet_ucreti(b, v_ts) into v_ucret from public.biletler b where b.id = v_bilet;
+
+perform pg_temp.login(u_personel);
+select * into v_rec from public.istisna_cikis_onizle(v_id, 'zz172 ck01');
+if v_rec.bilet_id is distinct from v_bilet or v_rec.cikis_at is distinct from v_ts
+   or v_rec.giris_at is distinct from now() - interval '3 hours'
+   or v_rec.ucret_kurus is distinct from v_ucret or v_rec.plaka is distinct from 'ZZ172CK01' then
+  raise exception 'FAIL 172a: önizleme kartın saatini / ücretini vermedi (% / beklenen % %)', v_rec, v_ts, v_ucret;
+end if;
+select * into v_rec2 from public.istisna_cikis(v_id, v_bilet, 'ZZ172CK01', 'NAKIT');
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.durum <> 'KAPALI' or v_bt.cikis_at is distinct from v_ts or v_bt.ucret_kurus is distinct from v_ucret
+   or v_rec2.ucret_kurus is distinct from v_ucret or v_bt.cikis_by is distinct from u_personel then
+  raise exception 'FAIL 172b: çıkış kartın saatinde / ücretinde yapılmadı (çıkış %, ücret %, beklenen % %)',
+    v_bt.cikis_at, v_bt.ucret_kurus, v_ts, v_ucret;
+end if;
+if (select coalesce(sum(tutar_kurus), 0) from public.tahsilatlar
+     where bilet_id = v_bilet and durum <> 'REDDEDILDI') is distinct from v_ucret - v_bt.indirim_kurus then
+  raise exception 'FAIL 172b: tahsilat ücretle tutmuyor';
+end if;
+if not exists (select 1 from public.istisnalar
+                where id = v_id and cozuldu_at = now() and cozuldu_by = u_personel
+                  and kapatildi is not true and cozum_notu like 'Çıkış %ZZ172CK01%') then
+  raise exception 'FAIL 172c: kart Çözülmüş''e geçmedi (%)',
+    (select row(cozuldu_at, cozuldu_by, kapatildi, cozum_notu) from public.istisnalar where id = v_id);
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'istisna_cikis' and row_id = v_bilet and actor = u_personel
+                  and detay ->> 'istisna_id' = v_id::text) then
+  raise exception 'FAIL 172c: istisna_cikis audit satırı yok';
+end if;
+-- (d) Çözülmüş kart ikinci kez çıkış vermez, önizleme boş döner.
+perform pg_temp.login(u_personel);
+select count(*) into v_n from public.istisna_cikis_onizle(v_id, 'ZZ172CK01');
+if v_n <> 0 then raise exception 'FAIL 172d: çözülmüş kart önizleme döndürdü'; end if;
+begin
+  perform public.istisna_cikis(v_id, v_bilet, 'ZZ172CK01', 'NAKIT');
+  raise exception 'FAIL 172d: çözülmüş karttan ikinci çıkış verildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%zaten%' then raise exception 'FAIL 172d: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+raise notice 'PASS 172: karttan çıkış kartın saatinde yapılır, ücret o ana kadar hesaplanır, tahsilat ücretle tutar; kart Çözülmüş''e geçer (Kapatılan değil), audit yazılır; ikinci kez verilmez (100)';
+
+-- 173: "Sadece çıkış ver" — ödemesiz, kartın saatiyle; yöntem verilemez.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ173CK02', gen_random_uuid(), 'KAMERA', now() - interval '4 hours');
+perform pg_temp.logout();
+v_ts := now() - interval '1 hour';
+insert into public.istisnalar (tur, yon, kaynak, islem_id, kaynak_zaman)
+values ('YON_BELIRSIZ', 'ORTAK', 'KAMERA', gen_random_uuid(), v_ts)
+returning id into v_id;
+select public.bilet_ucreti(b, v_ts) into v_ucret from public.biletler b where b.id = v_bilet;
+if v_ucret <= 0 then
+  raise exception 'FAIL 173: fixture — 3 saatlik kalış ücretsiz çıktı, ödemesiz çıkış sınanamıyor';
+end if;
+perform pg_temp.login(u_personel);
+begin
+  perform public.istisna_cikis(v_id, v_bilet, 'ZZ173CK02', 'NAKIT', false);
+  raise exception 'FAIL 173a: ödemesiz çıkışa yöntem verildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Ödemesiz çıkışta ödeme yöntemi olmaz%' then
+    raise exception 'FAIL 173a: beklenmeyen hata (%)', sqlerrm;
+  end if;
+end;
+select * into v_rec2 from public.istisna_cikis(v_id, v_bilet, 'ZZ173CK02', null, false);
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.durum <> 'KAPALI' or v_bt.cikis_at is distinct from v_ts or v_bt.ucret_kurus is distinct from v_ucret
+   or v_bt.tahsil_kurus <> 0 or v_bt.odeme_yontemi is not null
+   or exists (select 1 from public.tahsilatlar where bilet_id = v_bilet) then
+  raise exception 'FAIL 173b: ödemesiz çıkış yanlış (çıkış %, ücret %, tahsil %)',
+    v_bt.cikis_at, v_bt.ucret_kurus, v_bt.tahsil_kurus;
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'bilet_odemesiz_cikis' and row_id = v_bilet and actor = u_personel) then
+  raise exception 'FAIL 173b: bilet_odemesiz_cikis audit satırı yok';
+end if;
+if not exists (select 1 from public.istisnalar
+                where id = v_id and cozuldu_at is not null and kapatildi is not true) then
+  raise exception 'FAIL 173c: ödemesiz çıkışta kart Çözülmüş''e geçmedi';
+end if;
+
+-- (d) "Ücretsiz" karttan: kartın saatiyle, ücret 0, sebep ve not bilette;
+--     notsuz reddedilir ve hiçbir şey kapanmaz.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ173CK06', gen_random_uuid(), 'KAMERA', now() - interval '4 hours');
+perform pg_temp.logout();
+v_ts := now() - interval '1 hour';
+insert into public.istisnalar (tur, yon, kaynak, islem_id, kaynak_zaman)
+values ('OKUNAMADI', 'ORTAK', 'KAMERA', gen_random_uuid(), v_ts)
+returning id into v_id;
+perform pg_temp.login(u_personel);
+begin
+  perform public.istisna_cikis(v_id, v_bilet, 'ZZ173CK06', null, false, null, null, 'POLIS', '  ');
+  raise exception 'FAIL 173d: notsuz ücretsiz çıkış verildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Not zorunludur%' then raise exception 'FAIL 173d: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+select * into v_rec2 from public.istisna_cikis(v_id, v_bilet, 'ZZ173CK06', null, false, null, null,
+                                               'POLIS', 'Ekip aracı 173');
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.durum <> 'KAPALI' or v_bt.cikis_at is distinct from v_ts or v_bt.ucret_kurus <> 0
+   or v_bt.ucretsiz_sebep is distinct from 'POLIS' or v_bt.ucretsiz_not is distinct from 'Ekip aracı 173'
+   or v_rec2.ucret_kurus <> 0
+   or not exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is not null and kapatildi is not true) then
+  raise exception 'FAIL 173d: karttan ücretsiz çıkış yanlış (çıkış %, ücret %, sebep %)',
+    v_bt.cikis_at, v_bt.ucret_kurus, v_bt.ucretsiz_sebep;
+end if;
+
+raise notice 'PASS 173: "Sadece çıkış ver" ve "Ücretsiz" karttan kartın saatiyle; ödemesizde yöntem reddedilir, tahsilat yazılmaz, audit yazılır; ücretsizde not zorunlu, ücret 0; kart Çözülmüş (100)';
+
+-- 174: hiçbir şey kapanmaz — yanlış plaka, başka bilet, girişten önceki
+--     kart, Çıkış'ı olmayan kart türü, PENDING.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ174CK03', gen_random_uuid(), 'KAMERA', now() - interval '1 hour');
+v_bilet2 := public.bilet_ac('ZZ174CK04', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+perform pg_temp.logout();
+insert into public.istisnalar (tur, yon, kaynak, islem_id, kaynak_zaman)
+values ('OKUNAMADI', 'ORTAK', 'KAMERA', gen_random_uuid(), now() - interval '2 hours')
+returning id into v_id;
+insert into public.istisnalar (tur, yon, kaynak, islem_id, kaynak_zaman)
+values ('ICERIDE_BILETSIZ', 'ORTAK', 'KAMERA', gen_random_uuid(), now() - interval '30 minutes')
+returning id into v_id2;
+
+perform pg_temp.login(u_personel);
+-- (a) İçeride olmayan plaka: önizleme boş, çıkış reddedilir.
+select count(*) into v_n from public.istisna_cikis_onizle(v_id, 'ZZ174XX99');
+if v_n <> 0 then raise exception 'FAIL 174a: içeride olmayan plakaya önizleme döndü'; end if;
+-- (b) Kart (2 saat önce) bu biletin girişinden (1 saat önce) önce: boş + red.
+select count(*) into v_n from public.istisna_cikis_onizle(v_id, 'ZZ174CK03');
+if v_n <> 0 then raise exception 'FAIL 174b: girişten önceki kart önizleme döndürdü'; end if;
+begin
+  perform public.istisna_cikis(v_id, v_bilet, 'ZZ174CK03', 'NAKIT');
+  raise exception 'FAIL 174b: girişten önceki kartın saatiyle çıkış verildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%girişinden (%) önce%' then raise exception 'FAIL 174b: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+-- (c) Yazılan plaka ile gönderilen bilet farklı: red.
+begin
+  perform public.istisna_cikis(v_id, v_bilet, 'ZZ174CK04', 'NAKIT');
+  raise exception 'FAIL 174c: plakası tutmayan bilet kapatıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Doğru yazdığınızdan emin olun%' then
+    raise exception 'FAIL 174c: beklenmeyen hata (%)', sqlerrm;
+  end if;
+end;
+-- (d) İçeride biletsiz kartında Çıkış yok (kart.ts eylemler): boş + red.
+select count(*) into v_n from public.istisna_cikis_onizle(v_id2, 'ZZ174CK04');
+if v_n <> 0 then raise exception 'FAIL 174d: Çıkış''ı olmayan kart önizleme döndürdü'; end if;
+begin
+  perform public.istisna_cikis(v_id2, v_bilet2, 'ZZ174CK04', 'NAKIT');
+  raise exception 'FAIL 174d: Çıkış''ı olmayan karttan çıkış verildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Bu kayıttan çıkış verilemez%' then
+    raise exception 'FAIL 174d: beklenmeyen hata (%)', sqlerrm;
+  end if;
+end;
+perform pg_temp.logout();
+-- (e) PENDING: ne önizleme ne çıkış.
+perform pg_temp.login(u_pending);
+begin
+  perform * from public.istisna_cikis_onizle(v_id, 'ZZ174CK04');
+  raise exception 'FAIL 174e: PENDING önizleme okudu';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Yetkiniz yok%' then raise exception 'FAIL 174e: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+begin
+  perform public.istisna_cikis(v_id, v_bilet2, 'ZZ174CK04', 'NAKIT');
+  raise exception 'FAIL 174e: PENDING çıkış verdi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Yetkiniz yok%' then raise exception 'FAIL 174e: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+if exists (select 1 from public.biletler where id in (v_bilet, v_bilet2) and durum <> 'ACIK')
+   or exists (select 1 from public.istisnalar where id in (v_id, v_id2) and cozuldu_at is not null) then
+  raise exception 'FAIL 174: reddedilen denemeler bileti ya da kartı değiştirdi';
+end if;
+-- (f) Doğru plaka ve doğru bilet aynı kartta çalışır (red sonrası kart kullanılabilir).
+perform pg_temp.login(u_personel);
+select * into v_rec from public.istisna_cikis_onizle(v_id, 'ZZ174CK04');
+if v_rec.bilet_id is distinct from v_bilet2 then
+  raise exception 'FAIL 174f: doğru plakaya önizleme dönmedi';
+end if;
+perform pg_temp.logout();
+
+raise notice 'PASS 174: karttan çıkışta içeride olmayan plaka, girişten önceki kart, tutmayan bilet, Çıkış''ı olmayan kart türü ve PENDING hiçbir şey kapatmaz (100)';
+
+-- 175: yetkiler; Gişe'nin bilet_kapat'ı hâlâ şimdiki anla kapatır.
+foreach v_txt in array array['public.istisna_cikis(uuid, uuid, text, public.odeme_yontemi, boolean, integer, text, public.ucretsiz_sebep, text)',
+                             'public.istisna_cikis_onizle(uuid, text)'] loop
+  if has_function_privilege('anon', v_txt, 'execute')
+     or has_function_privilege('service_role', v_txt, 'execute')
+     or not has_function_privilege('authenticated', v_txt, 'execute') then
+    raise exception 'FAIL 175a: % yetkileri yanlış', v_txt;
+  end if;
+end loop;
+v_txt := 'public.bilet_kapat_saatli(uuid, timestamptz, public.odeme_yontemi, integer, text, text, public.kaynak, boolean)';
+if has_function_privilege('anon', v_txt, 'execute')
+   or has_function_privilege('authenticated', v_txt, 'execute')
+   or has_function_privilege('service_role', v_txt, 'execute') then
+  raise exception 'FAIL 175a: bilet_kapat_saatli istemciye açık';
+end if;
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ175CK05', gen_random_uuid(), 'KAMERA', now() - interval '2 hours');
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+perform public.bilet_kapat(v_bilet, null, null, null, null, 'MOBIL', false);
+perform pg_temp.logout();
+if (select cikis_at from public.biletler where id = v_bilet) is distinct from now() then
+  raise exception 'FAIL 175b: bilet_kapat şimdiki anla kapatmadı';
+end if;
+
+raise notice 'PASS 175: istisna_cikis ve önizlemesi yalnızca giriş yapmışa; bilet_kapat_saatli kimseye açık değil; bilet_kapat şimdiki anla kapatır (100)';
+
+-- 176 (sahip 30.11): tek kapıda "çıkan aracın açık bileti yok" kartında da
+--   Çıkış var. Kamera plakayı yanlış okuduysa (ZZ176XX99) doğru plakayla
+--   (ZZ176CK07) kartın saatinde çıkış verilir, kart Çözülmüş'e geçer. Giriş
+--   şeridindeki aynı tür kart hâlâ çıkış vermez.
+if exists (select 1 from public.biletler b, unnest(array['ZZ176CK07', 'ZZ176XX99', 'ZZ176MN55']) as p(plaka)
+            where b.durum = 'ACIK' and (b.plaka = p.plaka or public.plaka_yakin(b.plaka, p.plaka))) then
+  raise exception 'FAIL 176: fixture — ZZ176 plakalarına eşit ya da bir karakter yakın açık bilet var';
+end if;
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ176CK07', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+v_bilet2 := public.bilet_ac('ZZ176MN55', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+perform pg_temp.logout();
+v_ts := now() - interval '1 hour';
+insert into public.istisnalar (tur, yon, kaynak, plaka, islem_id, kaynak_zaman)
+values ('ACIK_BILET_YOK', 'ORTAK', 'KAMERA', 'ZZ176XX99', gen_random_uuid(), v_ts)
+returning id into v_id;
+insert into public.istisnalar (tur, yon, kaynak, plaka, islem_id, kaynak_zaman)
+values ('ACIK_BILET_YOK', 'GIRIS', 'KAMERA', 'ZZ176XX99', gen_random_uuid(), v_ts)
+returning id into v_id2;
+
+perform pg_temp.login(u_personel);
+select * into v_rec from public.istisna_cikis_onizle(v_id, 'ZZ176CK07');
+if v_rec.bilet_id is distinct from v_bilet or v_rec.cikis_at is distinct from v_ts then
+  raise exception 'FAIL 176a: tek kapı bilet-yok kartında doğru plakaya önizleme dönmedi (%)', v_rec;
+end if;
+select count(*) into v_n from public.istisna_cikis_onizle(v_id2, 'ZZ176MN55');
+if v_n <> 0 then raise exception 'FAIL 176b: giriş şeridindeki bilet-yok kartı önizleme döndürdü'; end if;
+begin
+  perform public.istisna_cikis(v_id2, v_bilet2, 'ZZ176MN55', null, false);
+  raise exception 'FAIL 176b: giriş şeridindeki bilet-yok kartından çıkış verildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Bu kayıttan çıkış verilemez%' then raise exception 'FAIL 176b: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+perform public.istisna_cikis(v_id, v_bilet, 'ZZ176CK07', null, false);
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.durum <> 'KAPALI' or v_bt.cikis_at is distinct from v_ts then
+  raise exception 'FAIL 176c: doğru plakalı bilet kartın saatinde kapanmadı (% %)', v_bt.durum, v_bt.cikis_at;
+end if;
+if not exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is not null and kapatildi is not true) then
+  raise exception 'FAIL 176c: kart Çözülmüş''e geçmedi';
+end if;
+if (select durum from public.biletler where id = v_bilet2) <> 'ACIK'
+   or exists (select 1 from public.istisnalar where id = v_id2 and cozuldu_at is not null) then
+  raise exception 'FAIL 176b: reddedilen deneme bileti ya da kartı değiştirdi';
+end if;
+
+raise notice 'PASS 176: tek kapı "çıkan aracın açık bileti yok" kartında doğru plakayla kartın saatinde çıkış; kart Çözülmüş; giriş şeridindeki aynı kart çıkış vermez (100)';
+
+-- =====================================================================
+-- 177  Karttan açılan her bilet kartın yakın planını taşır (101)
+--     Sahip 01.12 (köprü 1.4.8 F6): uygulamanın küçük fotoğrafı aracın yakın
+--     planı. Kameranın kartından bilet açan her yol (istisna_bilet_ac,
+--     _saatli, 099 kamera_tek_kapi'nin kart bağlayan dalları,
+--     kamera_yeniden_giris) bileti bilet_ac ile kartın foto_path'iyle açar:
+--     101'in BEFORE INSERT tetiği o kartın yakin_path'ini giris_yakin'e
+--     yazar. Telefon fotoğrafı ya da yakın planı olmayan kart: boş kalır;
+--     tetik fonksiyonu kimseye açık değil.
+-- =====================================================================
+perform pg_temp.logout();
+if to_regprocedure('public.biletler_yakin_karttan()') is null then
+  raise exception 'FAIL 177a: biletler_yakin_karttan yok — 101 koşulmamış';
+end if;
+if has_function_privilege('anon', 'public.biletler_yakin_karttan()', 'execute')
+   or has_function_privilege('authenticated', 'public.biletler_yakin_karttan()', 'execute')
+   or has_function_privilege('service_role', 'public.biletler_yakin_karttan()', 'execute') then
+  raise exception 'FAIL 177a: biletler_yakin_karttan çağrılabiliyor';
+end if;
+if exists (select 1 from public.biletler b, unnest(array['ZZ177KA01', 'ZZ177KB02', 'ZZ177TL03']) as p(plaka)
+            where b.durum = 'ACIK' and (b.plaka = p.plaka or public.plaka_yakin(b.plaka, p.plaka))) then
+  raise exception 'FAIL 177: fixture — ZZ177 plakalarından birine yakın açık bilet var';
+end if;
+-- (b) Yakın planlı kart → bilet_ac (kameranın yolu) yakın planı taşır.
+v_islem := gen_random_uuid();
+v_id := public.istisna_yaz('ACIK_BILET_YOK', 'ORTAK', 'ZZ177KA01', 'KAMERA', v_islem,
+                           null, null, now());
+perform pg_temp.kamera();
+perform public.kamera_foto_bagla(v_islem, null, null, 'kamera/' || v_islem::text || '.jpg',
+                                 'kamera/' || v_islem::text || '-yakin.jpg');
+v_bilet := public.bilet_ac('ZZ177KA01', gen_random_uuid(), 'KAMERA', now() - interval '1 hour',
+                           'kamera/' || v_islem::text || '.jpg');
+perform pg_temp.logout();
+if (select giris_yakin from public.biletler where id = v_bilet)
+   is distinct from 'kamera/' || v_islem::text || '-yakin.jpg' then
+  raise exception 'FAIL 177b: karttan açılan bilet yakın planı taşımıyor';
+end if;
+-- (c) Yakın planı olmayan kart ve telefon fotoğrafı: boş kalır.
+v_islem := gen_random_uuid();
+v_id2 := public.istisna_yaz('ACIK_BILET_YOK', 'ORTAK', 'ZZ177KB02', 'KAMERA', v_islem,
+                            null, null, now());
+perform pg_temp.kamera();
+perform public.kamera_foto_bagla(v_islem, null, null, 'kamera/' || v_islem::text || '.jpg');
+v_bilet2 := public.bilet_ac('ZZ177KB02', gen_random_uuid(), 'KAMERA', now() - interval '1 hour',
+                            'kamera/' || v_islem::text || '.jpg');
+perform pg_temp.logout();
+if (select giris_yakin from public.biletler where id = v_bilet2) is not null then
+  raise exception 'FAIL 177c: yakın planı olmayan karttan bilete yakın plan yazıldı';
+end if;
+perform pg_temp.login(u_personel);
+v_bilet2 := public.bilet_ac('ZZ177TL03', gen_random_uuid(), 'MOBIL', null,
+                            to_char(now(), 'YYYY-MM-DD') || '/giris-ZZ177TL03-abcd1234.jpg');
+perform pg_temp.logout();
+if (select giris_yakin from public.biletler where id = v_bilet2) is not null then
+  raise exception 'FAIL 177c: telefon fotoğraflı bilete yakın plan yazıldı';
+end if;
+
+raise notice 'PASS 177: karttan açılan bilet kartın yakın planını taşır (101 tetiği); yakın planı olmayan kart ve telefon fotoğrafı boş kalır; tetik fonksiyonu kapalı';
+
+-- =====================================================================
+-- 178  Eski açık bilet, çıkış kartının saatinde kapanır (102)
+--     Sahip 01.12 (16 MBY 67): araç 09:09'da çıktı, ön plaka 16HBY67
+--     okundu, yönü belirsiz OKUNAMADI kartı yazıldı; 10:24'te emin giriş
+--     eski bileti (içeride hiç görülmemişti) kendi giriş saatinde, 0 dk
+--     kapattı. 102: eski bilet kapanırken (090 F2) girişiyle (ya da içeride
+--     son görüldüğü anla) yeni giriş arasında, plakası/tahmini bilete eşit
+--     ya da bir karakter uzak, yönü giriş ya da içeride olmayan, başka açık
+--     biletin plakası olmayan TEK çözülmemiş kart varsa: bilet kartın
+--     saatinde, kartın fotoğrafı ve yakın planıyla kapanır, kart çözülür.
+--     Hiç ya da birden çok kart: bugünkü gibi.
+-- =====================================================================
+perform pg_temp.logout();
+if exists (select 1 from public.biletler b,
+                  unnest(array['ZZ178MB01', 'ZZ178CD02', 'ZZ178EF03', 'ZZ178GH04',
+                               'ZZ178JK05']) as p(plaka)
+            where b.durum = 'ACIK' and (b.plaka = p.plaka or public.plaka_yakin(b.plaka, p.plaka)))
+   or exists (select 1 from public.istisnalar i,
+                     unnest(array['ZZ178MB01', 'ZZ178CD02', 'ZZ178EF03', 'ZZ178GH04',
+                                  'ZZ178JK05']) as p(plaka)
+               where i.cozuldu_at is null
+                 and (coalesce(i.plaka, public.normalize_plaka(i.ham_yanit ->> 'tahmin')) = p.plaka
+                      or public.plaka_yakin(coalesce(i.plaka, public.normalize_plaka(i.ham_yanit ->> 'tahmin')),
+                                            p.plaka))) then
+  raise exception 'FAIL 178: fixture — ZZ178 plakalarına yakın açık bilet ya da kart var';
+end if;
+update public.otopark_ayarlari
+   set tek_kapi_giris_yoksay_dk = 2, tek_kapi_cikis_yoksay_dk = 5, kamera_gecikme_limiti_dk = 720
+ where id = 1;
+
+-- (a) 16 MBY 67'nin kendisi: tek yönü belirsiz tahmin kartı (bir harf uzak).
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ178MB01', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+v_islem := gen_random_uuid();
+v_ts := now() - interval '2 hours';
+v_id := public.kamera_okunamadi('ORTAK', v_islem, v_ts, 'ZZ178HB01', 1.0, '{}'::jsonb);
+perform public.kamera_foto_bagla(v_islem, null, null, 'kamera/' || v_islem::text || '.jpg',
+                                 'kamera/' || v_islem::text || '-yakin.jpg');
+select public.kamera_tek_kapi('ZZ178MB01', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json;
+perform pg_temp.logout();
+if v_id is null
+   or v_json ->> 'karar' is distinct from 'GIRIS'
+   or v_json ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI' then
+  raise exception 'FAIL 178a: emin giriş eski bileti kapatıp yeni bilet açmadı (%)', v_json;
+end if;
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.durum <> 'KAPALI' or v_bt.cikis_at is distinct from v_ts
+   or v_bt.ucret_kurus is distinct from public.bilet_ucreti(v_bt, v_ts)
+   or v_bt.tahsil_kurus <> 0 or v_bt.odeme_yontemi is not null
+   or v_bt.cikis_foto is distinct from 'kamera/' || v_islem::text || '.jpg'
+   or v_bt.cikis_yakin is distinct from 'kamera/' || v_islem::text || '-yakin.jpg'
+   or v_bt.notlar not like 'Kamera: çıkışı kartın saatinde (%)%' then
+  raise exception 'FAIL 178a: eski bilet kartın saatinde, fotoğrafıyla ve notla kapanmadı (% % % %)',
+    v_bt.durum, v_bt.cikis_at, v_bt.cikis_foto, v_bt.notlar;
+end if;
+if not exists (select 1 from public.istisnalar
+                where id = v_id and cozuldu_at is not null
+                  and cozum_notu like '%ZZ178MB01 bileti bu kartın saatinde kapandı%') then
+  raise exception 'FAIL 178a: kart çözülmedi';
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'kamera_cikis_gorulmedi' and row_id = v_bilet
+                  and detay ->> 'kart' = v_id::text and detay ->> 'kart_plaka' = 'ZZ178HB01') then
+  raise exception 'FAIL 178a: denetim kaydı kartı taşımıyor';
+end if;
+if not exists (select 1 from public.notifications
+                where tur::text = 'KAMERA_HAREKET' and baslik = 'Çıkışı görülmedi'
+                  and link = '/gise/bilet/' || v_bilet) then
+  raise exception 'FAIL 178a: Yönetici bilgilenmedi';
+end if;
+
+-- (b) İki uygun kart: hangisi belli değil — bugünkü gibi (giriş saatinde),
+--     iki kart da açık kalır.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ178CD02', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+v_id := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '3 hours',
+                                'ZZ178C002', 0.9, '{}'::jsonb);
+v_id2 := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '2 hours',
+                                 'ZZ178CD02', 0.9, '{}'::jsonb);
+select public.kamera_tek_kapi('ZZ178CD02', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json;
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_json ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI'
+   or v_bt.cikis_at is distinct from v_bt.giris_at or v_bt.cikis_foto is not null
+   or v_bt.notlar not like 'Kamera: çıkışı görülmedi%'
+   or exists (select 1 from public.istisnalar where id in (v_id, v_id2) and cozuldu_at is not null) then
+  raise exception 'FAIL 178b: iki kartta biri seçildi (% %)', v_bt.cikis_at, v_json;
+end if;
+
+-- (c) Sayılmayan kartlar: biletin girişinden önce; yönü GIRDI; tahmini
+--     birebir başka açık biletin plakası. Bugünkü gibi, kartlar açık.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ178EF03', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+v_bilet2 := public.bilet_ac('ZZ178EF09', gen_random_uuid(), 'KAMERA', now() - interval '4 hours');
+v_id := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '6 hours',
+                                'ZZ178EP03', 0.9, '{}'::jsonb);
+v_id2 := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '3 hours',
+                                 'ZZ178EP03', 0.9, jsonb_build_object('hareket', 'GIRDI'));
+v_islem := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '2 hours',
+                                   'ZZ178EF09', 0.9, '{}'::jsonb);
+select public.kamera_tek_kapi('ZZ178EF03', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json;
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_json ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI'
+   or v_bt.cikis_at is distinct from v_bt.giris_at
+   or exists (select 1 from public.istisnalar
+               where id in (v_id, v_id2, v_islem) and cozuldu_at is not null)
+   or (select durum from public.biletler where id = v_bilet2) <> 'ACIK' then
+  raise exception 'FAIL 178c: sayılmaması gereken bir kart kullanıldı (% %)', v_bt.cikis_at, v_json;
+end if;
+
+-- (d) Kart araç içeride son görülmeden önce: araç o karttan sonra hâlâ
+--     içerideydi. İçeride son görüldüğü saatte kapanır, kart açık kalır.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ178GH04', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+v_id := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '3 hours',
+                                'ZZ178GN04', 0.9, '{}'::jsonb);
+select public.kamera_tek_kapi('ZZ178GH04', gen_random_uuid(), now() - interval '1 hour',
+                              null, null, 'ICERIDE') into v_json2;
+select public.kamera_tek_kapi('ZZ178GH04', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json;
+perform pg_temp.logout();
+if v_json2 ->> 'sebep' is distinct from 'ICERIDE_ACIK'
+   or v_json ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI'
+   or (select cikis_at from public.biletler where id = v_bilet) is distinct from now() - interval '1 hour'
+   or exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is not null) then
+  raise exception 'FAIL 178d: içeride görülmeden önceki kart kullanıldı (%)', v_json;
+end if;
+
+-- (e) Emin ama yanlış okunmuş çıkış (3b YON_BELIRSIZ kartı, plakalı): o kart.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ178JK05', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+v_islem := gen_random_uuid();
+v_ts := now() - interval '2 hours';
+select public.kamera_tek_kapi('ZZ178JK06', v_islem, v_ts, null, null, 'CIKTI') into v_json2;
+perform public.kamera_foto_bagla(v_islem, null, null, 'kamera/' || v_islem::text || '.jpg');
+select public.kamera_tek_kapi('ZZ178JK05', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json;
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_json2 ->> 'sebep' is distinct from 'BENZER_ACIK'
+   or v_json ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI'
+   or v_bt.cikis_at is distinct from v_ts
+   or v_bt.cikis_foto is distinct from 'kamera/' || v_islem::text || '.jpg'
+   or v_bt.cikis_yakin is not null
+   or exists (select 1 from public.istisnalar
+               where islem_id = v_islem and tur::text = 'YON_BELIRSIZ' and cozuldu_at is null) then
+  raise exception 'FAIL 178e: YON_BELIRSIZ kartının saati kullanılmadı (% % %)', v_json2, v_json, v_bt.cikis_at;
+end if;
+
+-- (f) Yetki değişmedi: kimse doğrudan çağıramaz.
+v_txt := 'public.kamera_eski_bileti_kapat(uuid, timestamptz)';
+if has_function_privilege('anon', v_txt, 'execute')
+   or has_function_privilege('authenticated', v_txt, 'execute')
+   or has_function_privilege('service_role', v_txt, 'execute') then
+  raise exception 'FAIL 178f: kamera_eski_bileti_kapat çağrılabiliyor';
+end if;
+
+raise notice 'PASS 178: emin girişte eski bilet tek uygun çıkış kartının saatinde, kartın fotoğrafıyla kapanır, kart çözülür; iki kart, girişten önceki, GIRDI yönlü, başka bilete birebir ya da içeride görülmeden önceki kart sayılmaz (102)';
+
+-- =====================================================================
+-- 179  Çözülmemiş kaydı kapatmak sebep ister (103)
+--     Sahip 01.12: kapatan herkes (Personel ve Yönetici) sebep yazar. Boş
+--     ya da yalnızca boşluk reddedilir, kart açık kalır; sebep kaydın notu
+--     olur (Kapatılan'da görünür).
+-- =====================================================================
+perform pg_temp.logout();
+v_id := public.istisna_yaz('OKUNAMADI', 'ORTAK', null, 'KAMERA', gen_random_uuid(),
+                           null, null, now() - interval '5 minutes');
+foreach v_txt2 in array array['', '   '] loop
+  foreach v_id2 in array array[u_personel, u_yonetici] loop
+    perform pg_temp.login(v_id2);
+    begin
+      perform public.istisna_coz(v_id, v_txt2);
+      raise exception 'FAIL 179a: sebepsiz kapatma kabul edildi (%)', quote_literal(v_txt2);
+    exception when others then
+      if sqlerrm like 'FAIL%' then raise; end if;
+      if sqlerrm not like '%sebep%' then
+        raise exception 'FAIL 179a: beklenmeyen hata (%)', sqlerrm;
+      end if;
+    end;
+    perform pg_temp.logout();
+  end loop;
+end loop;
+perform pg_temp.login(u_personel);
+begin
+  perform public.istisna_coz(v_id, null);
+  raise exception 'FAIL 179a: null sebeple kapatma kabul edildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%sebep%' then raise exception 'FAIL 179a: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+if exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is not null) then
+  raise exception 'FAIL 179a: reddedilen deneme kartı kapattı';
+end if;
+perform pg_temp.login(u_yonetici);
+perform public.istisna_coz(v_id, '  Polis aracı, park etmedi  ');
+perform pg_temp.logout();
+if not exists (select 1 from public.istisnalar
+                where id = v_id and cozuldu_at is not null and cozuldu_by = u_yonetici
+                  and kapatildi is true and cozum_notu = 'Polis aracı, park etmedi') then
+  raise exception 'FAIL 179b: sebepli kapatma kaydı kapatmadı ya da sebebi yazmadı';
+end if;
+if not has_function_privilege('authenticated', 'public.istisna_coz(uuid, text)', 'execute')
+   or has_function_privilege('anon', 'public.istisna_coz(uuid, text)', 'execute')
+   or has_function_privilege('service_role', 'public.istisna_coz(uuid, text)', 'execute') then
+  raise exception 'FAIL 179c: istisna_coz yetkileri değişti';
+end if;
+
+raise notice 'PASS 179: çözülmemiş kaydı kapatmak Personel ve Yönetici için sebep ister; boş sebep reddedilir, kart açık kalır (103)';
 
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';

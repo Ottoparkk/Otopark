@@ -45,6 +45,7 @@ import {
   type DegistirTaslak,
 } from './degistir'
 import { formatSure, sureMetni } from '../../lib/sure'
+import { buyukFoto, kucukFoto } from '../../lib/fotoYakin'
 import {
   anlasmaBitis,
   anlasmaBittiUyarisi,
@@ -694,10 +695,21 @@ export function BiletUyarilari({ bilet }: { bilet: Bilet }) {
  * an empty frame: a manual entry has no picture and that is not an error. A
  * photo whose link failed (retention purge, storage hiccup) drops out the same
  * way rather than leaving a broken image.
+ *
+ * 101 (owner 01.12): a camera photo may have a car close-up. The small photo
+ * is then the close-up (the car and its plate, readable at a glance) and a
+ * tap opens the whole scene (`kucukFoto` / `buyukFoto`). No close-up → the
+ * scene, as before.
  */
-export function BiletFoto({ bilet }: { bilet: Pick<Bilet, 'giris_foto' | 'cikis_foto'> }) {
+export function BiletFoto({
+  bilet,
+}: {
+  bilet: Pick<Bilet, 'giris_foto' | 'cikis_foto' | 'giris_yakin' | 'cikis_yakin'>
+}) {
   const giris = useFotoUrl(bilet.giris_foto)
   const cikis = useFotoUrl(bilet.cikis_foto)
+  const girisYakin = useFotoUrl(bilet.giris_yakin ?? null)
+  const cikisYakin = useFotoUrl(bilet.cikis_yakin ?? null)
   // Tapping a photo opens it full screen, zoomable (FotoGoruntuleyici): at
   // this size a plate's characters are too small to check.
   const [buyuk, setBuyuk] = useState<{ url: string; etiket: string } | null>(null)
@@ -705,9 +717,19 @@ export function BiletFoto({ bilet }: { bilet: Pick<Bilet, 'giris_foto' | 'cikis_
   // `isPending` is only meaningful when there is a path: a disabled query
   // (no path) also reports pending, which is why the path is checked first.
   const kareler = [
-    { etiket: 'Giriş', path: bilet.giris_foto, q: giris },
-    { etiket: 'Çıkış', path: bilet.cikis_foto, q: cikis },
-  ].filter((k) => k.path && (k.q.isPending || k.q.data))
+    { etiket: 'Giriş', path: bilet.giris_foto, q: giris, yakinPath: bilet.giris_yakin, yq: girisYakin },
+    { etiket: 'Çıkış', path: bilet.cikis_foto, q: cikis, yakinPath: bilet.cikis_yakin, yq: cikisYakin },
+  ]
+    .filter((k) => k.path && (k.q.isPending || k.q.data))
+    .map((k) => {
+      // Wait for the close-up's link too, so the scene does not flash first.
+      const bekliyor = k.q.isPending || Boolean(k.yakinPath && k.yq.isPending)
+      return {
+        etiket: k.etiket,
+        kucuk: bekliyor ? null : kucukFoto(k.q.data, k.yq.data),
+        buyuk: bekliyor ? null : buyukFoto(k.q.data, k.yq.data),
+      }
+    })
 
   if (kareler.length === 0) return null
   const tek = kareler.length === 1
@@ -719,15 +741,15 @@ export function BiletFoto({ bilet }: { bilet: Pick<Bilet, 'giris_foto' | 'cikis_
           <div
             className={`overflow-hidden rounded-card bg-field ${tek ? 'aspect-video' : 'aspect-[4/3]'}`}
           >
-            {k.q.data ? (
+            {k.kucuk ? (
               <button
                 type="button"
-                onClick={() => setBuyuk({ url: k.q.data!, etiket: k.etiket })}
+                onClick={() => setBuyuk({ url: k.buyuk ?? k.kucuk!, etiket: k.etiket })}
                 aria-label={`${k.etiket} fotoğrafını büyüt`}
                 className="block size-full"
               >
                 <img
-                  src={k.q.data}
+                  src={k.kucuk}
                   alt={`${k.etiket} fotoğrafı`}
                   className="size-full object-contain"
                 />

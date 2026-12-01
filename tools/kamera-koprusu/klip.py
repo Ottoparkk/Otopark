@@ -47,7 +47,10 @@ KLIP_MAX_KENAR = 960            # tutulan karenin uzun kenarı (px)
 KLIP_JPEG = 70                  # tampondaki ve klipteki JPEG kalitesi
 KLIP_ONCE_SN = 5.0              # araç ilk görülmeden önce
 KLIP_SONRA_SN = 5.0             # olaydan sonra
-KLIP_GERI_EN_COK_SN = 60.0      # klip olaydan en çok bu kadar geri başlar
+# 1.4.8 F5 (29.11: klasör ~22 saatte doluyordu; uzun yaşayan izin her olayı
+# 65 sn klipti): klip olaydan — kapıdan geçiş anı biliniyorsa o andan — en
+# çok bu kadar geri başlar.
+KLIP_GERI_EN_COK_SN = 15.0
 KLIP_GUN = 7
 KLIP_EN_COK_BAYT = 2 * 1024 ** 3
 KLIP_BOS_EN_AZ_BAYT = 5 * 1024 ** 3
@@ -66,9 +69,15 @@ def klip_klasoru() -> str:
     )
 
 
-def pencere(dogum_mono: float, simdi: float) -> tuple[float, float]:
-    """Araç ilk görülmeden KLIP_ONCE_SN önce (en çok KLIP_GERI_EN_COK_SN geri) .. olaydan KLIP_SONRA_SN sonra."""
-    return (max(dogum_mono - KLIP_ONCE_SN, simdi - KLIP_GERI_EN_COK_SN),
+def pencere(dogum_mono: float, simdi: float,
+            an: float | None = None) -> tuple[float, float]:
+    """
+    Araç ilk görülmeden KLIP_ONCE_SN önce (en çok KLIP_GERI_EN_COK_SN geri)
+    .. olaydan KLIP_SONRA_SN sonra. 1.4.8 F5: `an` kapıdan geçiş anı
+    (monotonic) — geri sınır ondan sayılır (GİRDİ kararı araç durunca gelir).
+    """
+    capa = simdi if an is None else min(an, simdi)
+    return (max(dogum_mono - KLIP_ONCE_SN, capa - KLIP_GERI_EN_COK_SN),
             simdi + KLIP_SONRA_SN)
 
 

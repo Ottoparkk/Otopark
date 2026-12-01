@@ -41,7 +41,15 @@ BURASI = os.path.dirname(os.path.abspath(__file__))
 YAPI = os.path.join(BURASI, "yapi")
 DAGITIM = os.path.join(BURASI, "dagitim")
 AD = "OtoparkKamera"
-SURUM = "1.4.7"   # 1.4.7 (sahibin kararı 28.11, 26–28.11 tanısı; sunucu 090 ile):
+SURUM = "1.4.8"   # 1.4.8 (sahibin kararları 30.11, 1.4.7 saha kontrolü; sunucu 099 ile):
+                  #        F1 bölünmüş izde aynı plakanın 60 sn içindeki dönüşü
+                  #        gider (ayni_iz_dondu); F3a tek karede emin okuma
+                  #        (tek_kare_emin); F3b yerinde duran plaka düşer; F4 ≤2
+                  #        görünümlük plakasız GİRDİ kart olmaz; F5 klip en çok
+                  #        15 sn geri; N1 kaybolan izin plakası yerinde doğan
+                  #        plakasız çıkışa devrolur; N2 plakasız kartın fotoğrafı
+                  #        son hareket bölümünden
+                  # 1.4.7 (sahibin kararı 28.11, 26–28.11 tanısı; sunucu 090 ile):
                   #        F1 tahmin güveni iki kırpıntının düşüğü, iki plakalı kart
                   #        güvensiz; F4 plakasız GİRDİ kartının kimliği aynı izin
                   #        sonraki gönderimlerinde (giris_islem_id); F5 içeride

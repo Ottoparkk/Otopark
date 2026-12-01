@@ -369,6 +369,20 @@ SENARYOLAR.update({
                           hareketler={0: "ICERIDE"},
                           kayitta_sirayla=["otopark içinde hareket",
                                            "içeride görülen araç sunucuya soruldu"]),
+    # 1.4.8 N5 (01.12 11:59, 35TN088): araç 11:54'te gitti, eski park izi canlı
+    # kaldı ve 5 dk sonra onun plakasıyla "içeride" sordu (yanlış
+    # iceride_goruldu_at). Plaka t=1'den sonra okunmaz; iz 3 sn'den (ayar)
+    # eski plakayla içeride soramaz.
+    "takip_iceride_eski_plaka": dict(_IZ, araclar=[(0, 1, 420, 60, 420, 60, 0, 220),
+                                                   (1, 5, 420, 60, 420, 60, None, 220),
+                                                   (5, 6.5, 420, 60, 450, 200, None, 220),
+                                                   (6.5, 99, 450, 200, 450, 200, None, 220)],
+                                     sure=12.0, gonderim_sayisi=0, yon="ORTAK",
+                                     ortam={"PLAKA_ICERIDE_TAZE_SN": "3"},
+                                     kayitta_sirayla=["otopark içinde hareket",
+                                                      "içeride sorusu sorulmadı — plaka "
+                                                      "eskiden okunmuştu"],
+                                     kayitta_yok=["sunucuya soruldu"]),
     # 1.4.3 (sahibin kararı 18.11): araç ÇIKTI diye gönderildi, az sonra aynı
     # plaka otoparkın İÇİNDE hareket etti — 60 sn belleği bu içeride sorusunu
     # yutmamalı (sunucu kameranın kapattığı bileti görür, "çıkmamış olabilir"
@@ -396,6 +410,17 @@ SENARYOLAR.update({
                                       kayitta_sirayla=["içeride görülen araç sunucuya soruldu",
                                                        "araç çıktı"],
                                       kayitta_yok=["60 sn içinde aynı plaka"]),
+    # 1.4.8 F7 (sahibin kararı 01.12; 35HIZ21 04:54 / 04:59): AYNI iz önce
+    # içeride durur (içeride sorusu), sonra kapıdan çıkar. İki mesajın
+    # fotoğrafı aynı kare olmamalı — çıkışınki ilk mesajdan sonraki kareden.
+    "takip_ayni_iz_iceride_sonra_cikis": dict(_IZ, yon="ORTAK", sure=16.0, kirpma="0,0,640,480",
+                                              araclar=[(0, 2, 450, 330, 450, 330, 0, 230),
+                                                       (2, 3.5, 450, 330, 470, 200, 0, 230),
+                                                       (3.5, 8.0, 470, 200, 470, 200, 0, 230),
+                                                       (8.0, 10.0, 470, 200, 20, 400, 0, 230)],
+                                              gonderim_sayisi=2,
+                                              hareket_sirasi={0: ["ICERIDE", "CIKTI"]},
+                                              fotolar_farkli=True),
     # 1.4.6 K (sahibin kararı 25.11): AYNI iz kapıdan girip 2 dk içinde geri
     # çıktı (24.11 09:32/09:34 taksi 35T6831: çıkış YOKSAY YENI_GIRIS oldu,
     # bilet açık kaldı). Çıkış "aynı iz döndü" işaretiyle gider; sunucu bileti
@@ -408,6 +433,42 @@ SENARYOLAR.update({
                                       hareket_sirasi={0: ["GIRDI", "CIKTI"]}, ayni_iz_dondu=1,
                                       kayitta_sirayla=["araç girdi", "araç çıktı",
                                                        "aynı iz girip çıktı"]),
+    # 1.4.8 F7: aynı iz girip çıktı — çıkışın fotoğrafı girişinkiyle aynı
+    # kare değil (işaret kapı olayının gönderiminde de konur).
+    "takip_ayni_iz_giris_cikis_fotolari": dict(_IZ, yon="ORTAK", sure=16.0, kirpma="0,0,640,480",
+                                               araclar=[(1, 3, 10, 380, 400, 60, 0, 220),
+                                                        (3, 6, 400, 60, 400, 60, 0, 220),
+                                                        (6, 8, 400, 60, 20, 400, 0, 220)],
+                                               plakalar=[(3, 16, 0)], gonderim_sayisi=2,
+                                               hareket_sirasi={0: ["GIRDI", "CIKTI"]},
+                                               ayni_iz_dondu=1, fotolar_farkli=True),
+    # 1.4.8 F1 (28.11 20:19 U dönüşü): giriş iki ize bölündü (1228/1230),
+    # çıkış BAŞKA bir izde (1233, emin plaka) 39 sn sonra — "60 sn aynı
+    # plaka" düşürdü, iki bilet açık kaldı. ≥ 10 görünümlü emin çıkış, aynı
+    # plakanın 60 sn içindeki GİRDİ'sinden sonra "aynı iz döndü" işaretiyle
+    # gider (sunucu bileti kapatır, 077).
+    "takip_bolunmus_donus": dict(_IZ, yon="ORTAK", sure=22.0,
+                                 araclar=[(1, 3, 10, 380, 400, 60, 0, 220),
+                                          (3, 5, 400, 60, 400, 60, 0, 220),
+                                          (10, 11, 240, 120, 240, 120, 0, 220),
+                                          (11, 14, 240, 120, 20, 400, 0, 220)],
+                                 gonderim_sayisi=2, hareket_sirasi={0: ["GIRDI", "CIKTI"]},
+                                 ayni_iz_dondu=1,
+                                 kayitta_sirayla=["araç girdi", "araç çıktı",
+                                                  "aynı iz girip çıktı"],
+                                 kayitta_yok=["60 sn içinde aynı plaka"]),
+    # ... ama kısa bir parça (< 10 görünüm) eskisi gibi düşer: girişin
+    # kopan kuyruğu çıkış sayılmasın.
+    "takip_bolunmus_kisa_parca": dict(_IZ, yon="ORTAK",
+                                      sure=20.0,
+                                      araclar=[(1, 3, 10, 380, 400, 60, 0, 220),
+                                               (3, 5, 400, 60, 400, 60, 0, 220),
+                                               (10, 10.6, 240, 120, 240, 120, 0, 220),
+                                               (10.6, 11.4, 240, 120, 20, 400, 0, 220)],
+                                      gonderim_sayisi=1, hareket_sirasi={0: ["GIRDI"]},
+                                      ayni_iz_dondu=0,
+                                      kayitta_sirayla=["araç girdi", "araç çıktı",
+                                                       "60 sn içinde aynı plaka"]),
     # 1.4.6 E2 (sahibin kararı 25.11): kapıda kararsız araç varken otopark
     # içinde gezen aracın içeride sorusu ERTELENİR; karar verilince gider.
     # Aynı plaka (aynı aracın içeri kopan parçası, sahne hilesi): GİRDİ
@@ -477,6 +538,62 @@ SENARYOLAR.update({
                               kirpiklar=[("GIRDI", "OKUNAMADI")],
                               kayitta_sirayla=["araç girdi", "plaka teşhisi: 0.95 altı",
                                                "plaka kırpığı yazıldı"]),
+    # 1.4.8 F3c (sahibin kararı 30.11, 35CLS67 11:07): giren aracın plakası
+    # tek görünümde 0.97 — girişte 0.95 yeter, bilet açılır (kart değil).
+    "takip_giris_tek_gorunum_095": dict(_IZ, yon="ORTAK", guven=0.97,
+                                        araclar=[(1.0, 2.5, 10, 380, 302, 140, None, 220),
+                                                 (2.5, 2.62, 302, 140, 326, 121, 0, 220),
+                                                 (2.62, 3.0, 326, 121, 400, 60, None, 220),
+                                                 (3.0, 99, 400, 60, 400, 60, None, 220)],
+                                        sure=10.0, plakalar=[(3, 10, 0)], gonderim_sayisi=1,
+                                        hareketler={0: "GIRDI"},
+                                        kayitta_sirayla=["araç girdi",
+                                                         "girişte tek görünüm 0.95 ile emin"]),
+    # 01.12 (sahibin kararı): eşik kopru-ortak.json'da (PLAKA_GIRIS_TEK_ESIK).
+    # Sahada 0.99 yazılınca aynı giriş eskisi gibi kart olur.
+    "takip_giris_tek_gorunum_ayar_099": dict(_IZ, yon="ORTAK", guven=0.97,
+                                             araclar=[(1.0, 2.5, 10, 380, 302, 140, None, 220),
+                                                      (2.5, 2.62, 302, 140, 326, 121, 0, 220),
+                                                      (2.62, 3.0, 326, 121, 400, 60, None, 220),
+                                                      (3.0, 99, 400, 60, 400, 60, None, 220)],
+                                             sure=10.0, gonderim_sayisi=1,
+                                             ortam={"PLAKA_GIRIS_TEK_ESIK": "0.99"},
+                                             kart_hareketleri=["GIRDI"],
+                                             kayitta_yok=["girişte tek görünüm"]),
+    # 1.4.8 N3 (30.11 19:52, sarı araç): plakası emin okunan araç kapıya inerken
+    # kapının hemen üstünde izi düşer; kapıda, sol kenarda kadrajdan taşmış
+    # küçük kutu bir an görülür (izci dikmez: alan oranı 0.4'ün altı). Kuyruk
+    # plakayı alır — ÇIKTI gider, kart yok; ertelenen içeride sorusu sorulmaz.
+    "takip_kuyruk_cikis_devri": dict(_IZ, yon="ORTAK",
+                                     araclar=[(0.0, 2.0, 420, 40, 420, 40, 0, 220),
+                                              (2.0, 4.0, 420, 40, 80, 160, 0, 220),
+                                              (4.15, 4.35, -60, 300, -60, 300, None, 220,
+                                               110, 80)],
+                                     sure=12.0, plakalar=[(4, 12, 0)], gonderim_sayisi=1,
+                                     hareketler={0: "CIKTI"},
+                                     kayitta_sirayla=["araç çıktı", "plaka devri"],
+                                     kayitta_yok=["sunucuya soruldu"]),
+    # 1.4.8 F6 (sahibin kararı 01.12): park etmiş araç kapıya doğru gelirken
+    # kameraya yaklaşır, plakası büyür (100 → 130 → 160 px); her karede aynı
+    # güvenle emin okunur. Fotoğraf plakanın EN BÜYÜK göründüğü kare (araç
+    # 240 px) — 1.4.2'de ilk en yüksek güvenli kare, park yerindeki küçük araç.
+    "takip_foto_en_buyuk_plaka": dict(_IZ, yon="ORTAK", kirpma="0,0,640,480",
+                                      araclar=[(0.0, 3.0, 420, 60, 420, 60, 0, 220),
+                                               (3.0, 4.0, 420, 60, 260, 180, 0, 220,
+                                                200, 130, 130),
+                                               (4.0, 5.0, 260, 180, 60, 330, 0, 220,
+                                                240, 150, 160)],
+                                      sure=12.0, plakalar=[(5, 12, 0)], gonderim_sayisi=1,
+                                      hareketler={0: "CIKTI"}, foto_arac_en_az=225,
+                                      yakin_arac=(240, 150)),
+    # Çıkışta 0.95 yok: aynı tek görünüm ÇIKTI'da kart kalır (099 tam eşleşme).
+    "takip_cikis_tek_gorunum_kart": dict(_IZ, yon="ORTAK", guven=0.97,
+                                         araclar=[(0.0, 3.0, 420, 60, 420, 60, None, 220),
+                                                  (3.0, 3.8, 420, 60, 262, 196, None, 220),
+                                                  (3.8, 3.92, 262, 196, 238, 216, 0, 220),
+                                                  (3.92, 5.0, 238, 216, 20, 400, None, 220)],
+                                         sure=10.0, gonderim_sayisi=1, kart_hareketleri=["CIKTI"],
+                                         kayitta_yok=["girişte tek görünüm"]),
     "takip_kart_kirpik_kapali": dict(_IZ, yon="ORTAK", guven=0.80, araclar=GIRIS_YOLU,
                                      sure=10.0, ortam={"PLAKA_KIRPIK": "0"},
                                      gonderim_sayisi=1, kirpiklar=[],
@@ -616,6 +733,39 @@ SENARYOLAR.update({
                                                    (3, 99, 250, 100, 250, 100, 0, 220)],
                           sure=10.0, plakalar=[(3, 10, 0)], gonderim_sayisi=1, hic_gitmez=[2],
                           kayitta_sirayla=["araç izleme açık (kapı alanı yok)"]),
+    # 1.4.8 N4 (01.12 13:47, 09 ATM 856): kapının yanında park etmiş aracın
+    # (gri 230, plaka 1) önünden büyük bir kamyon (gri 220, plakasız) girip
+    # 30 sn içinde geri çıktı. Kamyon park etmiş aracı örtünce onun plakası
+    # kamyonun kutusunda okundu ve kamyonun GİRDİ / ÇIKTI'sı o plakayla gitti
+    # (aracın gerçek bileti kapandı, 1 dakikalık hayalet bilet açıldı). Örtü
+    # parçası (gri 220, plaka 1) kamyonla birleşir: kamyonun içinde görünen
+    # park plakası. Park plakası kamyonun hiçbir gönderiminde gitmez (1.4.8
+    # N4): yalnızca park etmiş aracın kendi içeride sorusunda gider; kamyonun
+    # GİRDİ'si ve ÇIKTI'sı plakasız karttır (ÇIKTI kartı GİRDİ kartına bağlı).
+    # 1.4.8 N6 (01.12 15:19-15:39, 35CIC495 / 35DGJ457): RAV4 park etmiş
+    # Opel'in hemen önünden geçti; Opel'in duran izi RAV4'ün plakasını okudu
+    # (15:21 / 15:25 yanlış içeride, 15:39 iki plakalı kart, RAV4 fotoğrafı).
+    # Geçen araç bulucuya görünmez (gri 150), yalnızca plakası (0) park
+    # etmiş aracın (gri 220) kutusunun içinden kayar. Sonra park etmiş araç
+    # plakasını (1) gösterip kapıdan çıkar: ÇIKTI plaka 1 ile, kart değil.
+    "takip_gecen_arac_park_izinde": dict(
+        _IZ, yon="ORTAK", sure=16.0,
+        araclar=[(0, 6, 0, 100, 0, 100, None, 220, 400, 160),
+                 (6, 9, 0, 100, 0, 100, 1, 220, 400, 160),
+                 (9, 11, 0, 100, 0, 330, 1, 220, 400, 160),
+                 (1, 4.5, 500, 100, -200, 100, 0, 150)],
+        hareketler={1: "CIKTI"}, kayitta_yok=["iki plaka tek izde"],
+        kayitta_sirayla=["yerinde duran izde geçen plaka yok sayıldı"]),
+    "takip_park_plakasi_gecen_aracta": dict(
+        _IZ, yon="ORTAK", sure=16.0,
+        araclar=[(0, 99, 330, 200, 330, 200, 1, 230),
+                 (1, 4, 0, 330, 220, 120, None, 220, 300, 200),
+                 (4, 8, 220, 120, 220, 120, None, 220, 300, 200),
+                 (8, 11, 220, 120, 0, 330, None, 220, 300, 200),
+                 (3.5, 8.5, 330, 200, 330, 200, 1, 220)],
+        hareketler={1: "ICERIDE"}, kart_hareketleri=["GIRDI", "CIKTI"],
+        giris_karti_baglantisi=1,
+        kayitta_sirayla=["park etmiş başka izin plakası yok sayıldı"]),
     # Köprü açılırken kapıda duran araç otoparka geçti: dışarıdan mı geldi
     # bilinmez — personele, plaka TAHMİN olarak.
     "takip_baslangicta_kapida": dict(_IZ, araclar=[(0, 3, 50, 350, 50, 350, 0, 220),
@@ -690,9 +840,16 @@ SENARYOLAR.update({
                                            (3, 5, 400, 60, 400, 60, 0, 220),
                                            (7, 8, 250, 200, 250, 200, 0, 220),
                                            (8, 10, 250, 200, 20, 400, 0, 220)],
-                                  sure=16.0, plakalar=[(3, 10, 0)], gonderim_sayisi=1,
+                                  # 1.4.8 F1 (sahibin kararı 30.11): başka izde 13
+                                  # görünümle çıkan aynı plaka artık düşmez, "aynı iz
+                                  # döndü" olarak gider (28.11 20:19 U dönüşü). 60 sn
+                                  # kuralı takip_bolunmus_kisa_parca ve
+                                  # takip_iceride_giris_bekliyor'da sınanır.
+                                  sure=16.0, plakalar=[(3, 10, 0)], gonderim_sayisi=2,
+                                  hareket_sirasi={0: ["GIRDI", "CIKTI"]}, ayni_iz_dondu=1,
                                   kayitta_sirayla=["araç girdi", "araç çıktı",
-                                                   "60 sn içinde aynı plaka"]),
+                                                   "aynı iz girip çıktı"],
+                                  kayitta_yok=["60 sn içinde aynı plaka"]),
     # Bekçi izleme kipinde de takılan döngüyü kapatır.
     "takip_takilma": dict(_IZ, araclar=[], sure=8.0, takilir=2.0, bekci="2",
                           bekci_beklenir=(3.5, 7.5),
@@ -1155,11 +1312,12 @@ SENARYOLAR.update({
         _IZ, alan=PG_ALAN, araclar=PG_DISARIDAN, sure=10.0,
         gonderim_sayisi=1, personele=[(4, 10, None)]),
     # Açık: araç izlenmeye devam eder, plakası alanın dışında okunur → GİRDİ.
-    # Güven 0.97 (tek görünüm eşiği 0.99'un altı): plaka ancak dışarıda İKİ
-    # görünümde okunursa emin — izcinin piksel ölçüsü de dışarıyı görmeli.
+    # Güven 0.94 (tek görünüm eşiği girişte 0.95'in altı, 1.4.8 F3c): plaka
+    # ancak dışarıda İKİ görünümde okunursa emin — izcinin piksel ölçüsü de
+    # dışarıyı görmeli.
     "takip_park_gorunur_disaridan_giris": dict(
         _IZ, alan=PG_ALAN, araclar=PG_DISARIDAN, sure=10.0, ortam={"PARK_GORUNUR": "1"},
-        guven=0.97,
+        guven=0.94,
         plakalar=[(4, 10, 0)], gonderim_sayisi=1, hareketler={0: "GIRDI"},
         kayitta_sirayla=["park görünür (PARK_GORUNUR=1)", "araç girdi"]),
     # Kapıdan girip alanda duran araç; dışarıda plakalı park aracı hiç gitmez
@@ -1568,7 +1726,8 @@ def tek_kos(ad: str) -> int:
                  "yonsuz": json.get("yon_bilinmiyor"), "yonsuz_var": "yon_bilinmiyor" in json,
                  "dondu": json.get("ayni_iz_dondu"), "dondu_var": "ayni_iz_dondu" in json,
                  "giris_id": json.get("giris_islem_id"), "giris_var": "giris_islem_id" in json,
-                 "kanit_var": "foto_kanit_base64" in json, "kanit": json.get("foto_kanit_base64")}
+                 "kanit_var": "foto_kanit_base64" in json, "kanit": json.get("foto_kanit_base64"),
+                 "yakin": json.get("foto_yakin_base64")}                     # 1.4.8 F6
         gonderimler.append(kayit)
         if S.get("yavas"):
             time.sleep(S["yavas"])
@@ -1746,7 +1905,8 @@ def tek_kos(ad: str) -> int:
     def izleme_karesi(t: float) -> np.ndarray:
         """
         1.4.0: araçlar düz yollarda YUMUŞAK hareket eder (izleme her kareyi
-        izler). Öğe: (başla, bitir, x0, y0, x1, y1, plaka no | None, gri değer[, en, boy]).
+        izler). Öğe: (başla, bitir, x0, y0, x1, y1, plaka no | None, gri değer[, en, boy
+        [, plaka eni]]). Plaka eni varsayılan 100 px (1.4.8 F6: yaklaşan araçta büyür).
         Gri değer < 200 (koyu): araç bulucu görmez (yaya / gölge / görülmeyen
         araç); plakası varsa yine çizilir. Kare dışına taşan kısım kırpılır.
         """
@@ -1754,6 +1914,7 @@ def tek_kos(ad: str) -> int:
         for oge in S["araclar"]:
             a, b, x0, y0, x1, y1, no, deger = oge[:8]
             w, h = (oge[8], oge[9]) if len(oge) > 8 else (160, 110)
+            pe = oge[10] if len(oge) > 10 else 100
             if not a <= t < b:
                 continue
             r = 0.0 if b <= a else min(1.0, (t - a) / (b - a))
@@ -1763,7 +1924,7 @@ def tek_kos(ad: str) -> int:
                 continue
             f[r0:r1, c0:c1] = deger
             if no is not None:
-                for c in range(x + 30, x + 130, 8):
+                for c in range(x + 30, x + 30 + pe, 8):
                     p0, p1 = max(0, c), min(640, c + 4)
                     q0, q1 = max(0, y + 80), min(480, y + 100)
                     if p1 > p0 and q1 > q0:
@@ -2150,6 +2311,44 @@ def tek_kos(ad: str) -> int:
             oran = float((_cv2.cvtColor(img, _cv2.COLOR_BGR2GRAY)[120:360, :] >= 180).mean())
             if oran < 0.50:
                 fail(f"araç kısmi gönderildi — gövdenin oranı {oran:.2f} (tam araç ≈0.6)")
+    if S.get("fotolar_farkli"):
+        # 1.4.8 F7: aynı izin iki mesajı aynı fotoğrafı (aynı bayt) taşımaz.
+        kanitlar = [g["kanit"] for g in tekil]
+        if any(k is None for k in kanitlar):
+            fail("bir gönderimde fotoğraf yok")
+        elif len(set(kanitlar)) != len(kanitlar):
+            fail(f"aynı fotoğraf iki mesajda gitti ({len(kanitlar)} gönderim, "
+                 f"{len(set(kanitlar))} farklı fotoğraf)")
+    if S.get("foto_arac_en_az"):
+        # 1.4.8 F6: fotoğraftaki aracın (gri 220) en geniş yatay sırası.
+        for g in tekil:
+            if not g["kanit"]:
+                fail(f"t={g['t']:.2f}s gönderiminde fotoğraf yok")
+                continue
+            _, img = _coz(g["kanit"])
+            gri = _cv2.cvtColor(img, _cv2.COLOR_BGR2GRAY).astype(int)
+            en = int(((gri >= 205) & (gri <= 235)).sum(axis=1).max())
+            if en < S["foto_arac_en_az"]:
+                fail(f"fotoğraftaki araç {en} px — plakanın en büyük karesi değil "
+                     f"(≥{S['foto_arac_en_az']} bekleniyordu)")
+    if S.get("yakin_arac"):
+        # 1.4.8 F6: yakın plan aynı karenin aracı — kutu + %10 (araç 240×150
+        # → ~288×180), çoğu araç gövdesi (gri 220).
+        aw, ah = S["yakin_arac"]
+        for g in tekil:
+            if not g["yakin"]:
+                fail(f"t={g['t']:.2f}s gönderiminde yakın plan yok")
+                continue
+            _, img = _coz(g["yakin"])
+            h, w = img.shape[:2]
+            if not (aw <= w <= aw * 1.3 and ah <= h <= ah * 1.3):
+                fail(f"yakın plan {w}×{h} — araç {aw}×{ah} + %10 bekleniyordu")
+            gri = _cv2.cvtColor(img, _cv2.COLOR_BGR2GRAY).astype(int)
+            oran = float(((gri >= 205) & (gri <= 235)).mean())
+            if oran < 0.5:
+                fail(f"yakın planda araç az ({oran:.2f})")
+    elif any(g.get("yakin") for g in gonderimler) and not (S.get("kirpma") or S.get("alan")):
+        fail("kırpma kutusu yokken yakın plan gönderildi")
     if S.get("keskin"):
         ornek = gecen_ciz(np.full((480, 640, 3), 100, np.uint8), 120, 220, 0, True)
         ok_, buf = _cv2.imencode(".jpg", ornek, [int(_cv2.IMWRITE_JPEG_QUALITY), 80])

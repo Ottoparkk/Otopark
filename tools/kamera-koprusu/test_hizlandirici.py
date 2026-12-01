@@ -114,6 +114,32 @@ def test_kart_esigi_ayari():
     assert a["arac11_kart_esik"] is None and len(u) == 1, (a, u)
 
 
+def test_giris_tek_esik_ayari():
+    # 1.4.8 F3c (sahibin kararı 01.12): girişte tek görünüm eşiği ayar —
+    # varsayılan 0.95; sahada geri almak için 0.99 yazılıp köprü yeniden
+    # başlatılır (yeniden kurulum gerekmez).
+    assert "PLAKA_GIRIS_TEK_ESIK" in plaka.AYAR_ADLARI
+    assert _ayar()["giris_tek_esik"] == plaka.GIRIS_TEK_ESIK == 0.95
+    a, u = plaka.calisma_ayarlari({"PLAKA_GIRIS_TEK_ESIK": "0.99"})
+    assert u == [] and a["giris_tek_esik"] == 0.99, (a, u)
+    for bozuk in ("2", "0", "abc"):
+        a, u = plaka.calisma_ayarlari({"PLAKA_GIRIS_TEK_ESIK": bozuk})
+        assert a["giris_tek_esik"] == 0.95 and len(u) == 1, (bozuk, a, u)
+
+
+def test_iceride_taze_sn_ayari():
+    # 1.4.8 N5 (01.12 11:59, 35TN088): içeride sorusu yalnızca bu kadar saniye
+    # içinde okunmuş plakayla — varsayılan 60; çok büyük değer (86400) kuralı
+    # kapatır (köprü yeniden başlatılır).
+    assert "PLAKA_ICERIDE_TAZE_SN" in plaka.AYAR_ADLARI
+    assert _ayar()["iceride_taze_sn"] == plaka.ICERIDE_TAZE_SN == 60.0
+    a, u = plaka.calisma_ayarlari({"PLAKA_ICERIDE_TAZE_SN": "86400"})
+    assert u == [] and a["iceride_taze_sn"] == 86400.0, (a, u)
+    for bozuk in ("0", "-5", "abc", "100000"):
+        a, u = plaka.calisma_ayarlari({"PLAKA_ICERIDE_TAZE_SN": bozuk})
+        assert a["iceride_taze_sn"] == 60.0 and len(u) == 1, (bozuk, a, u)
+
+
 def test_ikiz_sn_ayari():
     # 1.4.6 C (sahibin kararı 25.11): IKIZ_SN — varsayılan 25 sn, 0 = kapalı.
     assert "IKIZ_SN" in plaka.AYAR_ADLARI

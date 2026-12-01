@@ -106,7 +106,10 @@ esit('çözülmüş tek kapı: hiçbir düğme', eylemler(kayit({ yon: 'ORTAK', 
 // Çıkış: bugünkü kuralın birebir aynısı (Istisnalar.tsx eski 313–315).
 for (const tur of TURLER) {
   for (const yon of YONLER) {
-    const eski = (tur !== 'GELECEK' && yon === 'CIKIS') || tur === 'YON_BELIRSIZ' || (tur === 'OKUNAMADI' && yon === 'ORTAK')
+    // 100 (sahip 30.11): tek kapıda "çıkan araç, bileti yok" kartına da Çıkış —
+    // plaka yanlış okunduysa doğru plakayla kartın saatinde çıkış verilir.
+    const eski = (tur !== 'GELECEK' && yon === 'CIKIS') || tur === 'YON_BELIRSIZ' || (tur === 'OKUNAMADI' && yon === 'ORTAK') ||
+      (tur === 'ACIK_BILET_YOK' && yon === 'ORTAK')
     const e = eylemler(kayit({ tur, yon }))
     esit(`çıkış kuralı ${tur}/${yon}`, e.cikis, eski)
     esit(`giriş yalnız OKUNAMADI ${tur}/${yon}`, e.girisAc, tur === 'OKUNAMADI')
@@ -140,6 +143,24 @@ esit('tek kapı okunamadı: yön bilinmiyor', aciklama(kayit({ yon: 'ORTAK' })).
 esit('giriş okunamadı: Giriş aç / Kapat', aciklama(kayit()), 'Bileti yoksa plakayı yazıp Giriş aç\'a, varsa Kapat\'a basın.')
 esit('tek kapı açık bilet yok (kamera): giriş saati', aciklama(kayit({ tur: 'ACIK_BILET_YOK', yon: 'ORTAK', plaka: '34ABC123' })).includes('giriş saatini'), true)
 
+// --- Çıkış Kapat değildir (sahip 30.11): çıkan araç Çıkış'la çıkar, Kapat yalnızca
+// yanlış kartı kaldırır. Çıkış düğmesi olan kart "çıktıysa Kapat" demez.
+esit('tek kapı okunamadı: çıktıysa Çıkış', aciklama(kayit({ yon: 'ORTAK' })),
+  "Araç girdi mi çıktı mı belli değil. Girdiyse Giriş aç'a, çıktıysa Çıkış'a basın.")
+esit('çıkış şeridi okunamadı: Çıkış', aciklama(kayit({ yon: 'CIKIS' })), "Çıkan aracın plakasını yazıp Çıkış'a basın.")
+esit('tek kapı açık bilet yok: çıktıysa Çıkış', aciklama(kayit({ tur: 'ACIK_BILET_YOK', yon: 'ORTAK', plaka: '34ABC123' })),
+  "Araç girdiyse Giriş aç'a basıp giriş saatini yazın. Çıktıysa plakayı kontrol edip Çıkış'a basın.")
+for (const tur of TUM_TURLER) {
+  for (const yon of YONLER) {
+    for (const kaynak of ['KAMERA', 'MOBIL']) {
+      const i = kayit({ tur, yon, kaynak, plaka: tur === 'OKUNAMADI' ? null : '34ABC123', aday_bilet_ids: ['b-1'] })
+      const s = aciklama(i).toLocaleLowerCase('tr')
+      if (eylemler(i).cikis) esit(`Çıkış düğmesi varken "çıktıysa Kapat" yok ${tur}/${yon}/${kaynak}`, /çıktıysa kapat/.test(s), false)
+      if (s.includes("çıkış'a")) esit(`"Çıkış'a basın" diyorsa düğme var ${tur}/${yon}/${kaynak}`, eylemler(i).cikis, true)
+    }
+  }
+}
+
 // --- tahminNotu: plaka alanındaki değer kameranın tahminiyse söylenir --------------
 esit('tahmin + güven', kart.tahminNotu(kayit({ ham_yanit: { tahmin: '34ABC12', guven: 0.624 } })), 'Plaka kameranın tahmini (%62), kontrol edin.')
 esit('tahmin, güven yok', kart.tahminNotu(kayit({ ham_yanit: { tahmin: '34ABC12' } })), 'Plaka kameranın tahmini, kontrol edin.')
@@ -163,7 +184,7 @@ esit('bekleyende satır yok', kart.kimSatirlari(kayit(), null), [])
 esit('kapatılan', kart.kimSatirlari(kayit({ ...COZULDU, cozuldu_by: 'u1', kapatildi: true }), 'Ayşe'),
   [{ etiket: 'Kapatan', ad: 'Ayşe', zaman: ZAMAN }])
 esit('kapatılan, notlu', kart.kimSatirlari(kayit({ ...COZULDU, cozuldu_by: 'u1', kapatildi: true, cozum_notu: 'kapıda bakıldı' }), 'Ayşe'),
-  [{ etiket: 'Kapatan', ad: 'Ayşe', zaman: ZAMAN }, { etiket: 'Not', ad: 'kapıda bakıldı', zaman: null }])
+  [{ etiket: 'Kapatan', ad: 'Ayşe', zaman: ZAMAN }, { etiket: 'Sebep', ad: 'kapıda bakıldı', zaman: null }])
 esit('çözülmüş, insan', kart.kimSatirlari(kayit({ ...COZULDU, cozuldu_by: 'u1', kapatildi: false, cozum_notu: 'Bilet açıldı: 34ABC123' }), 'Mehmet'),
   [{ etiket: 'Çözen', ad: 'Mehmet', zaman: ZAMAN }, { etiket: 'Ne yapıldı', ad: 'Bilet açıldı: 34ABC123', zaman: null }])
 esit('çözülmüş, kamera', kart.kimSatirlari(kayit({ ...COZULDU, cozum_notu: 'Kamera yeniden denedi ve okudu: 34ABC123 → GIRIS' }), null),
@@ -193,7 +214,7 @@ esit('çözülmüş içeride biletsiz: düğme yok', eylemler(kayit({ tur: 'ICER
 // olabilir (sahip 2026-11-17/18). Kamera kartında "Giriş aç" — giriş saatini
 // personel yazar (kart saati ücreti yanlış hesaplar), sebep zorunlu (072).
 esit('tek kapı açık bilet yok: düğmeler', eylemler(kayit({ tur: 'ACIK_BILET_YOK', yon: 'ORTAK', plaka: '34ABC123' })),
-  { girisAc: false, cikis: false, kapat: true, girisAcSaatli: true, bileteGit: null })
+  { girisAc: false, cikis: true, kapat: true, girisAcSaatli: true, bileteGit: null })
 esit('çıkış şeridinde açık bilet yok: saatli giriş yok',
   eylemler(kayit({ tur: 'ACIK_BILET_YOK', yon: 'CIKIS', plaka: '34ABC123' })).girisAcSaatli, false)
 esit('elle yazılmış (kamera değil) açık bilet yok: saatli giriş yok',
@@ -236,6 +257,12 @@ esit('reddedildi tek kapı: düğmeler', eylemler(RED({ yon: 'ORTAK' })), { giri
 esit('reddedildi giriş: açıklama', aciklama(RED()), 'Araç içerideyse ve bileti yoksa girişini Gişe\'den açın. Değilse Kapat\'a basın.')
 esit('reddedildi tek kapı: açıklama Çıkış der', aciklama(RED({ yon: 'ORTAK' })).includes('Çıkış'), true)
 esit('reddedildi: plaka alanı okunan plakayla', baslangicPlakasi(RED()), '34ABC123')
+
+// --- 103 (sahip 01.12): Kapat herkes için sebep ister ------------------------------
+// Uygulama ve terminal aynı kuralı kullanır; sınır sunucuda (istisna_coz).
+esit('kapat sebebi: boş', kart.kapatSebebi(''), null)
+esit('kapat sebebi: yalnızca boşluk', kart.kapatSebebi('   \n '), null)
+esit('kapat sebebi: kırpılır', kart.kapatSebebi('  Polis aracı, park etmedi  '), 'Polis aracı, park etmedi')
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

@@ -361,16 +361,14 @@ export interface Vardiya {
   /** NULL only while the shift is open — 025 makes the two inseparable. */
   kapanis_kaynak: VardiyaKapanisKaynak | null
   /**
-   * A Personel's count waiting for Yönetici approval (035).
-   *
-   * Only meaningful while `kapanis_at` is null: approving clears these and
-   * copies them onto the real close columns, and `vardiya_zorla_kapat` (025)
-   * leaves them behind on purpose. Every read filters on the shift being open.
+   * A Personel's count waiting for Yönetici approval (035). No screen files
+   * one since 085, and the Onay card for them is gone (owner, 30.11); the
+   * columns stay in the table.
    */
   kapatma_talebi_at: string | null
   kapatma_talebi_by: string | null
   talep_sayilan_kurus: number | null
-  /** Expected cash AT THE MOMENT OF COUNTING — see VardiyaTalebi. */
+  /** Expected cash at the moment of counting (035). */
   talep_beklenen_kurus: number | null
   talep_notlar: string | null
 }
@@ -499,6 +497,9 @@ export interface Bilet {
   cikis_kaynak: Kaynak | null
   giris_foto: string | null
   cikis_foto: string | null
+  /** 101: the car close-up next to each camera photo (the small photo); null = none. */
+  giris_yakin?: string | null
+  cikis_yakin?: string | null
   gecikmeli_kayit: boolean
   kaynak_zaman: string | null
   alindi_zaman: string | null
@@ -600,6 +601,8 @@ export interface Istisna {
   islem_id: string | null
   ham_yanit: Record<string, unknown> | null
   foto_path: string | null
+  /** 101: the car close-up next to `foto_path` (the small photo); null = none. */
+  yakin_path?: string | null
   kaynak_zaman: string | null
   alindi_zaman: string
   aday_bilet_ids: string[] | null
@@ -726,29 +729,6 @@ export interface VardiyaKapatSonuc {
   beklenen_kurus: number
   sayilan_kurus: number
   fark_kurus: number
-}
-
-/** vardiya_kapatma_onayla() — the same figures, minus a `kapandi` that would
- *  always be true: approving is the act of closing. */
-export type VardiyaKapanisSonuc = Omit<VardiyaKapatSonuc, 'kapandi'>
-
-/** One pending shift-close request, as the Onay screen lists it. */
-export interface VardiyaTalebi {
-  id: string
-  acilis_at: string
-  acilis_nakit_kurus: number
-  kapatma_talebi_at: string
-  kapatma_talebi_by: string | null
-  talep_sayilan_kurus: number
-  /**
-   * What "olması gereken" was when the operator counted. Compared against the
-   * CURRENT expected figure, the gap is money collected after the count —
-   * which is a different problem from a miscount, and the Yönetici has to be
-   * able to tell them apart before approving.
-   */
-  talep_beklenen_kurus: number | null
-  talep_notlar: string | null
-  talep_eden: { ad_soyad: string } | null
 }
 
 export interface RaporGun {

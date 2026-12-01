@@ -5,7 +5,7 @@
 // Gerçek dosyaları içe aktarır. Şerit herkese (Yönetici ve Personel) görünür
 // ve yalnızca dört durumdan birini bilir; tanımadığı her şeyde SUSAR — boş
 // alarm şeridi personelin ilk görmezden geldiği şeydir.
-import { kameraSeridi } from '../src/features/gise/kameraSeridi.ts'
+import { girisKapaliSeridi, kameraSeridi } from '../src/features/gise/kameraSeridi.ts'
 import { kameraPayi, karneOzeti, saglikParcalari } from '../src/features/yonetim/karne.ts'
 
 let gecen = 0
@@ -47,6 +47,16 @@ esit('şerit: kamera girişi kapalı', kameraSeridi('KAPALI'), {
   ton: 'warn',
   metin: 'Kamera girişi kapalı — araçları elle kaydedin',
 })
+
+// 099 N3 (sahibin kararı 30.11; 29.11 16:49-20:44 giriş dört saat kapalı
+// kaldı, kimse bilmedi): personel şeridi — kamera_girisi_kapali true ise
+// Yönetici'nin KAPALI şeridiyle aynı; başka her cevapta (false, okunamadı,
+// 099 çalışmadı) susar.
+esit('personel şeridi: giriş kapalı', girisKapaliSeridi(true), kameraSeridi('KAPALI'))
+esit('personel şeridi: giriş açık', girisKapaliSeridi(false), null)
+esit('personel şeridi: cevap yok', girisKapaliSeridi(null), null)
+esit('personel şeridi: tanımsız', girisKapaliSeridi(undefined), null)
+esit('personel şeridi: metin true değil', girisKapaliSeridi('true'), null)
 
 // 2. Kamera payı (yüzde, tam sayı); hiç araç yoksa null — "%0" yanlış olurdu
 esit('pay: hepsi kamera', kameraPayi(10, 0), 100)

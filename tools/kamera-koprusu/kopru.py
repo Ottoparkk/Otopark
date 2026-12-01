@@ -734,6 +734,11 @@ def olay_govdesi(g: okuma.Gonderim, kutu) -> dict:
         # (yalnızca benzeri yoksa), içeride okunan plakayı giriş kartına bağlar.
         if g.hareket:
             govde["hareket"] = g.hareket
+        # 1.4.8 F3a (sahibin kararı 30.11): tahmin tek karede emin okundu;
+        # sunucu (099 kamera_tahmin_cikis) ÇIKTI kartında birebir tek açık
+        # bilette çıkış yapar. Yoksa anahtar hiç yazılmaz.
+        if g.tek_kare_emin:
+            govde["tek_kare_emin"] = True
     # 1.4.7 F4: aynı izin giriş kartı (PLAKA da kart da). Sunucu 090 kartı
     # bulur; eski sunucu gövdeyi `ham` olarak saklar, kararı değişmez.
     # Yoksa anahtar hiç yazılmaz.
@@ -743,6 +748,12 @@ def olay_govdesi(g: okuma.Gonderim, kutu) -> dict:
         kanit = kanit_base64(g.kirpik)
         if kanit is not None:
             govde["foto_kanit_base64"] = kanit
+            # 1.4.8 F6 (sahibin kararı 01.12): aynı karenin aracı, tam
+            # çözünürlükten — uygulamanın küçük fotoğrafı (sunucu 101,
+            # `kamera/<islem_id>-yakin.jpg`). Yoksa anahtar hiç yazılmaz.
+            yakin = kanit_base64(getattr(g, "yakin", None))
+            if yakin is not None:
+                govde["foto_yakin_base64"] = yakin
     return govde
 
 
@@ -1345,6 +1356,19 @@ def kapi_olayi_mi(olay) -> bool:
 # 1.4.6 K (sahibin kararı 25.11; 24.11 09:32/09:34): aynı iz bu süre içinde
 # girip çıktıysa çıkış `ayni_iz_dondu` işaretiyle gider.
 AYNI_IZ_SN = 120.0
+# 1.4.8 F1 (28.11 20:19 U dönüşü): giriş iki ize bölündü, emin plakalı çıkış
+# BAŞKA bir izde 39 sn sonra geldi ve 60 sn kuralına takıldı (iki bilet açık
+# kaldı). En az bu kadar görünümlü emin ÇIKTI, aynı plakanın YAKIN_SN
+# içindeki GİRDİ'sinden sonra da "aynı iz döndü" sayılır. Daha kısa parça
+# (girişin kopan kuyruğu) eskisi gibi düşer.
+BOLUNMUS_DONUS_GORUNUM = 10
+# 1.4.8 F4 (28.11 19:18 insanlar: 2 görünüm, 2 plaka kutusu, okunmadı → kart;
+# o pencerede gönderilen her gerçek giriş 9+ görünümdü): plakasız GİRDİ en
+# çok bu kadar görünümse kart olmaz (kayıt satırı ve klip kalır).
+KISA_GIRIS_GORUNUM = 2
+# 1.4.8 N1 (29.11 22:54): çıkan plakasız iz, yerinde doğduğu kaybolan izin emin
+# plakasını devraldı (takip.Takipci._plaka_devri). Plaka metni yazılmaz.
+PLAKA_DEVRI_SATIRI = "plaka devri: kaybolan izin plakası yerinde doğan ize geçti"
 # 1.4.6 E2 (sahibin kararı 25.11): ertelenen içeride sorusu en çok bu kadar
 # bekler; sonra kapıdaki karar beklenmeden gider.
 ICERIDE_ERTELEME_SN = 120.0
@@ -1372,10 +1396,13 @@ def olay_arac_esigi(olay: takip.Olay, bulucu) -> float:
     satırı ve klip kalır): motosiklet sınıfı iz (26–28.11'de 4 kartın 4'ü
     polis), kapıda tek görünümde kaybolan parça, kapıda hiç görülmeyen çıkış.
     Plakası okunan ya da tahmin edilen olay bu eşiğe bakmaz, eskisi gibi gider.
+    1.4.8 F4 (28.11 19:18 insanlar, 2 görünüm): en çok KISA_GIRIS_GORUNUM
+    görünümlü plakasız GİRDİ de kart olmaz.
     """
     iz = olay.iz
     if (getattr(iz.gecis, "arac_sinif", None) == arac.MOTOSIKLET
             or (olay.tur == "KAPIDA_KAYBOLDU" and iz.gorunum_no < 2)
+            or (olay.tur == "GIRDI" and iz.gorunum_no <= KISA_GIRIS_GORUNUM)
             or (olay.tur == "CIKTI" and iz.kapida_gorulmedi)):
         return float("inf")
     return okuma.iz_arac_esigi(olay.tur, bulucu.esik, bulucu.gecis_esik,
@@ -1383,6 +1410,26 @@ def olay_arac_esigi(olay: takip.Olay, bulucu) -> float:
                                sinif=getattr(olay.iz.gecis, "arac_sinif", None),
                                moto_esik=getattr(bulucu, "moto_esik", None),
                                kart_esik=getattr(bulucu, "kart_esik", None))   # 1.4.6 B
+
+
+def oylama_kur(p_ayar: dict, izleme: bool) -> plaka.Oylama:
+    """
+    Köprünün oylaması — üç yol (canlı izci, `--plaka`, izcisiz) buradan.
+    Tek görünüm eşikleri ayardan (PLAKA_TEK_ESIK; 01.12 PLAKA_GIRIS_TEK_ESIK);
+    çok karede birleştirme yalnızca izlemede (1.4.1).
+    """
+    return plaka.Oylama(tek_esik=p_ayar["tek_esik"], giris_tek_esik=p_ayar["giris_tek_esik"],
+                        birlesik=p_ayar["birlesik"] if izleme else False)
+
+
+def klip_gerekli(olay) -> bool:
+    """
+    1.4.8 F5 (29.11: klip klasörü ~22 saatte doluyordu): tek görünümlü ve
+    plaka kutusu hiç görülmemiş TEK_KARE (park etmiş aracın kutusunun
+    sıçraması, gölge) klip yazdırmaz. Başka her olay eskisi gibi.
+    """
+    return not (olay.tur == "TEK_KARE" and olay.iz.gorunum_no <= 1
+                and getattr(olay.iz.gecis, "kutulu", None) is None)
 
 
 def kararsiz_satiri(iz, yer: str) -> str:
@@ -1597,8 +1644,7 @@ def plaka_testi(ayar_yolu: str, sure_sn: float = PLAKA_TEST_SN, *, ara_sn: float
                     None if kapi is None else kapi_kirpikta(frame.shape, kutu, kapi, kirpik.shape),
                     dogum_esik=bulucu.esik, durgun_esik=durgun_esik,
                     yeni_gecis=lambda: okuma.Gecis(0, datetime.now(timezone.utc),
-                                                   plaka.Oylama(tek_esik=p_ayar["tek_esik"],
-                                                                birlesik=p_ayar["birlesik"])),
+                                                   oylama_kur(p_ayar, izleme=True)),
                     yaz=okuma.plakalari_yaz,
                     alan=izci_alani(park_gorunur, frame.shape, kutu, alan, kirpik.shape),
                     byte_esles=p_ayar["byte_esles"])
@@ -1984,8 +2030,7 @@ def main() -> None:
         return takip.Takipci(
             en, boy, k, dogum_esik=bulucu.esik, durgun_esik=DURGUN_ESIGI,
             yeni_gecis=lambda: okuma.Gecis(0, datetime.now(timezone.utc),
-                                           plaka.Oylama(tek_esik=p_ayar["tek_esik"],
-                                                        birlesik=p_ayar["birlesik"])),
+                                           oylama_kur(p_ayar, izleme=True)),
             yaz=okuma.plakalari_yaz,
             alan=izci_alani(park_gorunur, frame_sekli, kutu, alan, kirpik_sekli),
             byte_esles=p_ayar["byte_esles"])        # 1.4.5 C
@@ -2004,6 +2049,30 @@ def main() -> None:
         return (YON == "GIRIS" and olay.tur == "CIKTI") or (
             YON == "CIKIS" and olay.tur in ("GIRDI", "ESKI_GIRDI"))
 
+    def baska_izin_plakalari(olay: takip.Olay) -> set[str]:
+        """
+        1.4.8 N4 (01.12 13:47, 09 ATM 856): park etmiş aracın (iz 1233)
+        plakası önünden geçen kamyonun (iz 1235) kutusunda okundu; kamyonun
+        GİRDİ / ÇIKTI'sı o plakayla gitti, aracın bileti kapandı. Başka izin
+        (canlı ya da kayıp; örtülen park aracı yeni izle de dönebilir) emin
+        plakası o izde yerinde duruyor ve bu izde de o yerde okunduysa
+        (plaka.park_plakasi) bu izin değildir. Yanılırsa araç personele kart
+        olur — asla yanlış bilet kapanmaz.
+        """
+        if izci is None:
+            return set()
+        bu = olay.iz.gecis
+        sonuc: set[str] = set()
+        for z in izci.izler:
+            if (z is olay.iz or z.durum not in ("izleniyor", "kayip")
+                    or z.gecis is None or z.gecis is bu):
+                continue
+            for m in okuma.emin_plakalar(z.gecis):
+                with z.gecis.kilit, bu.kilit:
+                    if plaka.park_plakasi(bu.oylama, z.gecis.oylama, m):
+                        sonuc.add(m)
+        return sonuc
+
     def iz_karari(olay: takip.Olay, simdi: float):
         """
         Olayın kararı (okuma.iz_karari) — yan etkisiz: hem gönderirken hem
@@ -2016,12 +2085,25 @@ def main() -> None:
             arac_gecis_esik=olay_arac_esigi(olay, bulucu),
             personele=okuma.iz_personele(olay.tur), tek_kapi=YON == "ORTAK",
             plaka_sart=p_ayar["iz_onay"] and olay.tur == "TEK_KARE",
-            kapi_olayi=kapi_olayi_mi(olay))                       # 1.4.6 A
+            kapi_olayi=kapi_olayi_mi(olay),                       # 1.4.6 A
+            giris=olay.tur == "GIRDI",                            # 1.4.8 F3c
+            baska_izde=baska_izin_plakalari(olay))                # 1.4.8 N4
 
-    def donus_girisi(olay: takip.Olay, simdi: float) -> str | None:
-        """1.4.6 K: bu ÇIKTI'nın izi AYNI_IZ_SN içinde GİRDİ diye gönderildiyse o plaka."""
-        kayit = giris_izleri.get(olay.iz.id) if olay.tur == "CIKTI" else None
-        return kayit[0] if kayit is not None and simdi - kayit[1] <= AYNI_IZ_SN else None
+    def donus_girisi(olay: takip.Olay, simdi: float) -> set[str]:
+        """
+        1.4.6 K: bu ÇIKTI'nın izi AYNI_IZ_SN içinde GİRDİ diye gönderildiyse o
+        plaka. 1.4.8 F1: izi bölünmüş dönüş — kendi GİRDİ'si yoksa, en az
+        BOLUNMUS_DONUS_GORUNUM görünümlü çıkış için başka izlerin YAKIN_SN
+        içindeki GİRDİ plakaları (gönderilen plaka bunlardan biriyse işaretli).
+        """
+        if olay.tur != "CIKTI":
+            return set()
+        kayit = giris_izleri.get(olay.iz.id)
+        if kayit is not None:
+            return {kayit[0]} if simdi - kayit[1] <= AYNI_IZ_SN else set()
+        if olay.iz.gorunum_no < BOLUNMUS_DONUS_GORUNUM:
+            return set()
+        return {p for p, t in giris_izleri.values() if simdi - t <= okuma.YAKIN_SN}
 
     def donus_bellegi(olay: takip.Olay, simdi: float) -> list:
         """
@@ -2029,9 +2111,9 @@ def main() -> None:
         kuralıyla düşürmesin — araç gerçekten döndü. Başka kayıtlar aynen.
         """
         p = donus_girisi(olay, simdi)
-        if p is None:
+        if not p:
             return son_gonderilen
-        return [k for k in son_gonderilen if not (k[0] == p and len(k) > 3 and k[3] == "GIRDI")]
+        return [k for k in son_gonderilen if not (k[0] in p and len(k) > 3 and k[3] == "GIRDI")]
 
     def kapida_dondu(olay: takip.Olay, gonderimler: list) -> bool:
         """
@@ -2085,6 +2167,9 @@ def main() -> None:
         kapida = f", {gunluk.KAPIDA_GORULMEDI_ISARETI}" if olay.iz.kapida_gorulmedi else ""
         print(f"[i] {adi} (iz {olay.iz.id}, {olay.iz.gorunum_no} görünüm{kapida}) — "
               f"{ozet + ' gönderiliyor' if ozet else 'gönderim yok'}", flush=True)
+        if getattr(olay.iz, "plaka_devri", None) is not None:       # 1.4.8 N1
+            print(f"[i] {PLAKA_DEVRI_SATIRI} (iz {olay.iz.plaka_devri} → iz {olay.iz.id})",
+                  flush=True)
         for s in satirlar:
             print(s, flush=True)
         print(teshis, flush=True)
@@ -2094,7 +2179,7 @@ def main() -> None:
         for g in gonderimler:
             if ipucu:
                 g = g._replace(hareket=ipucu)
-            if g.tur == "PLAKA" and donen is not None and g.plaka == donen:
+            if g.tur == "PLAKA" and g.plaka in donen:
                 g = g._replace(ayni_iz_dondu=True)
                 print(f"[i] {gunluk.AYNI_IZ_DONDU_ISARETI} (iz {olay.iz.id})", flush=True)
             if g.tur == "PLAKA" and olay.tur == "GIRDI":
@@ -2109,6 +2194,7 @@ def main() -> None:
                 if g.tur != "PLAKA" and p_ayar["plaka_kirpik"]:    # 1.4.6 L
                     kirpik_kaydet(olay, simdi, kimlik)
             son_gonderilen.append(okuma.gonderim_kaydi(g, simdi))
+        okuma.foto_gonderildi(olay.iz.gecis, gonderimler)    # 1.4.8 F7
         son_gonderilen = [k for k in son_gonderilen if simdi - k[1] <= okuma.YAKIN_SN]
         for eski in [i for i, k in giris_izleri.items() if simdi - k[1] > AYNI_IZ_SN]:
             giris_izleri.pop(eski)
@@ -2147,11 +2233,11 @@ def main() -> None:
         aynı geçişin parçası sayıldı (gönderilmedi); klip iki izin erken
         doğanından başlar.
         """
-        if klipci is None:
+        if klipci is None or not klip_gerekli(olay):              # 1.4.8 F5
             return
         dogum = olay.iz.dogum_mono if gercek is None else min(olay.iz.dogum_mono,
                                                               gercek.iz.dogum_mono)
-        bas, son = klip.pencere(dogum, simdi)
+        bas, son = klip.pencere(dogum, simdi, getattr(olay.iz, "gecti_mono", None))
         zaman = olay.zaman if isinstance(olay.zaman, datetime) else datetime.now(timezone.utc)
         klipci.iste(bas, son, klip.klip_adi(zaman, olay.iz.id, olay.tur, islem_id,
                                             emildi=gercek is not None))
@@ -2191,11 +2277,15 @@ def main() -> None:
         kameranın kapattığı bileti görür ve "çıkmamış olabilir" kartı açar.
         """
         nonlocal son_gonderilen
-        gonderimler, _ = okuma.iz_karari(
+        gonderimler, satirlar = okuma.iz_karari(
             olay.iz.gecis, olay_zamani=olay.zaman, son_gonderilen=son_gonderilen, simdi=simdi,
-            arac_gecis_esik=float("inf"), personele=False, iceride=True)
+            arac_gecis_esik=float("inf"), personele=False, iceride=True,
+            taze_sn=p_ayar["iceride_taze_sn"])                    # 1.4.8 N5
         plakalar = [g._replace(hareket="ICERIDE", giris_islem_id=olay.iz.giris_karti)
                     for g in gonderimler if g.tur == "PLAKA"]             # 1.4.7 F4
+        if any(gunluk.ICERIDE_ESKI_PLAKA_ISARETI in s for s in satirlar):
+            print(f"[i] {gunluk.ICERIDE_ESKI_PLAKA_ISARETI} (iz {olay.iz.id})", flush=True)
+            return
         if not plakalar:
             if ertelendi:
                 print(f"[i] {gunluk.AYRILIS_ISARETI} — ertelenen içeride sorusu "
@@ -2211,6 +2301,7 @@ def main() -> None:
         for g in plakalar:
             araci_gonder(g, kutu)
             son_gonderilen.append(okuma.gonderim_kaydi(g, simdi))
+        okuma.foto_gonderildi(olay.iz.gecis, plakalar)          # 1.4.8 F7
         son_gonderilen = [k for k in son_gonderilen if simdi - k[1] <= okuma.YAKIN_SN]
 
     # 1.4.3 (1d, sahibin kararı 17.11): yönü bilinmeyen olayın klibi — KLIP=1,
@@ -2240,7 +2331,7 @@ def main() -> None:
     def yeni_gecis(zaman: datetime) -> okuma.Gecis:
         nonlocal gecis_no
         gecis_no += 1
-        return okuma.Gecis(gecis_no, zaman, plaka.Oylama(tek_esik=p_ayar["tek_esik"]))
+        return okuma.Gecis(gecis_no, zaman, oylama_kur(p_ayar, izleme=False))
 
     def bitir(durdu: bool, simdi: float, gri_simdi: np.ndarray | None, d: float) -> bool:
         """Geçişi karara bağlar ve sonucu kutuya yazar. Bir şey gönderildi mi."""

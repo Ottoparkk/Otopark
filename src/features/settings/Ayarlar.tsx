@@ -11,11 +11,14 @@ import { rpcErrorText } from '../../lib/errors'
 import { BILDIRIM_ETIKET, type BildirimTur } from '../../lib/types'
 import { IconAy, IconGunes, IconIleri, IconZil } from '../../components/ui/icons'
 
-/** Every type is Yönetici-only today, so Personel see no preference switches. */
+/**
+ * The Yönetici's switches. No VARDIYA_KAPATMA: since 085 no screen files a
+ * shift-close request, so it is never sent (owner, 30.11). The label stays in
+ * BILDIRIM_ETIKET so an old row still reads right.
+ */
 const TERCIH_TURLERI: BildirimTur[] = [
   'YENI_UYELIK',
   'VARDIYA_FARK',
-  'VARDIYA_KAPATMA',
   'VARDIYA_ACIK',
   'ONAY_BEKLIYOR',
   'UCRET_DEGISIKLIGI',

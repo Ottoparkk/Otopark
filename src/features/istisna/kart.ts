@@ -32,17 +32,22 @@ const TUR_ACIKLAMA: Record<IstisnaTur, string> = {
 
 // Single gate: the car may have been LEAVING, and an entry for it would leave
 // a phantom ticket that blocks that plate's next real entry.
+// Owner 30.11: a car that left goes out with Çıkış; Kapat only removes a wrong card.
 const OKUNAMADI_TEK_KAPI =
-  'Araç girdi mi çıktı mı belli değil. Girdiyse Giriş aç\'a, çıktıysa Kapat\'a basın.'
+  'Araç girdi mi çıktı mı belli değil. Girdiyse Giriş aç\'a, çıktıysa Çıkış\'a basın.'
+// The exit lane's unreadable plate: the car was leaving.
+const OKUNAMADI_CIKIS = 'Çıkan aracın plakasını yazıp Çıkış\'a basın.'
 // 072: a camera "exit, no open ticket" on the single gate may have been a car
-// coming in; Giriş aç then asks for the entry time and a reason.
+// coming in; Giriş aç then asks for the entry time and a reason. If it did
+// leave, the plate was misread: the right plate finds its ticket (100).
 const ACIK_BILET_YOK_TEK_KAPI =
-  'Araç girdiyse Giriş aç\'a basıp giriş saatini yazın. Çıktıysa Kapat\'a basın.'
+  'Araç girdiyse Giriş aç\'a basıp giriş saatini yazın. Çıktıysa plakayı kontrol edip Çıkış\'a basın.'
 // 071: on the exit lane and the single gate the refused car may have been leaving.
 const REDDEDILDI_CIKIS = 'Araç içerideyse girişini Gişe\'den açın. Çıkıyorsa Çıkış\'a basın.'
 
 export function aciklama(i: Istisna): string {
   if (i.tur === 'OKUNAMADI' && i.yon === 'ORTAK') return OKUNAMADI_TEK_KAPI
+  if (i.tur === 'OKUNAMADI' && i.yon === 'CIKIS') return OKUNAMADI_CIKIS
   if (eylemler(i).girisAcSaatli) return ACIK_BILET_YOK_TEK_KAPI
   if (i.tur === 'REDDEDILDI' && i.yon !== 'GIRIS') return REDDEDILDI_CIKIS
   return TUR_ACIKLAMA[i.tur]
@@ -159,7 +164,10 @@ export function eylemler(i: Istisna): Eylemler {
       (i.tur === 'OKUNAMADI' && i.yon === 'ORTAK') ||
       i.tur === 'GIRISTE_ACIK_BILET' ||
       // 071: on the single gate the refused car may have been leaving.
-      (i.tur === 'REDDEDILDI' && i.yon === 'ORTAK'),
+      (i.tur === 'REDDEDILDI' && i.yon === 'ORTAK') ||
+      // 100 (owner 30.11): single-gate "exit, no open ticket" — a misread plate;
+      // the right plate finds the ticket. istisna_cikis_denetle mirrors this.
+      (i.tur === 'ACIK_BILET_YOK' && i.yon === 'ORTAK'),
     kapat: true,
     girisAcSaatli: i.tur === 'ACIK_BILET_YOK' && i.yon === 'ORTAK' && i.kaynak === 'KAMERA',
     bileteGit: i.tur === 'CIKMAMIS_OLABILIR' ? (i.aday_bilet_ids?.[0] ?? null) : null,
@@ -193,7 +201,17 @@ export function kimSatirlari(i: Istisna, ad: string | null): KimSatiri[] {
     { etiket: s === 'KAPATILAN' ? 'Kapatan' : 'Çözen', ad: kim, zaman: i.cozuldu_at },
   ]
   if (i.cozum_notu) {
-    satirlar.push({ etiket: s === 'KAPATILAN' ? 'Not' : 'Ne yapıldı', ad: i.cozum_notu, zaman: null })
+    satirlar.push({ etiket: s === 'KAPATILAN' ? 'Sebep' : 'Ne yapıldı', ad: i.cozum_notu, zaman: null })
   }
   return satirlar
+}
+
+/**
+ * 103 (owner 01.12): everyone — Personel and Yönetici — writes a reason to
+ * close a card. The trimmed reason, or null when there is none (Kapat stays
+ * disabled). The boundary is the server (istisna_coz); this only mirrors it.
+ */
+export function kapatSebebi(metin: string): string | null {
+  const s = metin.trim()
+  return s === '' ? null : s
 }

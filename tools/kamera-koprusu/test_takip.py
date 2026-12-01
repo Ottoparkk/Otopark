@@ -17,6 +17,7 @@ from __future__ import annotations
 import datetime as dt
 import os
 import sys
+import threading
 
 for _a in (sys.stdout, sys.stderr):
     if hasattr(_a, "reconfigure"):
@@ -78,8 +79,10 @@ class Sahne:
             yy, xx = np.mgrid[y1:y2, x1:x2]
             d = (doku or {}).get(i, 40 + 30 * i)
             gri[y1:y2, x1:x2] = (d + ((xx - x1) * 7 + (yy - y1) * 13) % 90).astype(np.uint8)
+        kirpik = np.zeros((4, 4, 3), np.uint8)
+        kirpik[0, 0, 0] = self.no % 256          # 1.4.8 N2: hangi karenin kırpığı
         o = takip.Olcum(self.no, self.mono, T0 + dt.timedelta(seconds=self.mono - 100.0),
-                        np.zeros((4, 4, 3), np.uint8), gri,
+                        kirpik, gri,
                         None if olculmedi else list(araclar),
                         None if olculmedi else [(k, None) for k in plakalar])
         self._isle(self.t.guncelle(o))
@@ -656,6 +659,7 @@ def test_ize_yazilan_olcum_kirpiklarini_korur():
     pb = plaka.Kutu(305, 240, 395, 264, 0.9)                 # b'nin plakası
     olc = _Olcumler([(pb, None), (pa, None)])
     olc.olcek, olc.kirpiklar = 2.0, ["kirpik-b", "kirpik-a"]
+    olc.tam = "tam-kare"                                     # 1.4.8 F6
     s.no += 1
     s.mono += 0.3
     o = takip.Olcum(s.no, s.mono, T0 + dt.timedelta(seconds=s.mono - 100.0),
@@ -664,6 +668,11 @@ def test_ize_yazilan_olcum_kirpiklarini_korur():
     assert gelen, "plaka ize yazılmadı"
     for liste in gelen:
         assert getattr(liste, "olcek", None) == 2.0, liste
+        assert getattr(liste, "tam", None) == "tam-kare", liste          # 1.4.8 F6
+        # 1.4.8 F3b: ölçümler düştükleri izin kutusunu taşır (yerinde duran plaka).
+        # Yalnızca dört köşe: AracKutu'nun skor / sınıfı Oylama.konum'u
+        # çökertiyordu (test_kopru, 30.11).
+        assert liste.iz_kutu in (tuple(a[:4]), tuple(b[:4])), getattr(liste, "iz_kutu", None)
         beklenen = {pa: "kirpik-a", pb: "kirpik-b"}
         assert list(liste.kirpiklar) == [beklenen[k] for k, _ in liste], (list(liste), liste.kirpiklar)
 
@@ -2534,6 +2543,252 @@ def test_byte_karsilasan_iki_arac_izini_korur():
         assert len(canli) == 2, (byte_esles, canli)
         assert canli[0].kutu[0] > canli[1].kutu[0], (byte_esles, [z.kutu for z in canli])
         assert canli[0].hiz[0] > 0 > canli[1].hiz[0], (byte_esles, [z.hiz for z in canli])
+
+
+# ------------------------------------------------- 1.4.8 N1 / N2 (29.11) --
+
+class _OyGecis:
+    """okuma.Gecis gibi: gerçek oylama (emin plaka sorulur) ve kilit."""
+
+    def __init__(self):
+        self.oylama = plaka.Oylama(k_oy=2, oran=0.6, tek_esik=0.99, m_kutu=2)
+        self.kilit = threading.Lock()
+
+
+def _yaz_oy(gecis, kirpik, zaman, gorunum, olcumler):
+    for _k, _ in olcumler:
+        gecis.oylama.kutu(zaman, gorunum)
+        gecis.oylama.okuma("34PJY918", 0.99, zaman, gorunum)
+
+
+def _devir_sahnesi(park_sn: float, ikinci: bool = False, kalir: bool = False):
+    """
+    29.11 22:54 (34PJY918): araç otopark içinde yürüdü, plakası emin okundu,
+    durdu (iz 3313, "otopark içinde hareket"). Dönerken başka biçimde
+    görüldü: yeni iz (3473) eski izin kutusunda doğdu, 0 plaka kutusuyla
+    kapıdan çıktı → plakasız kart, bilet açık kaldı. `park_sn`: durduktan
+    sonra yeni izin doğmasına kadar. `ikinci`: yanında, yeni izin doğduğu
+    karede görülen ikinci plakalı duran araç. `kalir`: eski iz kaybolmaz
+    (yanından başka bir araç geçip çıkıyor).
+    """
+    t = takip.Takipci(EN, BOY, KAPI, yeni_gecis=_OyGecis, yaz=_yaz_oy)
+    s = _isin(Sahne(t))
+    a2 = _arac(560, 470)                       # kutusu dönen aracın doğduğu yeri de içerir
+    yan = [a2] if ikinci else []
+    if ikinci:
+        _yol(s, (1300, 470), (560, 470), adim=6, plaka_ile=True)
+    s.kare([_arac(900, 150)] + yan).bekle(3.0, [_arac(900, 150)] + yan)
+    for i in range(7):                                         # plakasıyla yürür
+        x, y = 900 - 200 * i / 6, 150 + 100 * i / 6
+        a = _arac(x, y)
+        p = plaka.Kutu(x + 105, y + 140, x + 195, y + 164, 0.9)
+        s.kare([a] + yan, [p])
+    s.bekle(park_sn, [_arac(700, 250)] + yan)                  # durdu
+    eski = [z for z in t.izler if getattr(z.gecis.oylama.karar(), "eminler", None)
+            and z.kutu[0] >= 650]
+    assert len(eski) == 1, eski
+    b = (540, 410)                                             # dönen araç: küçük, başka yerde
+    s.kare([_arac(b[0], b[1], 200, 140)] + yan + ([_arac(700, 250)] if kalir else []))
+    for i in range(9):
+        x, y = b[0] + (40 - b[0]) * i / 8, b[1] + (660 - b[1]) * i / 8
+        s.kare([_arac(x, y, 200, 140)] + ([_arac(700, 250)] if kalir else []))
+    s.bekle(6.0, [_arac(700, 250)] if kalir else [])
+    return t, s, eski[0]
+
+
+def test_plaka_devri_kaybolan_izin_plakasi_yerinde_doganin_cikisina():
+    # 1.4.8 N1: yeni iz plakasızsa, doğduğu anda TEK aday (az önce yürümüş /
+    # yürüyen, emin plakalı iz, kutusu yeni kutunun merkezini içeriyor)
+    # varsa ve o iz sonra görülmediyse çıkış onun plakasıyla gider.
+    t, s, eski = _devir_sahnesi(2.4)
+    cikti = [o for o in s.olaylar if o.tur == "CIKTI"]
+    assert len(cikti) == 1, s.turler()
+    z = cikti[0].iz
+    assert z is not eski and z.gecis is eski.gecis, (z, eski)
+    assert [e.metin for e in z.gecis.oylama.karar().eminler] == ["34PJY918"]
+    assert z.plaka_devri == eski.id, getattr(z, "plaka_devri", None)
+    # Eski iz bitti: ne izlerde ne park belleğinde (ikinci karar yok).
+    assert eski not in t.izler and not any(p[5] is eski.gecis for p in t.park)
+    assert [o.iz for o in s.olaylar if o.tur != "ICERIDE"] == [z], s.olaylar
+
+
+def test_plaka_devri_uzun_park_etmis_aractan_olmaz():
+    # Yanından geçen aracın izi park etmiş aracın plakasını alsaydı çıkınca
+    # onun biletini kapatırdı: son hareketi DEVIR_HAREKET_SN'den eskiyse yok.
+    t, s, eski = _devir_sahnesi(takip.DEVIR_HAREKET_SN + 3.0)
+    cikti = [o for o in s.olaylar if o.tur == "CIKTI"]
+    assert len(cikti) == 1 and cikti[0].iz.gecis is not eski.gecis, s.olaylar
+    assert cikti[0].iz.gecis.oylama.karar().eminler == []
+
+
+def test_plaka_devri_gorunen_izden_olmaz():
+    # Az önce park eden aracın yanından başka bir araç geçip çıktı: plakalı
+    # iz hâlâ görülüyor — o başka bir araçtır, plakası geçmez.
+    t, s, eski = _devir_sahnesi(2.4, kalir=True)
+    cikti = [o for o in s.olaylar if o.tur == "CIKTI"]
+    assert len(cikti) == 1 and cikti[0].iz.gecis is not eski.gecis, s.olaylar
+    assert cikti[0].iz.devir_adaylari == [eski], cikti[0].iz.devir_adaylari
+    assert eski in t.izler
+
+
+def test_plaka_devri_gorunen_izden_hizli_cikista_olmaz():
+    # Aynısı, ama çıkış kararı yeni iz doğduktan DIKIS_SN dolmadan verilmiş
+    # olsun (kapının yanında doğan iz): "sonra görüldü" süresi engel değil —
+    # hâlâ görülen izi yalnızca "görülüyor" kuralı korur (mutasyon, 30.11).
+    t, s, eski = _devir_sahnesi(2.4, kalir=True)
+    z = [o for o in s.olaylar if o.tur == "CIKTI"][0].iz
+    assert z.devir_adaylari == [eski] and eski.durum == "izleniyor" and eski.kacirma == 0
+    kendi = z.gecis
+    z.plaka_yazildi = z.devraldi = False
+    eski.son_mono = z.dogum_mono + 1.0                 # DIKIS_SN içinde
+    t._plaka_devri(z)
+    assert z.gecis is kendi and not z.devraldi and eski in t.izler
+
+
+def test_plaka_devri_iki_aday_varsa_olmaz():
+    t, s, eski = _devir_sahnesi(2.4, ikinci=True)
+    z = [o for o in s.olaylar if o.tur == "CIKTI"][0].iz
+    assert len(z.devir_adaylari) == 2, z.devir_adaylari
+    cikti = [o for o in s.olaylar if o.tur == "CIKTI"]
+    assert len(cikti) == 1 and cikti[0].iz.gecis is not eski.gecis, s.olaylar
+    assert cikti[0].iz.gecis.oylama.karar().eminler == []
+
+
+# ------------------------------------------------------ 1.4.8 N3 (30.11) --
+
+def _kuyruk_sahnesi(geri: bool = False, bekle_sn: float = 0.0, park_sn: float = 0.0):
+    """
+    30.11 19:52 (sarı araç, beyaz 35EC8009'un hemen ardından): plakası emin
+    okunan araç kapıya doğru hızla iniyor, kapının hemen üstünde izi düşüyor
+    (kare başına çok yol, sol kenar); bir sonraki karede kapı alanında tek
+    karelik plakasız yeni iz doğuyor (iz 180, TEK_KARE) — sonra hiçbir şey.
+    `geri`: araç kapıya YAKLAŞMIYOR (kapının üstünde yana gidiyor; aynı son yer). `bekle_sn`: iz düştükten
+    sonra kuyruğa kadar boş kareler. `park_sn`: son yerinde bu kadar durur.
+    """
+    t = takip.Takipci(EN, BOY, KAPI, yeni_gecis=_OyGecis, yaz=_yaz_oy)
+    s = _isin(Sahne(t))
+    bas, son = ((-200, 220), (100, 220)) if geri else ((1000, 50), (250, 150))
+    s.kare([_arac(*bas)]).bekle(1.2, [_arac(*bas)])
+    _yol(s, bas, son, adim=7, plaka_ile=True)
+    if park_sn:
+        s.bekle(park_sn, [_arac(*son)])
+    eski = [z for z in t.izler if z.gecis.oylama.karar().eminler]
+    assert len(eski) == 1, [(z.id, z.kutu) for z in t.izler]
+    if bekle_sn:
+        s.bekle(bekle_sn, [])
+    # Kuyruk: kapı alanında, sol kenarda kadrajdan taşmış küçük kutu (alan
+    # oranı DIKIS_ALAN'ın 0.4'ünün altı — izci onu eski ize dikmez), tek kare.
+    s.kare([_arac(0, 450, 140, 150)])
+    s.bekle(8.0, [])
+    return t, s, eski[0]
+
+
+def test_kuyruk_kapidan_cikista_plakayi_alir():
+    # 1.4.8 N3: kapının üstünde düşen emin plakalı izin plakasını kapıda doğan
+    # tek karelik kuyruk alır; olay ÇIKTI (bilet kapanır), kart yok, eski iz
+    # içeride sorusu sormaz.
+    # Eski izin "içeride" kararı kuyruğunkini bekler (yoksa önce düşerdi):
+    # kuyruk plakayı alınca eski iz biter, içeride sorusu hiç gitmez.
+    t, s, eski = _kuyruk_sahnesi()
+    assert [o.tur for o in s.olaylar] == ["CIKTI"], s.turler()
+    z = s.olaylar[0].iz
+    assert z is not eski and z.gecis is eski.gecis, (z, eski)
+    assert [e.metin for e in z.gecis.oylama.karar().eminler] == ["34PJY918"]
+    assert z.plaka_devri == eski.id
+    assert eski not in t.izler and not any(p[5] is eski.gecis for p in t.park)
+
+
+def test_kuyruk_kapiya_yaklasmayan_izden_almaz():
+    # Kapıya doğru gitmeyen aracın plakası kapıda beliren kuyruğa geçmez.
+    t, s, eski = _kuyruk_sahnesi(geri=True)
+    assert "CIKTI" not in s.turler(), s.turler()
+    assert all(o.iz.gecis is not eski.gecis for o in s.olaylar if o.tur != "ICERIDE"), s.olaylar
+
+
+def test_kuyruk_dikis_suresinden_sonra_almaz():
+    t, s, eski = _kuyruk_sahnesi(bekle_sn=takip.DIKIS_SN + 0.6)
+    assert "CIKTI" not in s.turler(), s.turler()
+
+
+def test_kuyruk_uzun_park_etmis_aractan_almaz():
+    t, s, eski = _kuyruk_sahnesi(park_sn=takip.DEVIR_HAREKET_SN + 3.0)
+    assert "CIKTI" not in s.turler(), s.turler()
+
+
+def test_kuyruk_iki_aday_varsa_almaz():
+    # Aynı karede iki aday: hangisi olduğu bilinmez — bugünkü gibi sessiz.
+    t, s, eski = _kuyruk_sahnesi()
+    z = s.olaylar[0].iz
+    ikinci = takip.Iz(999, "arac", eski.kutu, takip.Olcum(0, z.dogum_mono, T0, None, None, [], []),
+                      _OyGecis(), "yard", False)
+    z.kuyruk_adaylari = [eski, ikinci]
+    z.plaka_yazildi = z.devraldi = False
+    kendi = _OyGecis()
+    z.gecis = kendi
+    t.izler.append(eski)
+    eski.durum = "kayip"
+    t._plaka_devri(z, kuyruk=True)
+    assert z.gecis is kendi and not z.devraldi
+
+
+def test_bolum_karesi_uzun_yasayan_izde_son_hareketten():
+    # 1.4.8 N2 (29.11 21:16, iz 2989: 18:43'ten beri yaşayan iz; kartın
+    # fotoğrafı ömrün en iyi karesi — oradan önce geçmiş MAVİ bir araç; çıkan
+    # siyah sedandı). Plakasız kartın fotoğrafı son hareket bölümünün en iyi
+    # karesi; ömrün en iyisi eşik için aynen.
+    s = _isin(Sahne(_takipci()))
+    s.kare([_arac(900, 150, skor=0.95)])
+    ilk = s.no
+    s.bekle(3.0, [_arac(900, 150, skor=0.6)])
+    _yol(s, (900, 150), (60, 600), adim=10, skor=0.7)
+    hareket = range(s.no - 10, s.no + 1)
+    s.bekle(6.0, [])
+    o = [o for o in s.olaylar if o.tur == "CIKTI"][0]
+    g = o.iz.gecis
+    assert g.arac_max == 0.95 and int(g.arac_kirpik[0, 0, 0]) == ilk, g.arac_kirpik[0, 0, 0]
+    assert int(g.bolum_kirpik[0, 0, 0]) in hareket, (g.bolum_kirpik[0, 0, 0], list(hareket))
+
+
+
+def test_f6_arac_yakini():
+    # 1.4.8 F6: iz kutusu + %10, tam çözünürlükten (iki boyutun oranı); kadraja
+    # kırpılır; uzun kenar en çok YAKIN_EN_COK.
+    kirpik = np.zeros((100, 200, 3), np.uint8)
+    tam = np.zeros((300, 600, 3), np.uint8)
+    tam[:, :, 0] = np.arange(600, dtype=np.uint16)[None, :] % 256
+    y = takip.arac_yakini(tam, (50, 20, 150, 70), kirpik)
+    assert y.shape[:2] == (180, 360), y.shape          # (40..160)×3, (15..75)×3
+    assert int(y[0, 0, 0]) == 120, int(y[0, 0, 0])
+    # Tam yoksa kırpıntıdan.
+    assert takip.arac_yakini(None, (50, 20, 150, 70), kirpik).shape[:2] == (60, 120)
+    # Kenarda kırpılır.
+    assert takip.arac_yakini(tam, (0, 0, 40, 30), kirpik).shape[:2] == (99, 132)
+    # Büyükse küçültülür.
+    buyuk = np.zeros((1600, 3200, 3), np.uint8)
+    y = takip.arac_yakini(buyuk, (0, 0, 200, 50), kirpik)
+    assert max(y.shape[:2]) == takip.YAKIN_EN_COK, y.shape
+    assert takip.arac_yakini(tam, (10, 10, 10, 10), kirpik) is None
+    assert takip.arac_yakini(tam, None, kirpik) is None
+
+
+def test_f6_plakasiz_aracin_yakin_plani():
+    # İzci araç karesini (plakasız kartın fotoğrafı) yazarken yakın planını da
+    # aynı kareden keser — Olcum.tam'dan.
+    t = _takipci()
+    s = _isin(Sahne(t))
+    tam = np.full((BOY * 2, EN * 2, 3), 7, np.uint8)
+    s.no += 1
+    s.mono += 0.3
+    a = _arac(900, 100)
+    o = takip.Olcum(s.no, s.mono, T0 + dt.timedelta(seconds=s.mono - 100.0),
+                    np.zeros((BOY, EN, 3), np.uint8), np.zeros((120, 160), np.uint8), [a], [],
+                    tam=tam)
+    t.guncelle(o)
+    z = [z for z in t.izler if z.durum != "bitti"][0]
+    for ad in ("arac_yakin", "bolum_yakin"):
+        y = getattr(z.gecis, ad, None)
+        assert y is not None and y.shape[:2] == (480, 720) and int(y[0, 0, 0]) == 7,             (ad, None if y is None else y.shape)
+
 
 if __name__ == "__main__":
     # 1.4.5 C: `TAKIP_BYTE_ESLES=0 python test_takip.py` — bütün testler

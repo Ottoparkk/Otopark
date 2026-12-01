@@ -9,7 +9,6 @@ import {
   useKasaHareketleri,
   useRaporGunluk,
   useOnayOzet,
-  useVardiyaTalepleri,
   useIptalTalepleri,
   useRaporOzet,
   useTumVardiyalar,
@@ -113,12 +112,8 @@ export default function Finans() {
   // still waiting for a decision is outstanding today whichever window is
   // selected, and hiding it behind "Bugün" is how it would be forgotten.
   const onay = useOnayOzet()
-  // A waiting till close has no other signal anywhere in the app: without it
-  // here the operator is standing at a shift that will not close, and the
-  // Yönetici has no reason to open the screen that would close it.
-  const { data: vardiyaTalep = [] } = useVardiyaTalepleri()
-  // Same reasoning for Personel's ticket-cancel requests (050): the ticket
-  // stays open until someone decides, so the request must be seen.
+  // Personel's ticket-cancel requests (050): the ticket stays open until
+  // someone decides, so the request must be seen.
   const { data: iptalTalep = [] } = useIptalTalepleri()
 
   /**
@@ -144,14 +139,12 @@ export default function Finans() {
 
   const ciro = ozet.data?.ciro_kurus ?? 0
 
-  // Three queues behind one card. The figure stays the collections total — a
-  // shift close or a ticket cancel has no amount of its own — so the caption
-  // is what has to carry the other two.
+  // Two queues behind one card. The figure stays the collections total — a
+  // ticket cancel has no amount of its own — so the caption carries it.
   const tahsilatAdet = onay.data?.adet ?? 0
-  const onayBekleyen = tahsilatAdet > 0 || vardiyaTalep.length > 0 || iptalTalep.length > 0
+  const onayBekleyen = tahsilatAdet > 0 || iptalTalep.length > 0
   const onayAlt = onayAltYazisi({
     tahsilat: tahsilatAdet,
-    vardiya: vardiyaTalep.length,
     iptal: iptalTalep.length,
   })
 

@@ -284,7 +284,8 @@ export function sonGonderimMi(baslik: string | null | undefined): boolean {
  * the exceptions screen. A copy: the caller still needs the original.
  */
 export function hamFotosuz(govde: Record<string, unknown>): Record<string, unknown> {
-  const { foto_base64: _foto, foto_kanit_base64: _kanit, ...kalan } = govde
+  // 101: the car close-up (`foto_yakin_base64`) is a photo too.
+  const { foto_base64: _foto, foto_kanit_base64: _kanit, foto_yakin_base64: _yakin, ...kalan } = govde
   return kalan
 }
 
@@ -554,6 +555,29 @@ export function kameraFotoYolu(islemId: string | null | undefined): string | nul
   if (typeof islemId !== 'string') return null
   const id = islemId.trim().toLowerCase()
   return UUID_DESENI.test(id) ? `kamera/${id}.jpg` : null
+}
+
+/**
+ * 101 (bridge 1.4.8 F6): where the car close-up is stored, next to the scene
+ * photo — `kamera/<islem_id>-yakin.jpg`, exactly what `kamera_foto_bagla`
+ * accepts as `p_yakin`. Same rule: no UUID, no path.
+ */
+export function kameraYakinYolu(islemId: string | null | undefined): string | null {
+  const yol = kameraFotoYolu(islemId)
+  return yol ? yol.replace(/\.jpg$/, '-yakin.jpg') : null
+}
+
+/** An event's stored photos: the scene, and the car close-up when it came. */
+export type KanitFotolari = { sahne: Uint8Array; yakin: Uint8Array | null }
+
+/**
+ * 101: the scene photo and the car close-up, each decoded by `kanitFotoCoz`
+ * (same limits). No scene, no photos at all — a close-up alone has nothing
+ * to sit next to; a bad close-up costs only the close-up. Never throws.
+ */
+export function kanitFotolari(sahneB64: unknown, yakinB64: unknown): KanitFotolari | null {
+  const sahne = kanitFotoCoz(sahneB64)
+  return sahne ? { sahne, yakin: kanitFotoCoz(yakinB64) } : null
 }
 
 /**

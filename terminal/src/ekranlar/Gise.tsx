@@ -10,8 +10,9 @@ import { listeUcretMetni } from '../../../src/features/gise/yikama'
 import { anlasmaBittiUyarisi } from '../../../src/features/gise/anlasma'
 import { ICERIDE_SAYFA, icerideGorunen } from '../../../src/features/gise/iceride'
 import { fisAdaylari } from '../../../src/features/fis/fisIste'
+import { girisKapaliSeridi } from '../../../src/features/gise/kameraSeridi'
 import { ODEME_DURUM_ETIKET, ODEME_ETIKET, type AcikBilet, type Kaynak } from '../../../src/lib/types'
-import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeYikama } from '../simgeler'
+import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeUyari, SimgeYikama } from '../simgeler'
 import { Bilgi, Ekran, Geri, Hata, Kart, Rozet, useYukle } from '../parcalar'
 import { benKimim, type Ben } from '../oturumIslem'
 import {
@@ -23,6 +24,7 @@ import {
   girisFisleri,
   icerideAra,
   gunlukOzet,
+  kameraGirisiKapali,
   terkEsikSaat,
   vardiyamId,
   type CikanBilet,
@@ -135,6 +137,8 @@ export function Gise({ s, git }: EkranOzellik) {
   }
 
   const ozet = useYukle(() => gunlukOzet(s), [], 30000)
+  // 099 N3 (owner 30.11): camera input off → the main app's Personel strip.
+  const kameraKapali = useYukle(() => kameraGirisiKapali(s), [], 60000)
   const istisna = useYukle(() => acikIstisnaSayisi(s), [], 60000)
   const iceride = useYukle(() => acikBiletler(s, ''), [])
   const esik = useYukle(() => terkEsikSaat(s), [], 600000)
@@ -187,6 +191,7 @@ export function Gise({ s, git }: EkranOzellik) {
     >
       <p class="serit">{ben ? `Vardiyada: ${ben.ad_soyad}` : 'Vardiya'}</p>
       <Hata metin={benHata} />
+      <KameraSeridi serit={girisKapaliSeridi(kameraKapali.veri)} />
       {o && (
         <Kart ton="marka">
           <p class="kart-baslik">Doluluk</p>
@@ -450,5 +455,18 @@ function CikanSatir({
         </span>
       </span>
     </button>
+  )
+}
+
+/** The main app's camera strip (Gise.tsx SeritKutusu): warning icon + one line. */
+function KameraSeridi({ serit }: { serit: { metin: string } | null }) {
+  if (!serit) return null
+  return (
+    <Kart ton="uyari">
+      <div class="yan-yana" role="status">
+        <SimgeUyari boyut={20} />
+        <p class="esnek kalin">{serit.metin}</p>
+      </div>
+    </Kart>
   )
 }

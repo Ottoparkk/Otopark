@@ -1,13 +1,14 @@
 /**
- * Onay ekranı — the pure parts: decided Vardiya / Bilet iptali requests read
- * back from `audit_log`, which card is open first, and the caption of the
- * Finans "Onay" card.
+ * Onay ekranı — the pure parts: decided Bilet iptali requests read back from
+ * `audit_log`, and the caption of the Finans "Onay" card.
  *
- * Why audit_log: a decided request leaves no row of its own — approving a
- * close closes the shift, rejecting it erases the request (035); the same is
- * true of ticket-cancel requests (050). The audit entry written inside the
+ * Why audit_log: a decided request leaves no row of its own — rejecting a
+ * ticket-cancel request erases it (050). The audit entry written inside the
  * same RPC is the only record of the decision, and it is Yönetici-only to
  * read (`audit_select`), which is exactly who sees this screen.
+ *
+ * Vardiya close requests (035) are gone from the screen (owner, 30.11): since
+ * 085 no screen can file one, so their old decisions are no longer cards.
  *
  * `detay` is jsonb written by SQL, so every field is checked rather than
  * trusted: an unexpected shape becomes null and the card shows a dash. It
@@ -16,13 +17,12 @@
  * No runtime imports (tests/kararlar.check.mjs imports this file directly).
  */
 
-export type KararTur = 'VARDIYA' | 'BILET_IPTAL'
+export type KararTur = 'BILET_IPTAL'
 export type KararSonuc = 'ONAY' | 'RET'
-export type OnayKategori = 'VARDIYA' | 'BILET' | 'BILET_IPTAL'
+export type OnayKategori = 'BILET' | 'BILET_IPTAL'
 
-/** The action names the RPCs write (035, 050). One place, so a typo cannot hide history. */
+/** The action names the RPC writes (050). One place, so a typo cannot hide history. */
 export const KARAR_AKSIYONLARI: Record<KararTur, Record<KararSonuc, string>> = {
-  VARDIYA: { ONAY: 'vardiya_kapatma_onay', RET: 'vardiya_kapatma_ret' },
   BILET_IPTAL: { ONAY: 'bilet_iptal_onay', RET: 'bilet_iptal_ret' },
 }
 
@@ -47,19 +47,14 @@ export interface Karar {
   karar_at: string
   /** Who decided; null if that profile is gone. */
   karar_veren: string | null
-  /** The shift or ticket the decision was about. */
+  /** The ticket the decision was about. */
   satir_id: string | null
   talep_eden: string | null
-  /** Bilet iptali only. */
   plaka: string | null
-  /** Bilet iptali: the requester's reason. */
+  /** The requester's reason. */
   sebep: string | null
   /** The Yönetici's reason for a rejection. */
   ret_sebep: string | null
-  /** Vardiya only: the counted cash. */
-  sayilan_kurus: number | null
-  /** Vardiya approval only: counted − expected. */
-  fark_kurus: number | null
 }
 
 function nesne(v: unknown): Record<string, unknown> {
@@ -70,11 +65,6 @@ function metin(v: unknown): string | null {
   if (typeof v !== 'string') return null
   const t = v.trim()
   return t === '' ? null : t
-}
-
-/** Integer kuruş only: a float or a string here means the row is not what we think. */
-function kurus(v: unknown): number | null {
-  return typeof v === 'number' && Number.isSafeInteger(v) ? v : null
 }
 
 function cozumle(action: string): { tur: KararTur; sonuc: KararSonuc } | null {
@@ -91,7 +81,6 @@ export function kararSatiri(r: AuditSatiri): Karar | null {
   const c = cozumle(r.action)
   if (!c) return null
   const d = nesne(r.detay)
-  const vardiya = c.tur === 'VARDIYA'
   return {
     id: String(r.id),
     tur: c.tur,
@@ -100,22 +89,17 @@ export function kararSatiri(r: AuditSatiri): Karar | null {
     karar_veren: r.actor ?? null,
     satir_id: r.row_id ?? null,
     talep_eden: metin(d.talep_eden),
-    plaka: vardiya ? null : metin(d.plaka),
-    // The two migrations use "sebep" for different things: in 035's reject it
-    // is the Yönetici's reason, in 050 it is always the requester's.
-    sebep: vardiya ? null : metin(d.sebep),
-    ret_sebep:
-      c.sonuc !== 'RET' ? null : vardiya ? metin(d.sebep) : metin(d.ret_sebep),
-    sayilan_kurus: vardiya ? kurus(d.sayilan) : null,
-    fark_kurus: vardiya && c.sonuc === 'ONAY' ? kurus(d.fark) : null,
+    plaka: metin(d.plaka),
+    // In 050 "sebep" is always the requester's; the Yönetici's is "ret_sebep".
+    sebep: metin(d.sebep),
+    ret_sebep: c.sonuc === 'RET' ? metin(d.ret_sebep) : null,
   }
 }
 
 /** Caption of the Finans "Onay" card: every queue that is waiting, by name. */
-export function onayAltYazisi(n: { tahsilat: number; vardiya: number; iptal: number }): string {
+export function onayAltYazisi(n: { tahsilat: number; iptal: number }): string {
   const parcalar: string[] = []
   if (n.tahsilat > 0) parcalar.push(n.tahsilat + ' tahsilat')
-  if (n.vardiya > 0) parcalar.push('vardiya kapatma')
   if (n.iptal > 0) parcalar.push(n.iptal + ' bilet iptali')
   if (parcalar.length === 0) return 'bekleyen yok'
   if (parcalar.length === 1) return parcalar[0] + ' bekliyor'

@@ -1,11 +1,15 @@
-// Onay ekranı — Vardiya ve Bilet iptali geçmişi (audit_log satırı → kart),
-// açılışta seçili kart ve Finans'taki "Onay" kartının alt yazısı.
+// Onay ekranı — Bilet iptali geçmişi (audit_log satırı → kart) ve Finans'taki
+// "Onay" kartının alt yazısı.
 //
 //   node tests/kararlar.check.mjs
 //
 // Gerçek dosyayı içe aktarır. audit_log.detay bir jsonb'dir: eski bir sürümün
 // yazdığı ya da elle düzeltilmiş bir satır beklenen biçimde olmayabilir.
 // Kural: tanınmayan alan sessizce null olur, ekran ASLA patlamaz.
+//
+// Vardiya kapatma isteği (035) 085'ten beri hiçbir ekrandan gönderilemiyor;
+// Onay'daki Vardiya kartı kalktı (sahip, 30.11). Eski vardiya kararı
+// satırları artık karta dönüşmez.
 import {
   KARAR_AKSIYONLARI,
   kararAksiyonu,
@@ -37,35 +41,11 @@ function satir(action, detay) {
 }
 
 // ---- 1. Aksiyon adları — migration'lardaki audit() çağrılarıyla birebir -----
-esit('aksiyon: vardiya onay', kararAksiyonu('VARDIYA', 'ONAY'), 'vardiya_kapatma_onay')
-esit('aksiyon: vardiya ret', kararAksiyonu('VARDIYA', 'RET'), 'vardiya_kapatma_ret')
 esit('aksiyon: iptal onay', kararAksiyonu('BILET_IPTAL', 'ONAY'), 'bilet_iptal_onay')
 esit('aksiyon: iptal ret', kararAksiyonu('BILET_IPTAL', 'RET'), 'bilet_iptal_ret')
-esit('aksiyon: iki tür', Object.keys(KARAR_AKSIYONLARI).length, 2)
+esit('aksiyon: tek tür (vardiya yok)', Object.keys(KARAR_AKSIYONLARI), ['BILET_IPTAL'])
 
 // ---- 2. Tam satırlar --------------------------------------------------------
-// 035 vardiya_kapatma_onayla
-esit(
-  'vardiya onay',
-  kararSatiri(
-    satir('vardiya_kapatma_onay', {
-      talep_eden: PER, beklenen: 150000, talep_beklenen: 150000, sayilan: 149000, fark: -1000,
-    }),
-  ),
-  {
-    id: '42', tur: 'VARDIYA', sonuc: 'ONAY', karar_at: AT, karar_veren: YON, satir_id: ROW,
-    talep_eden: PER, plaka: null, sebep: null, ret_sebep: null, sayilan_kurus: 149000, fark_kurus: -1000,
-  },
-)
-// 035 vardiya_kapatma_reddet — buradaki "sebep" RET sebebidir
-esit(
-  'vardiya ret',
-  kararSatiri(satir('vardiya_kapatma_ret', { talep_eden: PER, sayilan: 90000, sebep: 'Tekrar say' })),
-  {
-    id: '42', tur: 'VARDIYA', sonuc: 'RET', karar_at: AT, karar_veren: YON, satir_id: ROW,
-    talep_eden: PER, plaka: null, sebep: null, ret_sebep: 'Tekrar say', sayilan_kurus: 90000, fark_kurus: null,
-  },
-)
 // 050 bilet_iptal_onayla
 esit(
   'iptal onay',
@@ -74,7 +54,7 @@ esit(
   ),
   {
     id: '42', tur: 'BILET_IPTAL', sonuc: 'ONAY', karar_at: AT, karar_veren: YON, satir_id: ROW,
-    talep_eden: PER, plaka: '34ABC123', sebep: 'Yanlış giriş', ret_sebep: null, sayilan_kurus: null, fark_kurus: null,
+    talep_eden: PER, plaka: '34ABC123', sebep: 'Yanlış giriş', ret_sebep: null,
   },
 )
 // 050 bilet_iptal_reddet — "sebep" İSTEK sebebi, "ret_sebep" karar sebebi
@@ -87,31 +67,30 @@ esit(
   ),
   {
     id: '42', tur: 'BILET_IPTAL', sonuc: 'RET', karar_at: AT, karar_veren: YON, satir_id: ROW,
-    talep_eden: PER, plaka: '34ABC123', sebep: 'Yanlış giriş', ret_sebep: 'Araç içeride', sayilan_kurus: null, fark_kurus: null,
+    talep_eden: PER, plaka: '34ABC123', sebep: 'Yanlış giriş', ret_sebep: 'Araç içeride',
   },
 )
-
-// ---- 3. Bozuk / eksik satırlar asla patlamaz -------------------------------
-const BOS_VARDIYA = {
-  id: '42', tur: 'VARDIYA', sonuc: 'ONAY', karar_at: AT, karar_veren: YON, satir_id: ROW,
-  talep_eden: null, plaka: null, sebep: null, ret_sebep: null, sayilan_kurus: null, fark_kurus: null,
-}
-esit('detay null', kararSatiri(satir('vardiya_kapatma_onay', null)), BOS_VARDIYA)
-esit('detay yok', kararSatiri({ id: 42, actor: YON, action: 'vardiya_kapatma_onay', row_id: ROW, created_at: AT }), BOS_VARDIYA)
-esit('detay metin', kararSatiri(satir('vardiya_kapatma_onay', 'bozuk')), BOS_VARDIYA)
-esit('detay dizi', kararSatiri(satir('vardiya_kapatma_onay', [1, 2])), BOS_VARDIYA)
-esit('detay sayı', kararSatiri(satir('vardiya_kapatma_onay', 5)), BOS_VARDIYA)
+// Onay ekranında sebep yalnızca RET'te: onaylanmış iptalin ret_sebep'i olmaz.
 esit(
-  'kuruş: metin, ondalık, sonsuz, çok büyük → null',
-  kararSatiri(
-    satir('vardiya_kapatma_onay', { sayilan: '149000', fark: 10.5 }),
-  ).sayilan_kurus === null &&
-    kararSatiri(satir('vardiya_kapatma_onay', { fark: 10.5 })).fark_kurus === null &&
-    kararSatiri(satir('vardiya_kapatma_onay', { fark: Infinity })).fark_kurus === null &&
-    kararSatiri(satir('vardiya_kapatma_onay', { fark: 2 ** 60 })).fark_kurus === null,
-  true,
+  'iptal onay: ret_sebep yok sayılır',
+  kararSatiri(satir('bilet_iptal_onay', { ret_sebep: 'olmamalı' })).ret_sebep,
+  null,
 )
-esit('kuruş: sıfır geçerli', kararSatiri(satir('vardiya_kapatma_onay', { fark: 0 })).fark_kurus, 0)
+
+// ---- 3. Vardiya kararları artık kart değil -----------------------------------
+esit('vardiya onay → null', kararSatiri(satir('vardiya_kapatma_onay', { sayilan: 1, fark: 0 })), null)
+esit('vardiya ret → null', kararSatiri(satir('vardiya_kapatma_ret', { sebep: 'x' })), null)
+
+// ---- 4. Bozuk / eksik satırlar asla patlamaz -------------------------------
+const BOS_IPTAL = {
+  id: '42', tur: 'BILET_IPTAL', sonuc: 'ONAY', karar_at: AT, karar_veren: YON, satir_id: ROW,
+  talep_eden: null, plaka: null, sebep: null, ret_sebep: null,
+}
+esit('detay null', kararSatiri(satir('bilet_iptal_onay', null)), BOS_IPTAL)
+esit('detay yok', kararSatiri({ id: 42, actor: YON, action: 'bilet_iptal_onay', row_id: ROW, created_at: AT }), BOS_IPTAL)
+esit('detay metin', kararSatiri(satir('bilet_iptal_onay', 'bozuk')), BOS_IPTAL)
+esit('detay dizi', kararSatiri(satir('bilet_iptal_onay', [1, 2])), BOS_IPTAL)
+esit('detay sayı', kararSatiri(satir('bilet_iptal_onay', 5)), BOS_IPTAL)
 esit(
   'metin: boş / boşluk / sayı → null',
   [
@@ -128,13 +107,13 @@ esit('silinmiş aktör', kararSatiri({ ...satir('bilet_iptal_onay', {}), actor: 
 esit('satır kimliği yok', kararSatiri({ ...satir('bilet_iptal_onay', {}), row_id: null }).satir_id, null)
 esit('kimlik metin', kararSatiri({ ...satir('bilet_iptal_onay', {}), id: '7' }).id, '7')
 
-// ---- 4. Finans "Onay" kartı alt yazısı --------------------------------------
-esit('alt: boş', onayAltYazisi({ tahsilat: 0, vardiya: 0, iptal: 0 }), 'bekleyen yok')
-esit('alt: tahsilat', onayAltYazisi({ tahsilat: 3, vardiya: 0, iptal: 0 }), '3 tahsilat bekliyor')
-esit('alt: vardiya', onayAltYazisi({ tahsilat: 0, vardiya: 1, iptal: 0 }), 'vardiya kapatma bekliyor')
-esit('alt: iptal', onayAltYazisi({ tahsilat: 0, vardiya: 0, iptal: 2 }), '2 bilet iptali bekliyor')
-esit('alt: tahsilat + vardiya (eski metin aynı)', onayAltYazisi({ tahsilat: 3, vardiya: 1, iptal: 0 }), '3 tahsilat + vardiya kapatma')
-esit('alt: üçü', onayAltYazisi({ tahsilat: 3, vardiya: 1, iptal: 2 }), '3 tahsilat + vardiya kapatma + 2 bilet iptali')
+// ---- 5. Finans "Onay" kartı alt yazısı --------------------------------------
+esit('alt: boş', onayAltYazisi({ tahsilat: 0, iptal: 0 }), 'bekleyen yok')
+esit('alt: tahsilat', onayAltYazisi({ tahsilat: 3, iptal: 0 }), '3 tahsilat bekliyor')
+esit('alt: iptal', onayAltYazisi({ tahsilat: 0, iptal: 2 }), '2 bilet iptali bekliyor')
+esit('alt: ikisi', onayAltYazisi({ tahsilat: 3, iptal: 2 }), '3 tahsilat + 2 bilet iptali')
+// Eski çağıran hâlâ vardiya sayısı yollarsa metne girmez.
+esit('alt: vardiya sayılmaz', onayAltYazisi({ tahsilat: 0, iptal: 0, vardiya: 1 }), 'bekleyen yok')
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 process.exit(kalan === 0 ? 0 : 1)

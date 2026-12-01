@@ -24,9 +24,11 @@ import {
   kapaliCevabi,
   kartYazilamadiDurumu,
   kameraFotoYolu,
+  kameraYakinYolu,
   kameraGirisiKarari,
   kameraOkumaLogu,
   kanitFotoCoz,
+  kanitFotolari,
   koprudenOkunamadi,
   okumaHatasiKaydedilir,
   okumaSiniriKarari,
@@ -428,6 +430,27 @@ const birFazla = new Uint8Array(102401)
 birFazla.set(JPEG_BAS)
 esit('kanıt: 100 KB + 1 bayt reddedilir', kanitFotoCoz(Buffer.from(birFazla).toString('base64')), null)
 
+// --- Aracın yakın planı (101, köprü 1.4.8 F6) --------------------------------
+// Köprü sahne fotoğrafının yanında aracın tam çözünürlükten yakın planını da
+// gönderir (`foto_yakin_base64`, aynı sınır). `kamera/<islem_id>-yakin.jpg`
+// olarak yüklenir, kamera_foto_bagla'ya p_yakin ile verilir. Yakın plan
+// yalnızca sahne fotoğrafıyla birlikte: sahnesiz yakın plan bağlanacak yer
+// bulamaz.
+esit('yakın: yol', kameraYakinYolu(KIMLIK), `kamera/${KIMLIK}-yakin.jpg`)
+esit('yakın: büyük harfli kimlik küçültülür', kameraYakinYolu(KIMLIK.toUpperCase()), `kamera/${KIMLIK}-yakin.jpg`)
+esit('yakın: kimlik yok', kameraYakinYolu(null), null)
+esit('yakın: uuid değil', kameraYakinYolu('abc'), null)
+esit('yakın: üst klasöre çıkma', kameraYakinYolu(`../${KIMLIK}`), null)
+const ikiFoto = kanitFotolari(kucukJpeg, kucukJpeg)
+esit('yakın: ikisi de çözülür', [ikiFoto?.sahne?.length, ikiFoto?.yakin?.length], [10, 10])
+esit('yakın: bozuk yakın plan yalnızca yakın planı düşürür',
+  [kanitFotolari(kucukJpeg, '!!!!')?.sahne?.length, kanitFotolari(kucukJpeg, '!!!!')?.yakin], [10, null])
+esit('yakın: yakın plan yok', kanitFotolari(kucukJpeg, undefined)?.yakin, null)
+esit('yakın: sahne yoksa hiçbiri', kanitFotolari(null, kucukJpeg), null)
+esit('yakın: bozuk sahne, hiçbiri', kanitFotolari('!!!!', kucukJpeg), null)
+esit('yakın: 100 KB + 1 bayt yakın plan reddedilir',
+  kanitFotolari(kucukJpeg, Buffer.from(birFazla).toString('base64'))?.yakin, null)
+
 // Okuma hatası kaydı yalnızca köprünün SON denemesinde ve giriş / tek kapıda
 // yazılır (039) — fotoğraf da yalnızca o zaman: kayıt yoksa bağlanacak yer yok.
 esit('okuma hatası: giriş, son deneme', okumaHatasiKaydedilir('GIRIS', true), true)
@@ -482,6 +505,11 @@ esit(
   hamFotosuz({ cihaz: 'k', foto_base64: 'A', foto_kanit_base64: 'B' }),
   { cihaz: 'k' },
 )
+esit(
+  'ham: yakın plan da çıkarılır (101)',
+  hamFotosuz({ cihaz: 'k', foto_kanit_base64: 'B', foto_yakin_base64: 'C' }),
+  { cihaz: 'k' },
+)
 
 // Kaynağa bakış: depoya TEK yerden, sabit kovaya, üzerine yazmadan yüklenir;
 // bağlama TEK yerden yapılır ve yedi karar yolunun hepsinde çağrılır
@@ -493,6 +521,10 @@ esit('webhook: yükleme kova sabitiyle', yuklemeler.map((m) => m[1]), ['KANIT_FO
 esit('webhook: üzerine yazmaz (upsert: false)', yuklemeler.map((m) => /upsert:\s*false/.test(m[2])), [true])
 esit('webhook: kamera_foto_bagla tek yerden', (webhook.match(/'kamera_foto_bagla'/g) ?? []).length, 1)
 esit('webhook: fotoğraf yedi karar yolunda bağlanır', (webhook.match(/await kanitFotosunuBagla\(/g) ?? []).length, 7)
+esit('webhook: yakın plan şemada', /foto_yakin_base64:\s*z\.string\(\)/.test(webhook), true)
+esit('webhook: yakın plan kanitFotolari ile çözülür',
+  /kanit:\s*kanitFotolari\(\s*validated\.data\.foto_kanit_base64,\s*validated\.data\.foto_yakin_base64\s*\)/.test(webhook), true)
+esit('webhook: yakın plan p_yakin ile bağlanır', /p_yakin:\s*yakinYol/.test(webhook), true)
 
 // --- Köprü 1.3.0: plakayı köprü okur; emin değilse "okunamadı" der ----------
 // Köprü artık fotoğrafı okutmaz (foto_base64 göndermez), plakayı kendi okur.

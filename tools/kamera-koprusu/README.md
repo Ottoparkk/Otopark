@@ -337,7 +337,9 @@ every start).
 
 - A Windows computer on the same network as the camera. An old laptop is the
   best choice available: it has a screen for diagnosis and the UPS is already
-  inside it. The reader runs on the CPU (one thread); no GPU.
+  inside it. The models run on the Intel graphics through OpenVINO (log:
+  `modeller çalışıyor: GPU · YOLO11s`) and fall back to the CPU without it;
+  a working Intel graphics driver is the only GPU need.
 - The camera's username and password. **Not** its RTSP URL — the installer
   works that out.
 - Nothing else. The packaged build carries its own Python; only building the
@@ -460,6 +462,81 @@ ikinci gönderim, bilet 2 dakikadan eskiyse "çıkıyor" sayılır (para hareket
 etmez, yalnızca "Kapıda" işareti). Kamerayı araçların **geçtiği** noktaya
 çevirin; sıra beklenen ya da park edilen bir yeri hariç alanla dışarıda
 bırakın.
+
+**1.4.8 (1.4.7 saha kontrolü 28–29.11, sunucu 099 ile):**
+- **F1** — giriş iki ize bölünüp aynı plakanın emin çıkışı 60 sn içinde
+  gelirse (U dönüşü, 28.11 20:19) çıkış `ayni_iz_dondu` ile gider; kısa ikiz
+  parça eskisi gibi düşer.
+- **F3a** — tek karede iki kırpıntının da ≥0.95 okuduğu, izde başka ya da
+  benzer metin olmayan plaka `tek_kare_emin` işaretiyle kart olarak gider; 099 yalnızca ÇIKTI kartında,
+  o plakanın birebir tek açık bileti varsa çıkış yapar (Clio, 28.11 19:48).
+- **F3b** — iz yürürken kutusu yerinde duran plaka (park etmiş komşu araç;
+  izde tek plaka da olsa) düşer; kayıtta "yerinde duran plaka yok
+  sayıldı" satırı çıkar (plaka yazılmaz).
+- **F3c** — GİRDİ olayında tek görünümde okunan plaka 0.95 ile emin sayılır
+  (sahibin kararı 30.11; 35CLS67 11:07, 0.9894 kart olmuştu): bilet açılır,
+  kayıtta "girişte tek görünüm 0.95 ile emin sayıldı" satırı çıkar. Çıkış ve
+  personele giden olaylar 0.99'da (`PLAKA_TEK_ESIK`) kalır; iki farklı plaka
+  tek görünümle okunursa yine kart. Eşik ayardır (sahibin kararı 01.12):
+  `kopru-ortak.json`'da `PLAKA_GIRIS_TEK_ESIK`; `0.99` yazılıp köprü yeniden
+  başlatılınca kural kapanır (yeniden kurulum gerekmez). Üç yol (canlı izci,
+  `--plaka`, izcisiz) oylamayı `kopru.oylama_kur` ile kurar.
+- **F4** — en çok 2 görünümlük plakasız GİRDİ kart açmaz (19:18 insanlar).
+  099: aynı izin 5 dk içindeki plakasız giriş ve çıkışı iki kartı da çözer.
+- **F5** — klip olaydan en çok 15 sn önce başlar; 1 görünümlük, plaka kutusu
+  olmayan TEK_KARE'ye klip yok (klasör ~22 saatte doluyordu).
+- **F6** — gönderilen fotoğraf **aracın en büyük** göründüğü kare (iz
+  kutusunun alanı; eşitse plaka genişliği, sonra güven — sahibin kararı 01.12;
+  önceden en yüksek güvenli kare, çoğu zaman uzaktaki küçük araç). Emin
+  plakada yalnızca **o metnin** emin okunduğu karelerden seçilir — okuma ile
+  fotoğraf karışmaz. Plaka kutulu kartta da aynı kural; plakasız kartın karesi
+  değişmez (N2). Oylama, eşikler ve gönderimler aynı.
+  **Yakın plan** (101): seçilen karenin **tam çözünürlüklü** halinden araç
+  kutusu + %10 kesilir (uzun kenar ≤1280, ≤100 KB) ve `foto_yakin_base64`
+  olarak sahne fotoğrafıyla birlikte gider; uygulamada küçük foto yakın
+  plandır, dokununca sahne tam ekran açılır. Kesim yalnız kare yeni en iyi
+  olduğunda yapılır. Sıra: 101 → `kamera-webhook` → bu köprü (eski webhook
+  yakın planı tanımaz, base64'ü `ham_yanit`'a yazar).
+- **F7** — aynı izin ikinci mesajı ilk mesajın fotoğrafını yeniden göndermez
+  (sahibin kararı 01.12; 35HIZ21: 04:54 içeride sorusu ile 04:59 ÇIKTI
+  bayt bayt aynı fotoğrafı taşıdı, giriş ve çıkış fotoğrafı aynıydı). Mesaj
+  gerçekten gönderilince (`iz_gonder`, `iceride_sor` → `foto_gonderildi`)
+  fotoğraf seçimi baştan başlar: sonraki mesajın fotoğrafı o metnin bundan
+  sonraki emin karelerinden en büyük araç; yoksa aracın son karesi (yakın
+  plansız). `iz_karari` yan etkisiz kalır; oylama değişmez.
+- **N1** — emin plakalı iz kaybolduğu anda, yerinde doğan plakasız araç izi o
+  plakayı devralır (tek aday varsa; 29.11 22:54 34PJY918).
+- **N2** — plakasız kartın fotoğrafı izin ömrü boyunca değil son hareket
+  bölümünün en iyi karesidir (29.11 21:16, 2,5 saatlik iz mavi aracı gösterdi).
+- **N3** — kapının hemen üstünde izi düşen, kapıya doğru yürüyen emin plakalı
+  aracın plakasını kapıda doğan plakasız kuyruk (tek kare, kapıda kaybolan ya
+  da çıkan iz) alır; olay ÇIKTI olur, bilet kapanır, kart yok (30.11 19:52:
+  sarı araç beyaz aracın hemen ardından çıktı, kuyruğu kadraj kenarında yarıya
+  indi, izci dikmedi, bilet açık kaldı). Aday dikişin uzaklığında (alan oranı
+  aranmaz), DIKIS_SN içinde görülmüş, tek olmalı; değilse bugünkü gibi
+  sessiz. Eski izin "içeride" kararı kuyruğunkini bekler.
+- **N4** — park etmiş aracın plakası önünden geçen başka aracın kutusunda
+  okunursa o araca verilmez (01.12 13:47, 09 ATM 856: kamyon kapının yanında
+  park etmiş Clio'nun plakasını okudu; GİRDİ'si Clio'nun biletini kapatıp
+  1 dakikalık bilet açtı). Başka izin (canlı ya da kayıp) emin plakası o izde
+  yerinde durduysa (en az 3 konum, bir plaka genişliği içinde) ve bu izdeki
+  okumalarının en az yarısı o yerdeyse kapı olayının oyundan düşer; kayıtta
+  "park etmiş başka izin plakası yok sayıldı" satırı çıkar (plaka yazılmaz).
+  F3b'den farkı: kamyon okurken duruyordu. Yanılırsa araç kart olur.
+- **N5** — içeride sorusu yalnızca olaydan önceki `PLAKA_ICERIDE_TAZE_SN`
+  (60) saniyede okunmuş plakayla sorulur (01.12 11:59, 35TN088: araç 11:54'te
+  çıkmıştı, eski park izi 5 dk sonra onun plakasıyla içeride sordu ve yanlış
+  `iceride_goruldu_at` yazıldı). Değilse sorulmaz; kayıtta "içeride sorusu
+  sorulmadı — plaka eskiden okunmuştu" satırı çıkar. Kapı olayları değişmez.
+- **N6** — F3b'nin aynası: iz yerinde dururken kutusu yürüyen plaka (önünden
+  geçen başka araç) o izin değildir (01.12 15:19: RAV4 35CIC495 park etmiş
+  Opel 35DGJ457'nin hemen önünden çıktı; Opel'in izi RAV4'ün plakasını taşıdı,
+  15:21 / 15:25'te yanlış içeride sorusu ve bilet, 15:39'da Opel çıkarken iki
+  plakalı kart, RAV4 tahmini ve fotoğrafıyla). En az 3 konum, plaka en az 1,5
+  plaka genişliği yürümüş, iz bunun en çok %20'si kadar; kayıtta "yerinde
+  duran izde geçen plaka yok sayıldı" satırı çıkar (plaka yazılmaz). İki
+  plakalı kart yine olursa tahmini **en son okunan** plaka, fotoğrafı plakasız
+  kart gibi son hareket bölümünün karesidir (çıkan araç).
 
 **1.4.7 (28.11 teşhisi, sunucu 090 ile):**
 - **F1** — eşik altı okumanın tahmin güveni iki kırpıntının **düşüğü** (teşhis
@@ -647,6 +724,37 @@ hiç açılmaz ve `SIFRE_RED_BEKLEME_SN` (10 dk) beklenir — en çok 10 dakikad
 başarısız giriş. Kalıcı durmaz: başkasının yol açtığı kilit de aynı cevabı
 verir ve kilit bitince şerit kendiliğinden dönmeli. Başka her kopmada bekleme
 3 sn'den 60 sn'ye katlanır, ilk iyi karede sıfırlanır.
+
+#### Tam denetim (`denetim.ps1`, 30.11 Windows 11 geçişi)
+
+`--durum` yalnızca köprüye bakar. `denetim.ps1` köprünün ihtiyaç duyduğu her
+şeye bakar:
+- Windows sürümü;
+- Akıllı Uygulama Denetimi ve Defender;
+- görevin XML değerleri;
+- süreç, `--durum` ve `--plaka-sina`;
+- Intel grafik sürücüsü;
+- Ethernet sabit IP'si ve RTSP 554;
+- internet, DNS ve HTTPS;
+- saat dilimi ve sunucuya göre saat farkı;
+- prizdeki uyku / kapak ayarları;
+- disk;
+- beklenmedik kapanmalar ve çökmeler;
+- günlük işaretleri.
+
+Ayrıca `-Gun` / `-Pencereler` / `-Plaka` için klipleri, plaka kırpıklarını ve
+günlük satırlarını kanıt olarak toplar. Hiçbir şeyi değiştirmez ve silmez.
+Sırlar `***` olur (`test_denetim.py`).
+
+Dosya Masaüstüne konur; OtoparkKamera klasörüne **konmaz**, çünkü o klasördeki
+yabancı bir dosya, kurulumun izin kilidini atlatır. Yönetici terminalinde:
+
+```
+powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\Desktop\denetim.ps1"
+```
+
+Sonuç `Desktop\otopark-denetim-<tarih>\` klasörüne yazılır: `rapor.txt` Not
+Defteri'nde açılır, `kanit\` klasörü ve gönderilecek zip de oradadır.
 
 ### Kayıtlar
 
@@ -910,7 +1018,9 @@ numbers that must be valid, or the bridge stops at start (and `durum` says so).
 | `PLAKA_BUL` | `1` | `0` switches local reading off: every car-sized pass goes to staff. |
 | `PLAKA_BUL_ESIK` | `0.30` | Plate finder score floor. |
 | `PLAKA_OKU_ESIK` | `0.95` | Both crops' lowest character probability must reach this. |
-| `PLAKA_TEK_ESIK` | `0.99` | A plate seen in only one view counts as sure only at this. |
+| `PLAKA_TEK_ESIK` | `0.99` | A plate seen in only one view counts as sure only at this. Since 1.4.8 (F3c, owner 30.11) a GİRDİ uses `PLAKA_GIRIS_TEK_ESIK` instead; exits and staff events keep this value. |
+| `PLAKA_GIRIS_TEK_ESIK` | `0.95` | 1.4.8 F3c (owner 30.11; a setting since 01.12): on a GİRDİ (not a staff event) a plate seen in only one view counts as sure at this, and a ticket opens; the log says `girişte tek görünüm 0.95 ile emin sayıldı`. To turn the rule off on site, write `0.99` (same as `PLAKA_TEK_ESIK`) and restart the bridge; no reinstall. A bad value falls back to 0.95 with a warning line. |
+| `PLAKA_ICERIDE_TAZE_SN` | `60` | 1.4.8 N5 (01.12): an "içeride" question is sent only with a plate read in the last this-many seconds before the event (an old parked track whose car has left must not ask). The log says `içeride sorusu sorulmadı — plaka eskiden okunmuştu`. To turn the rule off, write `86400` and restart the bridge. Valid: above 0, at most 86400; a bad value falls back to 60 with a warning line. |
 | `PLAKA_IPLIK` | `2` | Threads for the plate reader and the vehicle finder **on the CPU** (since 1.4.2 only the CPU set uses it). 1.3.2: on the site laptop (8 logical processors) a frame took 410 ms with 1, 268 ms with 2, 241 ms with 4 — 2 takes most of the gain and leaves cores for the camera stream. |
 | `HIZLANDIRICI` | `GPU` | 1.4.2: run the three models on the Intel GPU (OpenVINO). The GPU self-test runs **without** a CPU fallback, so a broken GPU can't pass it on the CPU and be reported as "GPU". If the GPU is missing or fails its self-test the bridge starts on the CPU set (1.4.1: onnxruntime + YOLOX-tiny). While running, a GPU error is retried **3 times**; only then that model moves to the CPU and the same frame is measured there. **Every 30 s** while anything is on the CPU, a short background job opens a fresh GPU connection, self-tests all three models and hands them back (log: `grafik işlemcisi geri geldi`). If the GPU stays lost for **10 min**, the bridge restarts itself at a quiet moment (no car being tracked) — at most once an hour (`grafik işlemcisi için köprü yeniden başlatılıyor`). `--durum` warns after 1 h on the CPU. `CPU` = always 1.4.1's set, no retries. |
 | `ARAC_MODEL` | `otomatik` | 1.4.2: the vehicle model on the GPU — `yolo11s`, `tiny`, or `otomatik` (= YOLO11s 640 since 2026-11-13; a profile still marked as a placeholder would fall back to tiny). The CPU set is always tiny. |
@@ -924,7 +1034,7 @@ numbers that must be valid, or the bridge stops at start (and `durum` says so).
 | `ARAC11_KART_ESIK` | empty | 1.4.6 B (owner 25.11): YOLO11s only. A plateless GİRDİ / ÇIKTI / KAPIDA_KAYBOLDU / TEK_KARE event becomes a staff card only at vehicle score ≥ **0.75** (`arac.YOLO11S.kart_esik`; below it the log line names the score and no card goes). A motorcycle keeps `ARAC11_MOTO_ESIK` (0.70). The tracker's birth score is unchanged. Empty = 0.75; `0.30` = rule off. |
 | `IKIZ_SN` | `25` | 1.4.6 C (owner 25.11): a plateless KAPIDA_KAYBOLDU track with no plate guess, born ≤ 25 s after a handled GİRDİ / ÇIKTI was last seen, is that car's twin — dropped like a `TEK_KARAR` piece (`…_emildi.avi`). `0` = 1.4.5 (only the 2-s head / tail). No effect with `TEK_KARAR=0`. |
 | `PLAKA_KIRPIK` | `1` | 1.4.6 L (owner 25.11): for every staff card the best plate crop (full resolution, JPEG) is kept on this computer only, in `%PROGRAMDATA%\Otopark\plaka-kirpik`, named like the clips (`YYYY-MM-DD_HH-MM-SS_iz{N}_{OLAY}_{islem8}.jpg`, never the plate), `KLIP_GUN` days, at most 200 MB, never overwritten, never uploaded. `0` = none. Every decision also logs one `plaka teşhisi:` line (why the plate was not sent: `bulunmadı`, `kenara değiyor`, `dar/geniş uyuşmadı`, `0.95 altı`, `tek görünüm`, `çok plaka`; widest box px, best confidence — never the plate text). |
-| `KLIP` | `0` | 1.4.3 (1d, owner's choice 17.11): `1` records a short video of every direction-unknown event (TEK_KARE, KAPIDA_KAYBOLDU, ESKI_GIRDI — including sure plates sent without a direction, and edge pieces counted as part of a car) and, since 1.4.4 (owner's choice 21.11), of every staff card (a tracked GİRDİ / ÇIKTI / KAPISIZ with no sure plate) and of every ÇIKTI, including a sure plate that closed a ticket (owner 21.11: check night exits from the clips); only a sure-plate GİRDİ gets no clip: the crop, about 5 frames/s, from 5 s before the car was first seen (at most 60 s back) to 5 s after the event, with the Istanbul time in the corner. Files go to `C:\ProgramData\Otopark\klipler\`, named `2026-11-18_22-26-05_iz368_KAPIDA_KAYBOLDU_ab12cd34.avi` (time, track, event, the first 8 characters of the sent `islem_id` — the same as the log's `gönderildi -> ab12cd34`; `gonderimyok` if nothing was sent, `emildi` if the piece was absorbed). The plate is never in the name or the log, but it is visible in the video: the clips stay on this computer only, are never sent, and are deleted after 7 days (oldest first above 2 GB; nothing is written while the disk has less than 5 GB free) — a deliberate exception, chosen by the owner, to the outbox's "only until sent" rule. Clips still waiting when the bridge stops are lost. Open them with VLC. Uses about 30–65 MB of RAM (busier pictures take more) and ~15 ms of CPU per second. Tracking only. |
+| `KLIP` | `0` | 1.4.3 (1d, owner's choice 17.11): `1` records a short video of every direction-unknown event (TEK_KARE, KAPIDA_KAYBOLDU, ESKI_GIRDI — including sure plates sent without a direction, and edge pieces counted as part of a car) and, since 1.4.4 (owner's choice 21.11), of every staff card (a tracked GİRDİ / ÇIKTI / KAPISIZ with no sure plate) and of every ÇIKTI, including a sure plate that closed a ticket (owner 21.11: check night exits from the clips); only a sure-plate GİRDİ gets no clip: the crop, about 5 frames/s, from 5 s before the car was first seen (at most 15 s back since 1.4.8; 60 s before) to 5 s after the event, with the Istanbul time in the corner. Files go to `C:\ProgramData\Otopark\klipler\`, named `2026-11-18_22-26-05_iz368_KAPIDA_KAYBOLDU_ab12cd34.avi` (time, track, event, the first 8 characters of the sent `islem_id` — the same as the log's `gönderildi -> ab12cd34`; `gonderimyok` if nothing was sent, `emildi` if the piece was absorbed). The plate is never in the name or the log, but it is visible in the video: the clips stay on this computer only, are never sent, and are deleted after 7 days (oldest first above 2 GB; nothing is written while the disk has less than 5 GB free) — a deliberate exception, chosen by the owner, to the outbox's "only until sent" rule. Clips still waiting when the bridge stops are lost. Open them with VLC. Uses about 30–65 MB of RAM (busier pictures take more) and ~15 ms of CPU per second. Tracking only. |
 | `PARK_GORUNUR` | `0` | 1.4.3 (owner 19.11): `1` lets the two models see the WHOLE crop rectangle on tracking frames, including what is outside the blue crop area (`KIRPMA_ALAN`); the motion trigger and the 1.3.4 fallback rule (`TAKIP=0`, or tracking switched off) stay masked. 1.4.5 (owner 22.11): the clips, and while tracking the stored photo, are unmasked too, so a car outside the blue is no longer hidden behind the grey. Why: a car that drove through a grey part vanished and came back as a new track, and its plate was "cut" at the grey edge (the half-seen plates of 18–19.11). Events come only from tracks whose bottom-centre point has been in the blue area or the yellow gate; a track that never was gives no event, no `iz kararsız bitti` line, and asks for model frames only while it is clearly moving. The 1.4.1 speed rule and the 1.4.2 A4 rule apply only to tracks born in that zone (a parked car outside that switches its lights on at night is never "came through the gate"). A plate inside the blue is no longer cut at the blue edge (only the crop rectangle's edges cut); a plate further outside is read only inside a moving track's predicted box (widened 25 %) — a parked car's plate outside is never read. The tracker also follows the unmasked picture, so a car's views and stillness outside the blue count; whether a new model frame is needed is still decided on the masked picture. Polygon only: with the old rectangle crop the log says `PARK_GORUNUR=1 yalnızca kırpma alanıyla … kapalı` and nothing changes. Known limits: an exiting car parked outside the blue is looked at only every 2 s until it moves into the blue. Turn on after a `--plaka` check on site; compare the `· N model karesi` count on the `çalışıyor` line before and after. Tracking only. |
 | `PLAKA_BEKLE_SN` | `0.4` | The least a decision waits for a read in flight (1.3.1: more on a slow laptop, see *When it sends*). |
 | `ARAC_BUL` | `1` | `0` switches the vehicle finder (1.3.1) off: every decision is 1.3.0's. |
@@ -940,18 +1050,18 @@ Left in an old config file they are simply ignored.
 ## Testler
 
 ```bash
-python test_kopru.py            # yakalama döngüsü, 136 senaryo
+python test_kopru.py            # yakalama döngüsü, 152 senaryo
 python test_kopru.py iki_arac   # tek senaryo
-python test_kurulum.py          # kurulum tarafı, 184 birim testi
-python test_okuma.py            # kararlar + iki iş parçacığı + izleme karesi (okuma.py), 102 test
-python test_plaka.py            # bulucu + okuyucu + oylama + çokgen alan (plaka.py), 65 test
+python test_kurulum.py          # kurulum tarafı, 190 birim testi
+python test_okuma.py            # kararlar + iki iş parçacığı + izleme karesi (okuma.py), 129 test
+python test_plaka.py            # bulucu + okuyucu + oylama + çokgen alan (plaka.py), 73 test
 python test_arac.py             # araç bulucu (arac.py), 38 test
-python test_hizlandirici.py     # grafik işlemcisi + işlemciye geri dönüş (1.4.2), 29 test
-python test_takip.py            # araç izleme, kapı kuralları (takip.py), 137 test (TAKIP_BYTE_ESLES=0 ile de)
+python test_hizlandirici.py     # grafik işlemcisi + işlemciye geri dönüş (1.4.2), 31 test
+python test_takip.py            # araç izleme, kapı kuralları (takip.py), 163 test (TAKIP_BYTE_ESLES=0 ile de)
 python test_esles.py            # ByteTrack eşlemesi: Kalman + en iyi atama (esles.py), 8 test
 python test_giden.py            # gönderim kutusu (giden.py), 16 test
 python test_klip.py             # klip kaydedici (klip.py), 25 test
-python test_mutasyon.py         # 454 kural tek tek bozulur; her biri yakalanmalı
+python test_mutasyon.py         # 564 kural tek tek bozulur; her biri yakalanmalı
 ```
 
 Testler hiçbir şey silmez; bıraktıkları her şey tek klasörde toplanır

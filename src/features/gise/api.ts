@@ -61,6 +61,24 @@ export function useKameraDurumOzet() {
   })
 }
 
+/**
+ * 099 N3: is camera input switched off while a camera still reports? The
+ * Personel strip (the Yönetici reads the same from kamera_durum_ozet's
+ * KAPALI). A failed read — 099 not run yet — shows no strip.
+ */
+export function useKameraGirisiKapali() {
+  return useQuery({
+    queryKey: ['kamera_girisi_kapali'],
+    queryFn: async (): Promise<boolean> => {
+      const { data, error } = await supabase.rpc('kamera_girisi_kapali')
+      if (error) throw error
+      return data === true
+    },
+    refetchInterval: 60_000,
+    retry: 1,
+  })
+}
+
 export function useAyarlar() {
   return useQuery({
     queryKey: ['ayarlar'],

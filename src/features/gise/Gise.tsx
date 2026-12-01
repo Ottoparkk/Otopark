@@ -5,8 +5,8 @@ import { BrandPanel, OranCubugu, ScreenHeader } from '../../components/ui/primit
 import { DolulukRozeti, VardiyaUyarisi, dolulukYuzde } from './components'
 import { GirisBolumu } from './Giris'
 import { AracListesi, Tahsilat } from './Cikis'
-import { useAcikBiletler, useGunlukOzet, useKameraDurumOzet } from './api'
-import { kameraSeridi } from './kameraSeridi'
+import { useAcikBiletler, useGunlukOzet, useKameraDurumOzet, useKameraGirisiKapali } from './api'
+import { girisKapaliSeridi, kameraSeridi, type KameraSeridi as Serit } from './kameraSeridi'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
 import { DonemSecici, MenuKart, useDonem } from '../yonetim/components'
@@ -197,6 +197,8 @@ export default function Gise() {
         {/* Owner 2026-11-18: the camera strip is the Yönetici's only; 070's
             kamera_durum_ozet refuses Personel too. */}
         {yonetici && <KameraSeridi />}
+        {/* 099 N3 (owner 30.11): Personel see that camera input is off. */}
+        {!yonetici && <GirisKapaliSeridi />}
         {ozet && (
           <BrandPanel>
             <div className="flex items-end justify-between gap-3">
@@ -393,7 +395,15 @@ export default function Gise() {
  */
 function KameraSeridi() {
   const { data } = useKameraDurumOzet()
-  const serit = kameraSeridi(data)
+  return <SeritKutusu serit={kameraSeridi(data)} />
+}
+
+function GirisKapaliSeridi() {
+  const { data } = useKameraGirisiKapali()
+  return <SeritKutusu serit={girisKapaliSeridi(data)} />
+}
+
+function SeritKutusu({ serit }: { serit: Serit | null }) {
   if (!serit) return null
   const renk = serit.ton === 'danger' ? 'bg-danger-soft text-danger' : 'bg-warn-soft text-warn'
   return (

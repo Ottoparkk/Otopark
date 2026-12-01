@@ -65,9 +65,11 @@ import {
   hareketIpucu,
   kalpBilgisi,
   kameraFotoYolu,
+  kameraYakinYolu,
   kameraGirisiKarari,
   kameraOkumaLogu,
-  kanitFotoCoz,
+  kanitFotolari,
+  type KanitFotolari,
   kapaliCevabi,
   kartYazilamadiDurumu,
   koprudenOkunamadi,
@@ -228,6 +230,9 @@ const OlaySchema = z.object({
   // loose as foto_base64: an oversized copy must cost only the photo
   // (kanitFotoCoz says no), never the car — a schema refusal here is a 400.
   foto_kanit_base64: z.string().max(12_000_000).nullable().optional(),
+  // Bridge 1.4.8 F6 (101): the car close-up from the full-resolution frame,
+  // stored next to the scene photo. Just as loose, for the same reason.
+  foto_yakin_base64: z.string().max(12_000_000).nullable().optional(),
   // Bridge 1.3.0 reads the plate itself; unsure → `okunamadi: true` with its
   // best guess (koprudenOkunamadi). The guess and confidence are deliberately
   // loose here — the helper trims / drops bad values — so that a bad guess
@@ -244,9 +249,10 @@ interface Olay {
   islemId: string | null
   cihaz: string | null
   image: { data: string; mediaType: string } | null
-  // The photo to store (042): only the bridge's compressed JPEG, already
-  // checked. Vendor image bodies carry no compressed copy → no stored photo.
-  kanit: Uint8Array | null
+  // The photos to store (042, 101): only the bridge's compressed JPEGs,
+  // already checked — the scene and the car close-up. Vendor image bodies
+  // carry no compressed copy → no stored photo.
+  kanit: KanitFotolari | null
   ham: Record<string, unknown>
   // Bridge 1.3.0: the bridge read the plate locally and is not sure. Never set
   // by a vendor body (multipart / raw image); `kopruHata` is the 400 message
@@ -418,7 +424,7 @@ async function readEvent(req: Request, raw: Uint8Array): Promise<Olay> {
   return {
     ...meta,
     image: inline ? { data: inline.replace(/^data:[^,]+,/, ''), mediaType: 'image/jpeg' } : null,
-    kanit: kanitFotoCoz(validated.data.foto_kanit_base64),
+    kanit: kanitFotolari(validated.data.foto_kanit_base64, validated.data.foto_yakin_base64),
   }
 }
 
@@ -445,33 +451,43 @@ const FOTO_YUKLEME_MS = 5_000
  */
 async function kanitFotosunuBagla(
   admin: SupabaseClient,
-  kanit: Uint8Array | null,
+  kanit: KanitFotolari | null,
   islemId: string,
   biletId: string | null,
   zaman: string | null,
 ): Promise<void> {
   const yol = kameraFotoYolu(islemId)
   if (!kanit || !yol) return
-  try {
+  // 101: the scene first, then the car close-up — one upload site. The
+  // close-up is attached only if it landed; the scene is required.
+  const yukle = async (hedef: string, bayt: Uint8Array): Promise<boolean> => {
     const yukleme = await sureSinirli(
       admin.storage
         .from(KANIT_FOTO_KOVA)
-        .upload(yol, kanit, { contentType: 'image/jpeg', upsert: false }),
+        .upload(hedef, bayt, { contentType: 'image/jpeg', upsert: false }),
       FOTO_YUKLEME_MS,
     )
     if (yukleme === SURE_DOLDU) {
-      console.warn(`kamera fotoğrafı ${FOTO_YUKLEME_MS} ms içinde yüklenemedi — fotoğrafsız`)
-      return
+      console.warn(`kamera fotoğrafı ${FOTO_YUKLEME_MS} ms içinde yüklenemedi (${hedef})`)
+      return false
     }
     if (!fotoYuklemeTamam(yukleme.error)) {
-      console.error('kamera fotoğrafı yüklenemedi:', yukleme.error?.message)
-      return
+      console.error(`kamera fotoğrafı yüklenemedi (${hedef}):`, yukleme.error?.message)
+      return false
     }
+    return true
+  }
+  try {
+    if (!(await yukle(yol, kanit.sahne))) return
+    const yakinYol0 = kanit.yakin ? kameraYakinYolu(islemId) : null
+    const yakinYol = yakinYol0 && kanit.yakin && (await yukle(yakinYol0, kanit.yakin)) ? yakinYol0 : null
     const { error } = await admin.rpc('kamera_foto_bagla', {
       p_islem_id: islemId,
       p_bilet_id: biletId,
       p_zaman: zaman,
       p_foto: yol,
+      // Only when there is one: a database without 101 still binds the scene.
+      ...(yakinYol ? { p_yakin: yakinYol } : {}),
     })
     if (error) console.error('kamera_foto_bagla başarısız:', error.message)
   } catch (e) {
@@ -521,7 +537,7 @@ async function reddiKartla(
     zaman: string
     plaka: string
     ham: Record<string, unknown>
-    kanit: Uint8Array | null
+    kanit: KanitFotolari | null
   },
 ): Promise<Response> {
   if (rpcHataDurumu(error.code) !== 409) return rpcHatasi(rpc, error)

@@ -2,11 +2,12 @@ import { useState } from 'preact/hooks'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
 import { formatGoreceli, formatTam } from '../../../src/lib/dates'
 import { kartGirisSaati } from '../../../src/features/gise/degistir'
-import { aciklama, baslangicPlakasi, eylemler, kisaDurum, tahminNotu } from '../../../src/features/istisna/kart'
+import { aciklama, baslangicPlakasi, eylemler, kapatSebebi, kisaDurum, tahminNotu } from '../../../src/features/istisna/kart'
 import { KAMERA_YON_ETIKET, type Istisna } from '../../../src/lib/types'
 import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Kart, Onay, useTekSefer, useYukle } from '../parcalar'
-import { bekleyenIstisnalar, istisnaBiletAc, istisnaBiletAcSaatli, istisnaKapat } from '../istisnaIslem'
-import { aramaKoy } from './Gise'
+import { bekleyenIstisnalar, istisnaBiletAc, istisnaBiletAcSaatli, istisnaKapat, kartCikisOnizle } from '../istisnaIslem'
+import { kartCikisSonucu, type KartCikisi } from '../../../src/features/istisna/cikisSaati'
+import { Bilet } from './Bilet'
 import type { EkranOzellik } from '../main'
 
 const PLAKA = { normalizePlaka, plakaGecerli }
@@ -14,21 +15,27 @@ const PLAKA = { normalizePlaka, plakaGecerli }
 /**
  * Çözülmemiş kayıtlar, waiting ones (owner: "very important"): the camera
  * events it could not match, with their photo and the same actions as the
- * main app — Giriş aç, Giriş aç with a typed time, Çıkış (Gişe search),
- * the ticket, Kapat. Delete stays the Yönetici's.
+ * main app — Giriş aç, Giriş aç with a typed time, Çıkış (the plate looked up
+ * at once, a sheet with the exit at the card's time — 100), the ticket,
+ * Kapat. Delete stays the Yönetici's.
  */
-export function Istisnalar({ s, git }: EkranOzellik) {
+export function Istisnalar(o: EkranOzellik) {
+  const { s, git } = o
   const y = useYukle(() => bekleyenIstisnalar(s), [])
   const [basari, setBasari] = useState<{
     plaka: string
     biletId: string
+    metin?: string
   } | null>(null)
+  const [sayfa, setSayfa] = useState<KartCikisi | null>(null)
   return (
     <Ekran baslik="Çözülmemiş kayıtlar" ust={<Geri metin="Gişe" onBas={() => git({ ekran: 'gise' })} />}>
       <p class="bilgi">Kameranın bilet açamadığı araçlar</p>
       {basari && (
         <Kart ton="basari">
-          <p>{formatPlaka(basari.plaka)} girişi açıldı.</p>
+          <p>
+            {formatPlaka(basari.plaka)} {basari.metin || 'girişi açıldı'}.
+          </p>
           <Dugme metin="Bileti aç" ikincil onBas={() => git({ ekran: 'bilet', biletId: basari.biletId })} />
         </Kart>
       )}
@@ -46,8 +53,22 @@ export function Istisnalar({ s, git }: EkranOzellik) {
               if (r) setBasari(r)
               y.yenile()
             }}
+            cikisAc={setSayfa}
           />
         ))}
+      {sayfa && (
+        <Bilet
+          {...o}
+          key={sayfa.istisnaId}
+          biletId={sayfa.onizleme.bilet_id}
+          kart={sayfa}
+          kapat={(r) => {
+            setSayfa(null)
+            if (r) setBasari(r)
+            y.yenile()
+          }}
+        />
+      )}
     </Ekran>
   )
 }
@@ -59,11 +80,14 @@ function IstisnaKarti({
   s,
   git,
   bitti,
+  cikisAc,
 }: {
   i: Istisna
   s: EkranOzellik['s']
   git: EkranOzellik['git']
   bitti: (r: { plaka: string; biletId: string } | null) => void
+  /** 100: opens the sheet (exit at the card's time). */
+  cikisAc: (k: KartCikisi) => void
 }) {
   const e = eylemler(i)
   const [mod, setMod] = useState<Mod>(null)
@@ -91,6 +115,23 @@ function IstisnaKarti({
     const k = kartGirisSaati(saatYerel, sebep, new Date())
     if (k.hata !== null) return setSaatHata({ alan: k.alan, metin: k.hata })
     setOnay({ iso: k.girisISO, sebep: k.sebep })
+  }
+  // 100: Çıkış looks the typed plate up at once; a miss is said under it.
+  function cikisSor() {
+    if (mesgul) return
+    setHata(null)
+    const p = normalizePlaka(plaka)
+    let uyari: string | null = null
+    calistir(
+      () =>
+        kartCikisOnizle(s, i.id, p, PLAKA).then((r) => {
+          const k = kartCikisSonucu(r)
+          if (k.tur === 'UYARI') uyari = k.metin
+          else cikisAc({ istisnaId: i.id, plaka: p, onizleme: k.onizleme })
+        }),
+      () => setHata(uyari),
+      (m) => setHata(m || 'Bilet aranamadı. Tekrar deneyin.'),
+    )
   }
   function girisAc() {
     if (!onay) return
@@ -121,7 +162,7 @@ function IstisnaKarti({
       <p class="meta">
         {KAMERA_YON_ETIKET[i.yon]} · {formatGoreceli(i.kaynak_zaman || i.created_at)}
       </p>
-      <Foto s={s} yol={i.foto_path} etiket={KAMERA_YON_ETIKET[i.yon]} />
+      <Foto s={s} yol={i.foto_path} yakin={i.yakin_path} etiket={KAMERA_YON_ETIKET[i.yon]} />
       <p class="durum-satiri">
         <span class="durum-nokta" />
         <span class="esnek">{kisaDurum(i)}</span>
@@ -134,25 +175,40 @@ function IstisnaKarti({
       {mod === 'kapat' ? (
         <div class="panel">
           <p class="panel-baslik">Kaydı kapat</p>
-          <Alan etiket="Not (isteğe bağlı)" value={metin} maxLength={200} onInput={(ev) => setMetin(ev.currentTarget.value)} />
+          <p class="kucuk">Kayıt silinmez. Yönetici onu sebebiyle Kapatılan sekmesinde görür.</p>
+          {/* 103 (owner 01.12): everyone writes a reason, as in the main app. */}
+          <Alan
+            etiket="Sebep"
+            value={metin}
+            maxLength={200}
+            placeholder="Polis aracı, park etmedi"
+            onInput={(ev) => {
+              setMetin(ev.currentTarget.value)
+              setHata(null)
+            }}
+          />
           <Hata metin={hata} />
           <Dugme
             metin="Kapat"
             mesgul={mesgul}
             buyuk
-            onBas={() =>
+            devreDisi={kapatSebebi(metin) === null}
+            onBas={() => {
+              const sebep = kapatSebebi(metin)
+              if (sebep === null) return
               calistir(
-                () => istisnaKapat(s, i.id, metin),
+                () => istisnaKapat(s, i.id, sebep),
                 () => bitti(null),
                 setHata,
               )
-            }
+            }}
           />
           <Dugme metin="Vazgeç" ikincil onBas={() => ac(null)} />
         </div>
       ) : (
         <>
-          {e.girisAc || e.girisAcSaatli ? (
+          {/* 100: an exit card gets the field too — the plate is checked at once. */}
+          {e.girisAc || e.girisAcSaatli || e.cikis ? (
             <input
               class="alan-girdi plaka-girdi"
               placeholder="Plakayı yazın"
@@ -211,14 +267,7 @@ function IstisnaKarti({
               )}
               {e.bileteGit && <Dugme metin="Bilete git" onBas={() => git({ ekran: 'bilet', biletId: e.bileteGit as string })} />}
               {e.cikis && (
-                <Dugme
-                  metin="Çıkış"
-                  ikincil
-                  onBas={() => {
-                    aramaKoy(i.plaka || plaka)
-                    git({ ekran: 'gise' })
-                  }}
-                />
+                <Dugme metin="Çıkış" ikincil mesgul={mesgul} devreDisi={!plakaGecerli(plaka)} onBas={cikisSor} />
               )}
             </div>
           )}

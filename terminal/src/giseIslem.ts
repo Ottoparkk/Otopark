@@ -48,6 +48,11 @@ export async function gunlukOzet(s: Sunucu): Promise<GunlukOzet | null> {
   return (r && r[0]) || null
 }
 
+/** 099 N3: camera input off while a camera still reports (the main app's Personel strip). */
+export async function kameraGirisiKapali(s: Sunucu): Promise<boolean> {
+  return (await s.rpc<boolean | null>('kamera_girisi_kapali', {})) === true
+}
+
 export async function acikBiletler(s: Sunucu, q: string): Promise<AcikBilet[]> {
   return (await s.rpc<AcikBilet[] | null>('acik_bilet_ara', { p_q: q })) || []
 }
@@ -169,6 +174,8 @@ export async function biletKapat(
   id: string,
   yontem: OdemeYontemi | null,
   elle?: { kurus: number; sebep: string } | null,
+  /** false = "Sadece çıkış ver" (unpaid, owner 30.11). */
+  tahsil = true,
 ): Promise<BiletKapatSonuc> {
   const r = await s.rpc<BiletKapatSonuc[] | null>('bilet_kapat', {
     p_bilet_id: id,
@@ -177,7 +184,7 @@ export async function biletKapat(
     p_sebep: elle ? elle.sebep.trim() : null,
     p_foto: null,
     p_kaynak: 'MOBIL',
-    p_tahsil: true,
+    p_tahsil: tahsil,
   })
   if (!r || !r[0]) throw new Error('Tahsilat sonucu alınamadı.')
   return r[0]

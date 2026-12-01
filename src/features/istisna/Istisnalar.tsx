@@ -13,17 +13,22 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { KimSatirlari } from '../../components/ui/KimSatirlari'
 import { PlakaInput } from '../../components/ui/PlakaInput'
 import { PlakaKontrol } from '../../components/ui/PlakaKontrol'
+import { AltSayfa } from '../../components/ui/AltSayfa'
 import {
+  kartCikisHazirla,
   useIstisnaBiletAc,
   useIstisnaBiletAcSaatli,
   useIstisnaCoz,
   useIstisnalar,
   type IstisnaBiletSonuc,
 } from './api'
+import type { KartCikisi } from './cikisSaati'
+import { Tahsilat } from '../gise/Cikis'
+import { useAcikBiletler } from '../gise/api'
 import { useKayitSil } from '../cop/api'
 import { useFotoUrl } from '../gise/api'
+import type { AcikBilet } from '../../lib/types'
 import { useAdlar } from '../yonetim/api'
-import { cikisLinki } from '../gise/cikisLink'
 import { kartGirisSaati } from '../gise/degistir'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
@@ -38,6 +43,7 @@ import {
   aciklama,
   baslangicPlakasi,
   eylemler,
+  kapatSebebi,
   kimSatirlari,
   kisaDurum,
   sekme as sekmesi,
@@ -83,9 +89,13 @@ export default function Istisnalar() {
 
   const [kapatilacak, setKapatilacak] = useState<Istisna | null>(null)
   const [kapatHata, setKapatHata] = useState<string | null>(null)
+  // 103 (owner 01.12): everyone writes a reason to close a card.
+  const [kapatMetin, setKapatMetin] = useState('')
   const [silinecek, setSilinecek] = useState<Istisna | null>(null)
   const [silHata, setSilHata] = useState<string | null>(null)
   const [basari, setBasari] = useState<IstisnaBiletSonuc | null>(null)
+  // 100: the sheet a card's Çıkış opens (exit at the card's time).
+  const [kartCikisi, setKartCikisi] = useState<{ kart: KartCikisi; bilet: AcikBilet } | null>(null)
 
   // The card that was acted on leaves the list, so the outcome is said once at
   // the top and then gets out of the way.
@@ -147,12 +157,16 @@ export default function Istisnalar() {
                 onAcildi={setBasari}
                 onKapat={() => {
                   setKapatHata(null)
+                  setKapatMetin('')
                   setKapatilacak(i)
                 }}
-                onCikis={(plaka) => {
-                  // Gişe opens with this plate in its search (cikisLink.ts).
-                  const l = cikisLinki(plaka)
-                  navigate(l.to, { state: l.state })
+                onCikis={async (plaka) => {
+                  // 100 (owner 30.11): the plate is looked up at once; no
+                  // trip to the Gişe search. Not found = the card says so.
+                  const r = await kartCikisHazirla(i.id, plaka)
+                  if (r.tur === 'UYARI') return r.metin
+                  setKartCikisi({ kart: r.kart, bilet: r.bilet })
+                  return null
                 }}
                 onSil={
                   yonetici
@@ -168,25 +182,57 @@ export default function Istisnalar() {
         </ListeDurumu>
       </div>
 
+      {/* 100: over the list, not a new screen (owner 30.11). */}
+      <AltSayfa
+        open={kartCikisi !== null}
+        onOpenChange={(o) => {
+          if (!o) setKartCikisi(null)
+        }}
+        baslik="Çıkış"
+        aciklama="Çıkış çözülmemiş kaydın saatiyle yapılır."
+      >
+        {kartCikisi && (
+          <KartCikisSayfasi
+            key={kartCikisi.kart.istisnaId}
+            kart={kartCikisi.kart}
+            bilet={kartCikisi.bilet}
+            onKapat={() => setKartCikisi(null)}
+          />
+        )}
+      </AltSayfa>
+
       {/* Kept as a confirmation (one extra tap): closing hides the car from
           the waiting list, and a mis-tap there is a car nobody handles. */}
       <ConfirmDialog
         open={kapatilacak !== null}
         onOpenChange={() => setKapatilacak(null)}
         title="Kaydı kapat"
-        description="Kayıt silinmez. Yönetici onu Kapatılan sekmesinde görür."
+        description="Kayıt silinmez. Yönetici onu sebebiyle Kapatılan sekmesinde görür."
         confirmLabel="Kapat"
         loading={coz.isPending}
         error={kapatHata}
+        confirmDisabled={kapatSebebi(kapatMetin) === null}
         onConfirm={() => {
-          if (!kapatilacak) return
+          const sebep = kapatSebebi(kapatMetin)
+          if (!kapatilacak || sebep === null) return
           setKapatHata(null)
           void coz
-            .mutateAsync({ id: kapatilacak.id, not: null })
+            .mutateAsync({ id: kapatilacak.id, not: sebep })
             .then(() => setKapatilacak(null))
             .catch((e) => setKapatHata(rpcErrorText(e, 'Kapatılamadı.')))
         }}
-      />
+      >
+        <Input
+          label="Sebep"
+          value={kapatMetin}
+          onChange={(ev) => {
+            setKapatMetin(ev.target.value)
+            setKapatHata(null)
+          }}
+          maxLength={200}
+          placeholder="Polis aracı, park etmedi"
+        />
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={silinecek !== null}
@@ -211,6 +257,25 @@ export default function Istisnalar() {
   )
 }
 
+/**
+ * The Tahsilat screen in the sheet (Cikis.tsx `kart`). The ticket row is
+ * kept live from the Gişe's own search (points, wash), falling back to the
+ * row that opened the sheet once the ticket has left the open list.
+ */
+function KartCikisSayfasi({
+  kart,
+  bilet,
+  onKapat,
+}: {
+  kart: KartCikisi
+  bilet: AcikBilet
+  onKapat: () => void
+}) {
+  const { data: acik } = useAcikBiletler(kart.onizleme.plaka)
+  const canli = acik?.find((b) => b.id === bilet.id) ?? bilet
+  return <Tahsilat bilet={canli} kart={kart} onKapat={onKapat} />
+}
+
 function IstisnaKart({
   istisna: i,
   kimAdi,
@@ -226,11 +291,16 @@ function IstisnaKart({
   yonetici: boolean
   onAcildi: (s: IstisnaBiletSonuc) => void
   onKapat: () => void
-  onCikis: (plaka: string) => void
+  /** Resolves to the warning to show under the plate, or null (sheet opened). */
+  onCikis: (plaka: string) => Promise<string | null>
   onSil?: () => void
 }) {
   const navigate = useNavigate()
   const { data: fotoUrl } = useFotoUrl(i.foto_path)
+  // 101: the car close-up is the small photo; wait for its link so the scene
+  // does not flash first.
+  const yakin = useFotoUrl(i.yakin_path ?? null)
+  const yakinBekliyor = Boolean(i.yakin_path) && yakin.isPending
   const ac = useIstisnaBiletAc()
   const acSaatli = useIstisnaBiletAcSaatli()
   const mesgul = ac.isPending || acSaatli.isPending
@@ -241,6 +311,7 @@ function IstisnaKart({
 
   const [plaka, setPlaka] = useState(() => normalizePlaka(baslangicPlakasi(i)))
   const [hata, setHata] = useState<string | null>(null)
+  const [cikisAraniyor, setCikisAraniyor] = useState(false)
   const [onay, setOnay] = useState(false)
   // 072: tek kapı "no open ticket at exit" — the entry time starts EMPTY and
   // must be typed (owner 2026-11-18), with a reason.
@@ -288,6 +359,17 @@ function IstisnaKart({
       })
   }
 
+  // 100: Çıkış looks the typed plate up at once; a miss is said under it.
+  function cikisSor() {
+    if (cikisAraniyor || mesgul) return
+    setHata(null)
+    setCikisAraniyor(true)
+    onCikis(plaka)
+      .then((uyari) => setHata(uyari))
+      .catch((err) => setHata(rpcErrorText(err, 'Bilet aranamadı. Tekrar deneyin.')))
+      .finally(() => setCikisAraniyor(false))
+  }
+
   function girisAc() {
     // mutateAsync, not mutate(…, callbacks): the card leaves the list as soon
     // as the refetch lands, and per-call callbacks of an unmounted component
@@ -308,7 +390,8 @@ function IstisnaKart({
 
   return (
     <PlakaKontrol
-      fotoUrl={fotoUrl}
+      fotoUrl={yakinBekliyor ? null : fotoUrl}
+      yakinUrl={yakin.data}
       durum={kisaDurum(i)}
       ton={bekliyor ? 'warn' : sekme === 'COZULMUS' ? 'success' : 'neutral'}
       ust={
@@ -330,7 +413,9 @@ function IstisnaKart({
 
       {!bekliyor && yonetici && <KimSatirlari satirlar={kimSatirlari(i, kimAdi)} />}
 
-      {e.girisAc || e.girisAcSaatli ? (
+      {/* 100: an exit card gets the field too — the plate is checked at once,
+          so a wrong one must be fixable right here. */}
+      {e.girisAc || e.girisAcSaatli || e.cikis ? (
         <PlakaInput
           value={plaka}
           onChange={(v) => {
@@ -340,7 +425,7 @@ function IstisnaKart({
           hideLabel
           placeholder="Plakayı yazın"
           error={hata}
-          onEnter={e.girisAc ? girisSor : saatliSor}
+          onEnter={e.girisAc ? girisSor : e.girisAcSaatli ? saatliSor : cikisSor}
         />
       ) : bekliyor || i.plaka ? (
         <p className="text-center text-title font-semibold tracking-[0.08em] text-ink tnum">
@@ -404,7 +489,13 @@ function IstisnaKart({
             </Button>
           )}
           {e.cikis && (
-            <Button variant="secondary" className="flex-1" disabled={mesgul} onClick={() => onCikis(plaka)}>
+            <Button
+              variant="secondary"
+              className="flex-1"
+              loading={cikisAraniyor}
+              disabled={mesgul || !plakaGecerli(plaka)}
+              onClick={cikisSor}
+            >
               Çıkış
             </Button>
           )}

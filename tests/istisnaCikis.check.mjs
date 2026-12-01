@@ -1,0 +1,74 @@
+// Çözülmemiş kayıt → "Çıkış" kartın saatiyle (100, sahibi 30.11).
+//
+//   node tests/istisnaCikis.check.mjs
+//
+// Karttaki Çıkış yazılan plakayı hemen arar. Birebir tek açık bilet varsa
+// alt sayfa açılır ve uyarı kartı "Çıkış HH:MM olarak yapılacak", giriş →
+// çıkış saatleri ve o ana kadarki ücreti gösterir. Bulunamazsa kartta uyarı.
+import {
+  KART_CIKIS_YOK,
+  kartCikisSonucu,
+  kartCikisUyarisi,
+} from '../src/features/istisna/cikisSaati.ts'
+
+let gecen = 0
+let kalan = 0
+function esit(ad, gercek, beklenen) {
+  const a = JSON.stringify(gercek)
+  const b = JSON.stringify(beklenen)
+  if (a === b) gecen += 1
+  else {
+    kalan += 1
+    console.error(`FAIL ${ad}\n  beklenen: ${b}\n  gelen:    ${a}`)
+  }
+}
+
+// Gerçek biçimleyiciler yerine görünür olanlar: hangi değer nereye gitti belli olsun.
+const araclar = {
+  saat: (iso) => `S(${iso.slice(11, 16)})`,
+  tam: (iso) => `T(${iso.slice(5, 10)} ${iso.slice(11, 16)})`,
+  gun: (iso) => iso.slice(0, 10),
+  tl: (k) => `${k / 100} ₺`,
+  sure: (g, c) => `D(${g.slice(11, 16)}-${c.slice(11, 16)})`,
+}
+
+const satir = {
+  bilet_id: 'b1',
+  plaka: '59Y1115',
+  giris_at: '2026-11-30T01:10:00.000Z',
+  cikis_at: '2026-11-30T03:45:00.000Z',
+  ucret_kurus: 15000,
+  asim: false,
+}
+
+// 1. Sayfa mı uyarı mı: yalnızca birebir tek satır sayfa açar.
+esit('tek satır → sayfa', kartCikisSonucu([satir]), { tur: 'SAYFA', onizleme: satir })
+esit('boş → uyarı', kartCikisSonucu([]), { tur: 'UYARI', metin: KART_CIKIS_YOK })
+esit('null → uyarı', kartCikisSonucu(null), { tur: 'UYARI', metin: KART_CIKIS_YOK })
+esit('iki satır → uyarı (emin değil)', kartCikisSonucu([satir, { ...satir, bilet_id: 'b2' }]), {
+  tur: 'UYARI',
+  metin: KART_CIKIS_YOK,
+})
+esit('uyarı metni', KART_CIKIS_YOK, 'Bu plakayla içeride bilet bulunamadı. Doğru yazdığınızdan emin olun.')
+
+// 2. Uyarı kartı: başlık kartın saati, altında giriş → çıkış ve ücret.
+esit('aynı gün', kartCikisUyarisi(satir, araclar), {
+  baslik: 'Çıkış S(03:45) olarak yapılacak',
+  aralik: 'Giriş S(01:10) → Çıkış S(03:45)',
+  sure: 'D(01:10-03:45)',
+  ucret: '150 ₺',
+})
+esit(
+  'giriş başka gün: giriş tarihiyle',
+  kartCikisUyarisi({ ...satir, giris_at: '2026-11-29T19:10:00.000Z' }, araclar),
+  {
+    baslik: 'Çıkış S(03:45) olarak yapılacak',
+    aralik: 'Giriş T(11-29 19:10) → Çıkış S(03:45)',
+    sure: 'D(19:10-03:45)',
+    ucret: '150 ₺',
+  },
+)
+esit('ücretsiz kalış', kartCikisUyarisi({ ...satir, ucret_kurus: 0 }, araclar).ucret, '0 ₺')
+
+console.log(`istisnaCikis: ${gecen} geçti, ${kalan} kaldı`)
+if (kalan > 0) process.exit(1)

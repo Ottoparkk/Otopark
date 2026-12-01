@@ -50,7 +50,7 @@ import {
 import { formatPlaka } from '../../lib/plaka'
 import { formatTutar, formatTL, digitsOnly } from '../../lib/money'
 import { sureMetni } from '../../lib/sure'
-import { formatGoreceli } from '../../lib/dates'
+import { formatGoreceli, formatSaat, formatTam, istanbulGun } from '../../lib/dates'
 import { rpcErrorText } from '../../lib/errors'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
@@ -71,6 +71,7 @@ import {
   ONAY_ETIKET,
   type AcikBilet,
   type OdemeYontemi,
+  type UcretsizSebep,
 } from '../../lib/types'
 import { kapaliBiletIslemYapabilir, onayDurumu, uzunKalan, zatenKapandi } from '../../lib/bilet'
 import { ICERIDE_SAYFA, icerideGorunen } from './iceride'
@@ -78,6 +79,8 @@ import { useVardiyaOzetim } from '../vardiya/api'
 import { ucretsizEtiket } from '../../lib/ucretsiz'
 import { FiltreChip } from '../../components/ui/FiltreChip'
 import { UcretsizCikisPencereleri, type UcretsizGonderim } from './UcretsizCikis'
+import { useKartCikis, useKartCikisOnizleme } from '../istisna/api'
+import { kartCikisUyarisi, type KartCikisi, type KartCikisOnizleme } from '../istisna/cikisSaati'
 import { useGecikmeli } from '../../lib/useGecikmeli'
 import { FisSayfasi } from '../fis/FisSayfasi'
 import { useFisYazdirir, useGirisFisleri } from '../fis/api'
@@ -545,32 +548,65 @@ export function AracListesi({
  * (owner, 2026-11-02): photo → plate → fee + stay → ticket facts │ müşteri →
  * Değiştir → undo. The collect button stays in the floating bar, always under
  * the thumb. The payment method is NOT on the page (owner, 2026-11-23): it is
- * asked in the box "Tahsil Et ve Çıkış Ver" opens, with nothing preselected,
- * and there is no "Çıkış Ver" (leave unpaid) button any more.
+ * asked in the box "Tahsil Et ve Çıkış Ver" opens, with nothing preselected.
+ * "Sadece çıkış ver" (leave unpaid, 027) was removed 2026-11-23 and is back
+ * (owner 30.11), under the collect button.
+ *
+ * `kart` (100, owner 30.11): the same screen inside the sheet a Çözülmemiş
+ * card's Çıkış opens. The exit is recorded at the CARD's time and priced up
+ * to then (istisna_cikis); a warning card on top says so. The sheet has no
+ * Giriş fişi button and no undo (İptal / Bileti sil): it is there to give
+ * the exit.
  */
-export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => void }) {
+export function Tahsilat({
+  bilet,
+  onKapat,
+  kart = null,
+}: {
+  bilet: AcikBilet
+  onKapat: () => void
+  kart?: KartCikisi | null
+}) {
   const navigate = useNavigate()
   const yonetici = isYonetici(useAuth().profile)
   const yerKodlari = useYerKodlari()
   const { data: ayarlar } = useAyarlar()
-  const {
-    data: onizleme,
-    isPending: ucretYukleniyor,
-    isError: ucretHatali,
-    refetch: ucretYenile,
-  } = useUcretOnizleme(bilet)
-  const { data: puan } = usePuanDurumu(bilet.plaka, Boolean(ayarlar?.puan_aktif))
   // The full row — photos, facts, customer. `bilet` is the slim list
   // projection (AcikBilet), which carries none of them.
   const tamSorgu = useBilet(bilet.id)
   const tam = tamSorgu.data
+  // Live fee (now) on the Gişe; the card's fee (card time) in the sheet. The
+  // card's preview re-prices on the same changes the live one does.
+  const canli = useUcretOnizleme(kart ? null : bilet)
+  const kartSorgu = useKartCikisOnizleme(kart?.istisnaId ?? null, kart?.plaka ?? '', [
+    tam?.yikama_kurus ?? null,
+    tam?.ticari_kurus ?? null,
+    tam?.asim_karar ?? null,
+    bilet.indirim_kurus,
+  ])
+  // Until the re-check lands, the row that opened the sheet. No row any more
+  // (closed meanwhile, plate changed) = null: the exit is refused below.
+  const kartSatir: KartCikisOnizleme | null = kart
+    ? kartSorgu.data === undefined
+      ? kart.onizleme
+      : kartSorgu.data.length === 1 && kartSorgu.data[0]?.bilet_id === bilet.id
+        ? (kartSorgu.data[0] ?? null)
+        : null
+    : null
+  const onizleme = kart ? kartSatir?.ucret_kurus : canli.data
+  const ucretYukleniyor = kart ? false : canli.isPending
+  const ucretHatali = kart ? kartSorgu.isError : canli.isError
+  const ucretYenile = kart ? kartSorgu.refetch : canli.refetch
+  const { data: puan } = usePuanDurumu(bilet.plaka, Boolean(ayarlar?.puan_aktif))
   // 082: past the first tier, a person decides before the car leaves (the
   // block is in the Hizmetler card; bilet_kapat refuses it too).
   const asim = useAsim(tam)
   const aksiyon = useBiletAksiyonlari(tam, { onSilindi: onKapat })
 
   const kapat = useBiletKapat()
+  const kartCikis = useKartCikis()
   const ucretsiz = useBiletUcretsizCikis()
+  const cikisBekliyor = kapat.isPending || kartCikis.isPending
   const puanKullan = usePuanKullan()
   const puanGeriAl = usePuanGeriAl()
 
@@ -585,6 +621,8 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
   // The box in front of "Tahsil Et" / "Çıkışı Kaydet" (owner, 2026-11-14:
   // every critical action is confirmed) and in front of "puan geri al".
   const [tahsilOnay, setTahsilOnay] = useState(false)
+  // "Sadece çıkış ver" has its own box: the money stays owed.
+  const [sadeceOnay, setSadeceOnay] = useState(false)
   const [puanGeriOnay, setPuanGeriOnay] = useState(false)
   const [puanGeriHata, setPuanGeriHata] = useState<string | null>(null)
   // 054: the camera closed this ticket while it was on screen.
@@ -594,6 +632,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
   const [sonuc, setSonuc] = useState<{ tahsil: number; ucret: number; indirim: number } | null>(
     null,
   )
+  const [odemesizBitti, setOdemesizBitti] = useState(false)
   // 065 (owner, 2026-11-15): free exit — a car that only asked the price, the
   // police… Reason + REQUIRED note in the form; the form only asks, the box
   // reads it back and sends it (owner, 2026-11-14). The form and box are
@@ -635,9 +674,13 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
    * reads "Çıkışı Kaydet" (no fee yet), and a box saying "free exit" for a
    * car that owes money is exactly the mistake the box is there to stop.
    */
-  function tahsilSor() {
-    if (kapat.isPending) return
+  function tahsilSor(sadece = false) {
+    if (cikisBekliyor) return
     setHata(null)
+    if (kart && !kartSatir) {
+      setHata('Bu kayıttan çıkış artık verilemiyor. Sayfayı kapatıp kartı yeniden açın.')
+      return
+    }
     // 078: not skipped for an abonman any more — with a wash it owes money,
     // and the box must not say "ücretsiz" before the fee is known.
     if (override === null && onizleme === undefined) {
@@ -656,9 +699,15 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
       setHata('Bilet yükleniyor. Bir saniye bekleyip tekrar deneyin.')
       return
     }
-    // 082: a hand-set fee is a decision of its own (the server agrees).
-    if (override === null && asim.durum === 'BEKLIYOR') {
+    // 082: a hand-set fee is a decision of its own (the server agrees). In
+    // the sheet the cap is judged at the card's time (istisna_cikis_onizle).
+    const asimBekliyor = kart ? Boolean(kartSatir?.asim) : asim.durum === 'BEKLIYOR'
+    if (override === null && asimBekliyor) {
       setHata('Önce süre aşımı için karar verin.')
+      return
+    }
+    if (sadece) {
+      setSadeceOnay(true)
       return
     }
     // The method is chosen in the box, every time from nothing.
@@ -666,21 +715,42 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
     setTahsilOnay(true)
   }
 
+  /** Gişe: bilet_kapat (now). Sheet: istisna_cikis (the card's time). */
+  function cikisGonder(g: {
+    odeme_yontemi: OdemeYontemi | null
+    tahsil: boolean
+    ucretsiz?: { sebep: UcretsizSebep; not: string } | null
+  }) {
+    const ortak = {
+      odeme_yontemi: g.odeme_yontemi,
+      ucret_override_kurus: g.ucretsiz ? null : (override?.kurus ?? null),
+      sebep: g.ucretsiz ? null : (override?.sebep ?? null),
+      tahsil: g.tahsil,
+    }
+    if (kart) {
+      return kartCikis.mutateAsync({
+        ...ortak,
+        istisna_id: kart.istisnaId,
+        bilet_id: bilet.id,
+        plaka: kart.plaka,
+        ucretsiz: g.ucretsiz ?? null,
+      })
+    }
+    return kapat.mutateAsync({ ...ortak, bilet_id: bilet.id })
+  }
+
   async function tahsilEt() {
-    if (kapat.isPending) return
+    if (cikisBekliyor) return
     setHata(null)
     if (odemeGerekli && !yontem) {
       setHata('Ödeme yöntemi seçin.')
       return
     }
     try {
-      const r = await kapat.mutateAsync({
-        bilet_id: bilet.id,
+      const r = await cikisGonder({
         // Null with nothing to pay: the server refuses a method there rather
         // than ignoring it.
         odeme_yontemi: odemeGerekli ? yontem : null,
-        ucret_override_kurus: override?.kurus ?? null,
-        sebep: override?.sebep ?? null,
         tahsil: true,
       })
       setTahsilOnay(false)
@@ -709,7 +779,10 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
   /** "Ücretsiz çıkış" only ASKS: the shared box sends it through here. */
   async function ucretsizGonder(g: UcretsizGonderim) {
     try {
-      await ucretsiz.mutateAsync({ bilet_id: bilet.id, sebep: g.sebep, not: g.not })
+      // Sheet: the unpaid exit at the card's time and the free exit in one
+      // call (100), so neither is left half done.
+      if (kart) await cikisGonder({ odeme_yontemi: null, tahsil: false, ucretsiz: g })
+      else await ucretsiz.mutateAsync({ bilet_id: bilet.id, sebep: g.sebep, not: g.not })
     } catch (err) {
       const metin = rpcErrorText(err, 'Ücretsiz çıkış kaydedilemedi. Tekrar deneyin.')
       if (zatenKapandi(metin)) {
@@ -725,6 +798,27 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
     setUcretsizBitti(ucretsizEtiket(g.sebep) ?? 'Diğer')
   }
 
+  /** "Sadece çıkış ver": the car leaves, the fee stays owed (027). */
+  async function sadeceCikisVer() {
+    if (cikisBekliyor) return
+    setHata(null)
+    try {
+      const r = await cikisGonder({ odeme_yontemi: null, tahsil: false })
+      setSadeceOnay(false)
+      setOdemesizBitti(true)
+      setSonuc({ tahsil: r.tahsil_kurus, ucret: r.ucret_kurus, indirim: r.indirim_kurus })
+    } catch (err) {
+      const metin = rpcErrorText(err, 'Çıkış kaydedilemedi. Tekrar deneyin.')
+      if (zatenKapandi(metin)) {
+        setSadeceOnay(false)
+        setKapandi(true)
+        setHata('Bu bilet az önce kapandı ya da iptal edildi. Borç kaldıysa biletin sayfasından toplayın.')
+        return
+      }
+      setHata(metin)
+    }
+  }
+
   if (ucretsizBitti !== null) {
     return (
       <Fis
@@ -732,23 +826,64 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
         sonuc={{ tahsil: 0, ucret: 0, indirim: 0 }}
         ucretsiz={ucretsizBitti}
         biletId={bilet.id}
+        gomulu={Boolean(kart)}
         onTamam={onKapat}
       />
     )
   }
 
   if (sonuc) {
-    return <Fis plaka={bilet.plaka} sonuc={sonuc} biletId={bilet.id} onTamam={onKapat} />
+    return (
+      <Fis
+        plaka={bilet.plaka}
+        sonuc={sonuc}
+        odemesiz={odemesizBitti}
+        biletId={bilet.id}
+        gomulu={Boolean(kart)}
+        onTamam={onKapat}
+      />
+    )
   }
 
+  const kartUyari = kartSatir
+    ? kartCikisUyarisi(kartSatir, {
+        saat: formatSaat,
+        tam: formatTam,
+        gun: (iso) => istanbulGun(new Date(iso)),
+        tl: (k) => formatTL(k),
+        sure: (g, c) => sureMetni(g, c),
+      })
+    : null
+
   return (
-    <div className="flex min-h-dvh flex-col md:min-h-0">
+    <div className={kart ? 'flex flex-col' : 'flex min-h-dvh flex-col md:min-h-0'}>
       {/* onBack, not `back`: this is a sub-view of the same route, so
           navigate(-1) would leave Çıkış entirely instead of returning to the
-          search list. */}
-      <ScreenHeader title="Tahsilat" onBack={onKapat} />
+          search list. The sheet has its own title and close. */}
+      {!kart && <ScreenHeader title="Tahsilat" onBack={onKapat} />}
 
-      <div className="flex-1 space-y-4 px-5">
+      <div className={kart ? 'space-y-4' : 'flex-1 space-y-4 px-5'}>
+        {/* 100: the one thing the sheet adds — the exit is recorded at the
+            card's time, not now, and this is what that costs. */}
+        {kart && (
+          <div role="status" className="rounded-card bg-warn-soft px-4 py-3 text-warn">
+            {kartUyari ? (
+              <>
+                <p className="text-body font-semibold tnum">{kartUyari.baslik}</p>
+                <p className="mt-0.5 text-label">Çözülmemiş kayıttaki saat.</p>
+                <p className="mt-2 text-body font-medium tnum">{kartUyari.aralik}</p>
+                <p className="text-body tnum">
+                  {kartUyari.sure} · <strong className="font-semibold">{kartUyari.ucret}</strong>
+                </p>
+              </>
+            ) : (
+              <p className="text-body font-medium">
+                Bu kayıttan çıkış artık verilemiyor. Sayfayı kapatıp kartı yeniden açın.
+              </p>
+            )}
+          </div>
+        )}
+
         {tam && <BiletFoto bilet={tam} />}
 
         <PlakaBasligi plaka={bilet.plaka} durum="ACIK" />
@@ -778,7 +913,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
           {/* The stay, then when it started. No labels — a duration looks like
               a duration and an entry time looks like an entry time. */}
           <p className="mt-1 text-body font-medium text-on-brand-soft tnum">
-            {sureMetni(bilet.giris_at)} · {formatGoreceli(bilet.giris_at)}
+            {sureMetni(bilet.giris_at, kartSatir?.cikis_at)} · {formatGoreceli(bilet.giris_at)}
           </p>
 
           {abonman && (
@@ -835,7 +970,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
         {/* 088: the entry fiş for a car already inside — Gişe marks camera
             entries that still have none ("Fiş"). Personel only (the P2).
             Owner 29.11: right under the amount. */}
-        {yazici && !kapandi && (
+        {yazici && !kapandi && !kart && (
           <Button variant="secondary" block onClick={() => setGirisFisAcik(true)}>
             <IconFis size={18} />
             Giriş fişi yazdır
@@ -901,7 +1036,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
           </Card>
         )}
 
-        {yazici && (
+        {yazici && !kart && (
           <FisSayfasi biletId={bilet.id} tur="GIRIS" open={girisFisAcik} onOpenChange={setGirisFisAcik} />
         )}
 
@@ -920,7 +1055,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
             Et". Yönetici only, exactly as before: this is a layout change, not
             an RBAC one. Sil is the quiet one: İptal reverses the money and
             keeps the history, deleting takes the record away. */}
-        {yonetici && tam && (
+        {yonetici && tam && !kart && (
           <div className="space-y-3 border-t border-divider pt-4">
             <IptalButonu onClick={aksiyon.iptalAc} />
             {aksiyon.silinebilir && (
@@ -939,7 +1074,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
         {/* Not while the dialog is open: it shows the same message next to
             the button that failed, and a second copy behind the overlay is
             one the operator cannot read anyway. */}
-        {hata && !tahsilOnay && (
+        {hata && !tahsilOnay && !sadeceOnay && (
           <p role="alert" className="rounded-card bg-danger-soft px-4 py-3 text-body text-danger">
             {hata}
           </p>
@@ -951,14 +1086,14 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
         )}
       </div>
 
-      <FloatingBar>
+      <AltCubuk gomulu={Boolean(kart)}>
         <div className="w-full space-y-2">
           <Button
             size="lg"
             block
-            loading={kapat.isPending}
-            disabled={kapandi}
-            onClick={tahsilSor}
+            loading={cikisBekliyor && !sadeceOnay}
+            disabled={kapandi || (kart !== null && !kartSatir)}
+            onClick={() => tahsilSor()}
           >
             {odemeGerekli
               ? `${formatTL(odenecekKurus)} Tahsil Et ve Çıkış Ver`
@@ -966,33 +1101,69 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
                 ? 'Çıkış Ver'
                 : 'Çıkışı Kaydet'}
           </Button>
-          {/* Secondary, and only when there is money to waive: "Ücretsiz"
-              waives the fee with a reason (065). The "Çıkış Ver" (leave
-              unpaid) half beside it was removed (owner, 2026-11-23). */}
+          {/* Secondary, and only when there is money owed: "Sadece çıkış ver"
+              lets the car go with the fee owed (027; removed 2026-11-23, back
+              by the owner 30.11), "Ücretsiz" waives it with a reason (065). */}
           {/* 078: an abonman with a wash owes the wash, and may waive it too. */}
           {/* 094: a prepaid fee cannot be waived (bilet_kapat / the guard refuse it). */}
-          {odemeGerekli && !pesinKurus && (
-            <Button
-              variant="secondary"
-              size="lg"
-              block
-              disabled={kapat.isPending || ucretsiz.isPending || kapandi}
-              onClick={() => {
-                setHata(null)
-                // Points first: a fee lowered by points is not "free",
-                // and the customer gets the points back (server says so too).
-                if (bilet.indirim_kurus > 0) {
-                  setHata('Önce kullanılan puanı geri alın.')
-                  return
-                }
-                setUcretsizAcik(true)
-              }}
-            >
-              Ücretsiz
-            </Button>
+          {odemeGerekli && (
+            // md, one line each: two lg buttons wrap "Sadece çıkış ver" at 360 px.
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                className="flex-1 whitespace-nowrap"
+                disabled={cikisBekliyor || ucretsiz.isPending || kapandi || (kart !== null && !kartSatir)}
+                onClick={() => tahsilSor(true)}
+              >
+                Sadece çıkış ver
+              </Button>
+              {!pesinKurus && (
+                <Button
+                  variant="secondary"
+                  className="flex-1 whitespace-nowrap"
+                  disabled={cikisBekliyor || ucretsiz.isPending || kapandi || (kart !== null && !kartSatir)}
+                  onClick={() => {
+                    setHata(null)
+                    // Points first: a fee lowered by points is not "free",
+                    // and the customer gets the points back (server says so too).
+                    if (bilet.indirim_kurus > 0) {
+                      setHata('Önce kullanılan puanı geri alın.')
+                      return
+                    }
+                    setUcretsizAcik(true)
+                  }}
+                >
+                  Ücretsiz
+                </Button>
+              )}
+            </div>
           )}
         </div>
-      </FloatingBar>
+      </AltCubuk>
+
+      {/* "Sadece çıkış ver": said once more — the car leaves and the money
+          stays owed, collected later on the ticket's page (Ödeme topla). */}
+      <ConfirmDialog
+        open={sadeceOnay}
+        onOpenChange={setSadeceOnay}
+        title="Ödemesiz çıkış verilsin mi?"
+        description={
+          <>
+            <span className="block text-title font-semibold tracking-wide text-ink tnum">
+              {formatPlaka(bilet.plaka)}
+            </span>
+            <span className="mt-1 block">
+              <strong className="font-semibold text-ink tnum">{formatTL(odenecekKurus)}</strong> borç
+              olarak kalır; biletin sayfasından sonra toplanır.
+            </span>
+            {kartUyari && <span className="mt-1 block tnum">{kartUyari.baslik}.</span>}
+          </>
+        }
+        confirmLabel="Çıkış ver"
+        loading={cikisBekliyor}
+        error={hata}
+        onConfirm={() => void sadeceCikisVer()}
+      />
 
       {/* The money, said once more before it is taken: a closed, collected
           ticket cannot be edited afterwards — only cancelled. Stays open on a
@@ -1021,6 +1192,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
                   <span className="mt-1 block text-warn">Ücret elle değiştirildi.</span>
                 )}
                 <span className="mt-1 block">Tahsilat sonradan değiştirilemez.</span>
+                {kartUyari && <span className="mt-1 block tnum">{kartUyari.baslik}.</span>}
               </>
             ) : (
               <span className="mt-1 block">
@@ -1036,7 +1208,7 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
           </>
         }
         confirmLabel={odemeGerekli ? `${formatTL(odenecekKurus)} Tahsil Et` : pesinKurus ? 'Çıkış Ver' : 'Çıkışı Kaydet'}
-        loading={kapat.isPending}
+        loading={cikisBekliyor}
         error={hata}
         confirmDisabled={odemeGerekli && !yontem}
         onConfirm={() => void tahsilEt()}
@@ -1134,14 +1306,36 @@ export function Tahsilat({ bilet, onKapat }: { bilet: AcikBilet; onKapat: () => 
 
 /* ============================================================== receipt === */
 
+/**
+ * The collect buttons' bar: the floating bar on the Gişe; inside the card's
+ * sheet (100) a bar stuck to the sheet's own bottom (the floating bar sits
+ * above the tab bar, which the sheet covers).
+ */
+function AltCubuk({ gomulu, children }: { gomulu: boolean; children: ReactNode }) {
+  if (!gomulu) return <FloatingBar>{children}</FloatingBar>
+  // The sheet's scroll box has a bottom padding (AltSayfa); the bar reaches
+  // past it to the sheet's edge, solid, so nothing shows beneath it.
+  return (
+    <div className="sticky -bottom-[calc(20px+env(safe-area-inset-bottom))] z-10 -mx-5 mt-6 -mb-[calc(20px+env(safe-area-inset-bottom))] border-t border-divider bg-surface px-5 pt-3 pb-[calc(20px+env(safe-area-inset-bottom))]">
+      {children}
+    </div>
+  )
+}
+
 function Fis({
   plaka,
   sonuc,
   ucretsiz = null,
+  odemesiz = false,
+  gomulu = false,
   biletId,
   onTamam,
 }: {
   plaka: string
+  /** "Sadece çıkış ver": nothing (or only the prepaid part) was taken. */
+  odemesiz?: boolean
+  /** Inside the card's sheet (100): no full-screen height. */
+  gomulu?: boolean
   /** 088: the exit fiş is offered here, for Personel (the P2). */
   biletId: string
   sonuc: { tahsil: number; ucret: number; indirim: number }
@@ -1151,10 +1345,16 @@ function Fis({
 }) {
   const yazici = useFisYazdirir()
   const [fisAcik, setFisAcik] = useState(false)
-  // Since 2026-11-23 this screen has no unpaid exit ("Çıkış Ver" removed), so
-  // the receipt is always what was taken — or a free exit.
+  // The receipt is what was taken; a free exit or an unpaid one says so.
+  const borc = Math.max(0, sonuc.ucret - sonuc.indirim - sonuc.tahsil)
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center px-6 text-center">
+    <div
+      className={
+        gomulu
+          ? 'flex flex-col items-center justify-center py-8 text-center'
+          : 'flex min-h-dvh flex-col items-center justify-center px-6 text-center'
+      }
+    >
       <div className="mb-5 flex size-16 items-center justify-center rounded-chip bg-success-soft text-success">
         <IconTik size={34} />
       </div>
@@ -1166,7 +1366,11 @@ function Fis({
         <span className="ml-1 text-title font-medium text-faint">₺</span>
       </p>
       <p className="mt-1 text-label text-faint">
-        {ucretsiz !== null ? `ücretsiz çıkış — ${ucretsiz}` : 'tahsil edildi'}
+        {ucretsiz !== null
+          ? `ücretsiz çıkış — ${ucretsiz}`
+          : odemesiz
+            ? `ödemesiz çıkış · ${formatTL(borc)} borç kaldı`
+            : 'tahsil edildi'}
       </p>
 
       {sonuc.indirim > 0 && (
@@ -1175,10 +1379,11 @@ function Fis({
         </p>
       )}
 
-      <div className="safe-bottom mt-10 w-full max-w-[360px] space-y-3">
+      <div className={`${gomulu ? '' : 'safe-bottom '}mt-10 w-full max-w-[360px] space-y-3`}>
         {/* 088 (owner 28.11): staff usually hand the exit fiş over before the
             customer walks to the car — so it is offered right here. */}
-        {yazici && (
+        {/* Not after an unpaid exit: the server prints no exit fiş while money is owed. */}
+        {yazici && !odemesiz && (
           <Button size="lg" variant="secondary" block onClick={() => setFisAcik(true)}>
             <IconFis size={20} />
             Çıkış fişi yazdır

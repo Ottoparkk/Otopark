@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
-import type { Istisna } from '../../lib/types'
+import type { AcikBilet, BiletKapatSonuc, Istisna, OdemeYontemi, UcretsizSebep } from '../../lib/types'
 import type { Sekme } from './kart'
+import { KART_CIKIS_YOK, kartCikisSonucu, type KartCikisi, type KartCikisOnizleme } from './cikisSaati'
+import { normalizePlaka } from '../../lib/plaka'
 import { useGiseInvalidate } from '../gise/api'
 
 /**
@@ -146,4 +148,101 @@ export function useIstisnaBiletAcSaatli() {
       giseYenile()
     },
   })
+}
+
+/**
+ * 100 (owner 30.11): the card's Çıkış looks up the typed plate at once.
+ * One row = exactly one open ticket with that plate whose entry is before the
+ * card's time: the exit is recorded at the CARD's time and priced up to then.
+ * No row = the warning on the card (cikisSaati.ts). A query, not a one-shot
+ * call: switching the wash in the sheet re-prices it (yikama in the key).
+ */
+export function useKartCikisOnizleme(
+  istisnaId: string | null,
+  plaka: string,
+  /** Whatever re-prices the ticket (wash, ticari, cap decision, points). */
+  anahtar: unknown[] = [],
+) {
+  return useQuery({
+    queryKey: ['istisna_cikis_onizle', istisnaId, plaka, ...anahtar],
+    enabled: Boolean(istisnaId && plaka),
+    queryFn: () => kartCikisOnizle(istisnaId!, plaka),
+  })
+}
+
+export async function kartCikisOnizle(istisnaId: string, plaka: string): Promise<KartCikisOnizleme[]> {
+  const { data, error } = await supabase.rpc('istisna_cikis_onizle', {
+    p_istisna_id: istisnaId,
+    p_plaka: plaka,
+  })
+  if (error) throw error
+  return (data ?? []) as KartCikisOnizleme[]
+}
+
+export interface KartCikisGirdi {
+  istisna_id: string
+  bilet_id: string
+  plaka: string
+  odeme_yontemi: OdemeYontemi | null
+  /** false = "Sadece çıkış ver" (unpaid, 027). */
+  tahsil: boolean
+  ucret_override_kurus?: number | null
+  sebep?: string | null
+  /** "Ücretsiz" (065) from the card: unpaid exit + free in one call. */
+  ucretsiz?: { sebep: UcretsizSebep; not: string } | null
+}
+
+/** The exit at the card's time; the card moves to Çözülmüş (100). Never retried. */
+export function useKartCikis() {
+  const qc = useQueryClient()
+  const giseYenile = useGiseInvalidate()
+  return useMutation({
+    mutationKey: ['istisna_cikis'],
+    retry: false,
+    mutationFn: async (g: KartCikisGirdi): Promise<BiletKapatSonuc> => {
+      const { data, error } = await supabase.rpc('istisna_cikis', {
+        p_istisna_id: g.istisna_id,
+        p_bilet_id: g.bilet_id,
+        p_plaka: g.plaka,
+        p_odeme_yontemi: g.odeme_yontemi,
+        p_tahsil: g.tahsil,
+        p_ucret_override_kurus: g.ucret_override_kurus ?? null,
+        p_sebep: g.sebep ?? null,
+        p_ucretsiz_sebep: g.ucretsiz?.sebep ?? null,
+        p_ucretsiz_not: g.ucretsiz?.not.trim() ?? null,
+      })
+      if (error) throw error
+      const row = (data ?? [])[0] as BiletKapatSonuc | undefined
+      if (!row) throw new Error('Çıkış sonucu alınamadı.')
+      return row
+    },
+    onSettled: (_d, _e, g) => {
+      void qc.invalidateQueries({ queryKey: ['istisnalar'] })
+      void qc.invalidateQueries({ queryKey: ['istisna_sayisi'] })
+      void qc.invalidateQueries({ queryKey: ['istisna_cikis_onizle'] })
+      void qc.invalidateQueries({ queryKey: ['bilet', g.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['cikan_biletler'] })
+      giseYenile()
+    },
+  })
+}
+
+export type KartCikisHazirlik =
+  | { tur: 'SAYFA'; kart: KartCikisi; bilet: AcikBilet }
+  | { tur: 'UYARI'; metin: string }
+
+/**
+ * The card's Çıkış: the typed plate is looked up at once (100). The sheet
+ * needs the ticket as the Gişe lists it (Tahsilat's `bilet`), so the one
+ * open row with that id is read from the same search the Gişe uses.
+ */
+export async function kartCikisHazirla(istisnaId: string, plakaHam: string): Promise<KartCikisHazirlik> {
+  const plaka = normalizePlaka(plakaHam)
+  const s = kartCikisSonucu(plaka ? await kartCikisOnizle(istisnaId, plaka) : [])
+  if (s.tur === 'UYARI') return s
+  const { data, error } = await supabase.rpc('acik_bilet_ara', { p_q: s.onizleme.plaka })
+  if (error) throw error
+  const bilet = ((data ?? []) as AcikBilet[]).find((b) => b.id === s.onizleme.bilet_id)
+  if (!bilet) return { tur: 'UYARI', metin: KART_CIKIS_YOK }
+  return { tur: 'SAYFA', kart: { istisnaId, plaka, onizleme: s.onizleme }, bilet }
 }

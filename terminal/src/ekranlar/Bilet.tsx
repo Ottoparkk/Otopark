@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
+import type { ComponentChildren } from 'preact'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
 import { formatTL, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
-import { formatGoreceli, formatSaat, formatTam } from '../../../src/lib/dates'
+import { formatGoreceli, formatSaat, formatTam, istanbulGun } from '../../../src/lib/dates'
 import { sureMetni } from '../../../src/lib/sure'
 import { formatTel, normalizeTel, telGonderilebilir } from '../../../src/lib/telefon'
 import { biletBorcu, cikisDuzeltilebilir, cikisGeriAlma, kalanBorc, kapaliBiletIslemYapabilir, sureBitisi } from '../../../src/lib/bilet'
@@ -25,8 +26,10 @@ import {
   type DegistirTaslak,
 } from '../../../src/features/gise/degistir'
 import { ODEME_ETIKET, type Bilet as BiletTipi, type OdemeYontemi, type UcretsizSebep } from '../../../src/lib/types'
+import { kartCikisUyarisi, type KartCikisi, type KartCikisOnizleme } from '../../../src/features/istisna/cikisSaati'
 import {
   AltBar,
+  AltSayfa,
   Alan,
   Bilgi,
   Cip,
@@ -46,6 +49,7 @@ import {
   useYukle,
 } from '../parcalar'
 import * as G from '../giseIslem'
+import * as I from '../istisnaIslem'
 import { Yapan } from './Gise'
 import { MusteriAlanlari } from './Giris'
 import type { EkranOzellik } from '../main'
@@ -62,6 +66,8 @@ interface Yuk {
   vardiyam: string | null
   fisler: { tur: 'GIRIS' | 'CIKIS'; created_at: string }[]
   adlar: Map<string, string>
+  /** 100: the card's row (card time + fee then); null = no longer valid. */
+  kartSatir: KartCikisOnizleme | null
 }
 
 // The extras never block the ticket: a failed name or bay lookup shows less, not nothing.
@@ -72,11 +78,18 @@ function sessiz<T>(p: Promise<T>, yedek: T): Promise<T> {
   )
 }
 
-async function yukle(s: EkranOzellik['s'], id: string): Promise<Yuk> {
+async function yukle(s: EkranOzellik['s'], id: string, kart: KartCikisi | null): Promise<Yuk> {
   const bilet = await G.biletAl(s, id)
   const acik = bilet.durum === 'ACIK'
+  // 100: in the card's sheet the fee is the card's (card time), re-checked each load.
+  const kartSatir =
+    acik && kart
+      ? await I.kartCikisOnizle(s, kart.istisnaId, kart.plaka, PLAKA).then((r) =>
+          r.length === 1 && r[0] && r[0].bilet_id === id ? r[0] : null,
+        )
+      : null
   const [ucret, asim, yikamaTarife, ticariTarife, vardiyam, fisler, adlar] = await Promise.all([
-    acik ? G.ucretOnizle(s, id) : Promise.resolve(null),
+    acik ? (kart ? Promise.resolve(kartSatir ? kartSatir.ucret_kurus : null) : G.ucretOnizle(s, id)) : Promise.resolve(null),
     acik ? G.asimOnizle(s, id) : Promise.resolve(null),
     acik ? G.yikamaUcreti(s) : Promise.resolve(null),
     // 093: a failed lookup only hides the Ticari button.
@@ -85,19 +98,34 @@ async function yukle(s: EkranOzellik['s'], id: string): Promise<Yuk> {
     sessiz(G.fisBasimlari(s, id), []),
     sessiz(G.adlar(s), new Map<string, string>()),
   ])
-  return { bilet, ucret, asim, yikamaTarife, ticariTarife, vardiyam, fisler, adlar }
+  return { bilet, ucret, asim, yikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir }
 }
 
-type Acik = null | 'tahsil' | 'ucretsiz' | 'iptal' | 'anlasma' | 'geriAl' | 'degistir' | 'musteri' | 'duzelt'
+type Acik = null | 'tahsil' | 'sadece' | 'ucretsiz' | 'iptal' | 'anlasma' | 'geriAl' | 'degistir' | 'musteri' | 'duzelt'
 
 /**
  * One ticket. Open: the main app's Tahsilat page (fee, Süre aşımı, Hizmetler,
  * Bilet + Müşteri, entry fiş, Değiştir, İptal İste; Tahsil Et and Ücretsiz in
  * the bar). Closed: Ödeme topla, Ücretsiz çıkış, Araç çıkmadı and the exit
  * fiş — own shift only (067); the server re-checks every one.
+ *
+ * `kart` (100, owner 30.11): the same open-ticket page in the sheet a
+ * Çözülmemiş card's Çıkış opens — the exit at the CARD's time, a warning
+ * card on top, no Giriş fişi and no İptal İste (main app Cikis.tsx `kart`).
  */
-export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
-  const y = useYukle(() => yukle(s, biletId), [biletId], 30000)
+export function Bilet({
+  s,
+  git,
+  biletId,
+  kart = null,
+  kapat,
+}: EkranOzellik & {
+  biletId: string
+  kart?: KartCikisi | null
+  /** Closes the sheet; `sonuc` = what the card's list should say. */
+  kapat?: (sonuc: { plaka: string; biletId: string; metin: string } | null) => void
+}) {
+  const y = useYukle(() => yukle(s, biletId, kart), [biletId], 30000)
   const [acik, setAcik] = useState<Acik>(null)
   const [mesgul, calistir] = useTekSefer()
   const [hata, setHata] = useState<string | null>(null)
@@ -146,15 +174,37 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
   }, [acik, dz.yikama, dz.ticari])
 
   const geri = <Geri metin="Gişe" onBas={() => git({ ekran: 'gise' })} />
-  if (!y.veri) {
-    return (
-      <Ekran baslik="Bilet" ust={geri}>
-        <Hata metin={y.hata} />
-        {y.hata ? <Dugme metin="Tekrar dene" onBas={y.yenile} ikincil /> : <Bilgi metin="Yükleniyor…" />}
+  // A function, not a component: a component made here would remount the
+  // page (and its inputs) on every render.
+  const kabuk = (baslik: string, icerik: ComponentChildren) =>
+    kart ? (
+      <AltSayfa baslik="Çıkış" kapat={() => kapat && kapat(null)}>
+        {icerik}
+      </AltSayfa>
+    ) : (
+      <Ekran baslik={baslik} ust={geri}>
+        {icerik}
       </Ekran>
     )
+  if (!y.veri) {
+    return kabuk(
+      'Bilet',
+      <>
+        <Hata metin={y.hata} />
+        {y.hata ? <Dugme metin="Tekrar dene" onBas={y.yenile} ikincil /> : <Bilgi metin="Yükleniyor…" />}
+      </>,
+    )
   }
-  const { bilet: b, ucret, asim, yikamaTarife, ticariTarife, vardiyam, fisler, adlar } = y.veri
+  const { bilet: b, ucret, asim, yikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir } = y.veri
+  const kartUyari = kartSatir
+    ? kartCikisUyarisi(kartSatir, {
+        saat: formatSaat,
+        tam: formatTam,
+        gun: (iso) => istanbulGun(new Date(iso)),
+        tl: (k) => formatTL(k),
+        sure: (g, c) => sureMetni(g, c),
+      })
+    : null
   const acikBilet = b.durum === 'ACIK'
   const asimD = asimDurumu(b, asim)
   const brut = override ? override.kurus : ucret || 0
@@ -241,7 +291,17 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
           kapali
             ? is(() => G.biletTahsil(s, b.id, yontem as OdemeYontemi))
             : is(
-                () => G.biletKapat(s, b.id, odemeGerekli ? yontem : null, override),
+                () =>
+                  kart
+                    ? I.kartCikis(s, {
+                        istisnaId: kart.istisnaId,
+                        biletId: b.id,
+                        plaka: kart.plaka,
+                        yontem: odemeGerekli ? yontem : null,
+                        tahsil: true,
+                        elle: override,
+                      })
+                    : G.biletKapat(s, b.id, odemeGerekli ? yontem : null, override),
                 () => git({ ekran: 'cfis', biletId: b.id }),
               )
         }
@@ -274,6 +334,37 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
       </Onay>
     )
   }
+  // "Sadece çıkış ver": the car leaves, the fee stays owed (main app's box).
+  function sadeceSayfasi() {
+    return (
+      <Onay
+        baslik="Ödemesiz çıkış verilsin mi?"
+        onayMetni="Sadece çıkış ver"
+        hata={hata}
+        mesgul={mesgul}
+        onVazgec={() => ac(null)}
+        onOnay={() =>
+          is(
+            () =>
+              kart
+                ? I.kartCikis(s, { istisnaId: kart.istisnaId, biletId: b.id, plaka: kart.plaka, yontem: null, tahsil: false })
+                : G.biletKapat(s, b.id, null, null, false),
+            () => {
+              // The sheet closes and the list says it; the ticket page shows the debt.
+              if (kart && kapat) kapat({ plaka: b.plaka, biletId: b.id, metin: `ödemesiz çıkış · ${formatTL(net)} borç kaldı` })
+              else bitir()
+            },
+          )
+        }
+      >
+        <p class="buyuk-plaka">{formatPlaka(b.plaka)}</p>
+        <p>
+          <b class="koyu">{formatTL(net)}</b> borç olarak kalır; biletin sayfasından sonra toplanır.
+        </p>
+        {kartUyari && <p>{kartUyari.baslik}.</p>}
+      </Onay>
+    )
+  }
   function ucretsizPaneli() {
     return (
       <div class="panel">
@@ -297,7 +388,17 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
             const h = ucretsizHatasi(sebep, metin)
             if (h) return setHata(h)
             is(
-              () => G.ucretsizCikis(s, b.id, sebep as UcretsizSebep, metin),
+              () =>
+                kart && acikBilet
+                  ? I.kartCikis(s, {
+                      istisnaId: kart.istisnaId,
+                      biletId: b.id,
+                      plaka: kart.plaka,
+                      yontem: null,
+                      tahsil: false,
+                      ucretsiz: { sebep: sebep as UcretsizSebep, not: metin },
+                    })
+                  : G.ucretsizCikis(s, b.id, sebep as UcretsizSebep, metin),
               acikBilet ? () => git({ ekran: 'cfis', biletId: b.id }) : bitir,
             )
           }}
@@ -586,11 +687,12 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
     const geriAlma = islem ? cikisGeriAlma(b) : null
     // 095: closed, paid, not free, no İptal waiting, own shift (Personel only here).
     const duzeltilebilir = cikisDuzeltilebilir(b, false, vardiyam)
-    return (
-      <Ekran baslik="Bilet" ust={geri}>
+    return kabuk(
+      'Bilet',
+      <>
         <div class="fotolar">
-          <Foto s={s} yol={b.giris_foto} etiket="Giriş" />
-          <Foto s={s} yol={b.cikis_foto} etiket="Çıkış" />
+          <Foto s={s} yol={b.giris_foto} yakin={b.giris_yakin} etiket="Giriş" />
+          <Foto s={s} yol={b.cikis_foto} yakin={b.cikis_yakin} etiket="Çıkış" />
         </div>
         <PlakaBasligi
           plaka={formatPlaka(b.plaka)}
@@ -655,7 +757,7 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
             {geriAlma && <Dugme metin="Araç çıkmadı" yumusak onBas={() => ac('geriAl')} />}
           </div>
         )}
-      </Ekran>
+      </>,
     )
   }
 
@@ -674,9 +776,39 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
   const otopark = ucret === null ? null : otoparkKurus(ucret, b.yikama_kurus, ticariUygulanan(b))
   const panelAcik = acik !== null && acik !== 'tahsil'
   const iptalBekliyor = Boolean(b.iptal_talebi_at)
-  return (
-    <Ekran baslik="Tahsilat" ust={geri}>
-      <Foto s={s} yol={b.giris_foto} etiket="Giriş" />
+  // 082: in the sheet the cap is judged at the card's time (istisna_cikis_onizle).
+  const asimBekliyor = kart ? Boolean(kartSatir && kartSatir.asim) : asimD === 'BEKLIYOR'
+  const kartGecersiz = kart !== null && !kartSatir
+  function cikisSor(sadece: boolean) {
+    if (kartGecersiz) return setHata('Bu kayıttan çıkış artık verilemiyor. Sayfayı kapatıp kartı yeniden açın.')
+    if (override === null && asimBekliyor) return setHata('Önce süre aşımı için karar verin.')
+    ac(sadece ? 'sadece' : 'tahsil')
+  }
+  return kabuk(
+    'Tahsilat',
+    <>
+      {/* 100: the one thing the sheet adds — the exit at the card's time. */}
+      {kart && (
+        <Kart ton="uyari">
+          <div class="kart-cikis-uyari">
+            {kartUyari ? (
+              <>
+                <p class="baslik">{kartUyari.baslik}</p>
+                <p>Çözülmemiş kayıttaki saat.</p>
+                <p>
+                  <b>{kartUyari.aralik}</b>
+                </p>
+                <p>
+                  {kartUyari.sure} · <b>{kartUyari.ucret}</b>
+                </p>
+              </>
+            ) : (
+              <p>Bu kayıttan çıkış artık verilemiyor. Sayfayı kapatıp kartı yeniden açın.</p>
+            )}
+          </div>
+        </Kart>
+      )}
+      <Foto s={s} yol={b.giris_foto} yakin={b.giris_yakin} etiket="Giriş" />
       <PlakaBasligi plaka={formatPlaka(b.plaka)} cip={<Cip metin="İçeride" ton="marka" />} />
       {iptalBekliyor && (
         <Kart ton="uyari">
@@ -686,7 +818,7 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
       <div class="ucret-panel">
         <p class="tutar">{formatTL(net)}</p>
         <p class="alt">
-          {sureMetni(b.giris_at)} · {formatGoreceli(b.giris_at)}
+          {sureMetni(b.giris_at, kartSatir ? kartSatir.cikis_at : null)} · {formatGoreceli(b.giris_at)}
         </p>
         {b.abonman_id && <p class="not">{b.yikama_kurus ? 'Abonman — otopark ücretsiz, oto yıkama alınır' : 'Abonman — ücretsiz çıkış'}</p>}
         {misafir && (
@@ -713,9 +845,10 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
         )}
       </div>
       {/* Owner 29.11: the entry fiş right under the amount. */}
-      {!panelAcik && fisDugmesi('GIRIS')}
+      {!panelAcik && !kart && fisDugmesi('GIRIS')}
 
       {acik === 'tahsil' && tahsilSayfasi(false)}
+      {acik === 'sadece' && sadeceSayfasi()}
       {acik === 'ucretsiz' && ucretsizPaneli()}
       {acik === 'iptal' &&
         metinPaneli('İptal İste', 'İptal sebebi', 'Yönetici onayına gönderilir.', 'İsteği gönder', () => G.iptalIste(s, b.id, metin))}
@@ -838,29 +971,39 @@ export function Bilet({ s, git, biletId }: EkranOzellik & { biletId: string }) {
         <>
           {biletKarti()}
           <Dugme metin="Değiştir" yumusak devreDisi={!b.abonman_id && ucret === null && !override} onBas={degistirAc} />
-          <div class="iptal-bolumu">
-            <button type="button" class="dugme dugme-tehlike" disabled={iptalBekliyor} onClick={() => ac('iptal')}>
-              {iptalBekliyor ? 'İptal onayı bekliyor' : 'İptal İste'}
-            </button>
-          </div>
+          {!kart && (
+            <div class="iptal-bolumu">
+              <button type="button" class="dugme dugme-tehlike" disabled={iptalBekliyor} onClick={() => ac('iptal')}>
+                {iptalBekliyor ? 'İptal onayı bekliyor' : 'İptal İste'}
+              </button>
+            </div>
+          )}
           {acik === null && <Hata metin={hata} />}
           <AltBar>
             <Dugme
               metin={odemeGerekli ? `${formatTL(net)} Tahsil Et ve Çıkış Ver` : pesin ? 'Çıkış Ver' : 'Çıkışı Kaydet'}
               buyuk
-              onBas={() => (override === null && asimD === 'BEKLIYOR' ? setHata('Önce süre aşımı için karar verin.') : ac('tahsil'))}
+              devreDisi={kartGecersiz}
+              onBas={() => cikisSor(false)}
             />
+            {/* "Sadece çıkış ver" (027; back, owner 30.11) and "Ücretsiz" (065), side by side. */}
             {/* 094: a prepaid fee cannot be waived (bilet_kapat / the guard refuse it). */}
-            {odemeGerekli && !pesin && (
-              <Dugme
-                metin="Ücretsiz"
-                ikincil
-                onBas={() => (b.indirim_kurus > 0 ? setHata('Önce kullanılan puanı geri alın.') : ac('ucretsiz'))}
-              />
+            {odemeGerekli && (
+              <div class="dugme-cifti">
+                <Dugme metin="Sadece çıkış ver" ikincil devreDisi={kartGecersiz} onBas={() => cikisSor(true)} />
+                {!pesin && (
+                  <Dugme
+                    metin="Ücretsiz"
+                    ikincil
+                    devreDisi={kartGecersiz}
+                    onBas={() => (b.indirim_kurus > 0 ? setHata('Önce kullanılan puanı geri alın.') : ac('ucretsiz'))}
+                  />
+                )}
+              </div>
             )}
           </AltBar>
         </>
       )}
-    </Ekran>
+    </>,
   )
 }

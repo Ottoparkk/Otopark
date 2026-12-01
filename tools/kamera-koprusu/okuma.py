@@ -47,6 +47,7 @@ Geçiş kodu (TAKIP=0, bulucu yok/bozuk) değişmedi.
 from __future__ import annotations
 
 import threading
+from datetime import timedelta
 import time
 from typing import NamedTuple
 
@@ -136,14 +137,23 @@ class Gecis:
         self.id = gid
         self.baslangic = baslangic          # ilk hareketin karesinin anı (datetime)
         self.oylama = oylama
-        self.en_iyi: dict[str, tuple[float, np.ndarray]] = {}   # metin → (enk, kırpık)
-        self.kutulu: tuple[float, np.ndarray] | None = None      # (skor, kırpık)
+        # 1.4.8 F6 (sahibin kararı 01.12): fotoğraf, ARACIN en büyük (iz
+        # kutusunun alanı) göründüğü kare; eşitse en geniş plaka, o da eşitse
+        # yüksek skor. en_iyi yalnızca o METNİN emin okunduğu karelerden —
+        # okuma ile fotoğraf karışmaz. `yakin`: aynı karenin aracı, tam
+        # çözünürlükten (takip.arac_yakini) — uygulamanın küçük fotoğrafı.
+        # metin → (enk, kırpık, genişlik, alan, yakın)
+        self.en_iyi: dict[str, tuple] = {}
+        self.kutulu: tuple | None = None        # (skor, kırpık, genişlik, alan, yakın)
         self.arka_okunan: set[str] = set()
         # Geçişten önceki durgun karede plaka KUTUSU vardı (kesik ya da
         # okunamamış olsa da): kadrajda zaten bir araç duruyordu.
         self.arka_kutulu = False
         self.durgun_kirpik: np.ndarray | None = None
         self.son_kirpik: np.ndarray | None = None
+        # 1.4.8 F7: bu izden GÖNDERİLMİŞ fotoğraf kareleri (kimlikle) — sonraki
+        # mesaj aynı kareyi yeniden göndermez (foto_gonderildi).
+        self.gonderilen_kareler: list = []
         # Araç bulucu (1.3.1; 1.3.2'den beri YERE bakar). None = ÖLÇÜLMEDİ
         # (bulucu yok, iş yetişmedi). Puanlar yalnızca YENİ araçların puanı:
         # geçişten önceki karede aynı yerde duran araç sayılmaz.
@@ -154,6 +164,13 @@ class Gecis:
         # None/-1 = bilinmiyor. 1.3.4 geçiş kuralı bunu doldurmaz (o yol zaten 0.60).
         self.arac_sinif: int | None = None
         self.arac_kirpik: np.ndarray | None = None  # o karenin kendisi (fotoğraf)
+        self.arac_yakin: np.ndarray | None = None   # 1.4.8 F6: o karenin aracı (takip yazar)
+        # 1.4.8 N2 (29.11 21:16): izin SON hareket bölümünün en iyi araç karesi
+        # (takip yazar) — plakasız kartın fotoğrafı. Eşik arac_max'tır.
+        self.bolum_kirpik: np.ndarray | None = None
+        self.bolum_yakin: np.ndarray | None = None   # 1.4.8 F6
+        self.bolum_arac_max: float | None = None
+        self.bolum_yeni = True
         self.arac_durgun: float | None = None       # durulan karedeki yeni araç
         self.insan_max: float | None = None         # yalnızca kayıt satırı için
         self.kilit = threading.Lock()
@@ -293,8 +310,8 @@ def _plaka_isle(p, gecis: Gecis, kirpik: np.ndarray, zaman, gorunum, haric,
     # "plaka görüldü" bilgisi yine geçişte olmalı.
     with gecis.kilit:
         gecis.oylama.kutu(zaman, gorunum)
-        if gecis.kutulu is None or kutular[0].skor > gecis.kutulu[0]:
-            gecis.kutulu = (kutular[0].skor, kirpik)
+        en_genis = max(kutular, key=lambda k: (k.x2 - k.x1, k.skor))       # 1.4.8 F6
+        _kutulu_yaz(gecis, en_genis.skor, kirpik, en_genis.x2 - en_genis.x1)
     for k in kutular:
         sonuc = kutuyu_oku(p, kirpik, k, haric, oku_esik, tam=tam)
         if sonuc is None:
@@ -305,9 +322,12 @@ def _plaka_isle(p, gecis: Gecis, kirpik: np.ndarray, zaman, gorunum, haric,
             continue
         okumalar, iki = sonuc
         with gecis.kilit:
+            # 1.4.8 F3a: iki kırpıntının okuduğu her metin (tek kare emin
+            # kararında benzer metin) — izin yazımıyla (plakalari_yaz) aynı.
+            gecis.oylama.gorulen([m for m, _ in okumalar])
             if iki is not None:
                 gecis.oylama.okuma(iki[0], iki[1], zaman, gorunum)
-                _en_iyi_yaz(gecis, iki[0], iki[1], kirpik)
+                _en_iyi_yaz(gecis, iki[0], iki[1], kirpik, k.x2 - k.x1)
             else:
                 gecis.oylama.tahmin(okumalar[0][0], okumalar[0][1])
 
@@ -318,18 +338,44 @@ def _plaka_isle(p, gecis: Gecis, kirpik: np.ndarray, zaman, gorunum, haric,
 EN_IYI_EN_COK = 4
 
 
-def _en_iyi_yaz(gecis: Gecis, metin: str, skor: float, kirpik: np.ndarray) -> None:
+def _daha_buyuk(alan: float, genislik: float, skor: float, eski) -> bool:
     """
-    Metnin kanıt kırpığı: yeni metinse ya da skoru eskisini geçiyorsa yazılır
-    (1.4.2 kuralı). `gecis.kilit` altında, oy YAZILDIKTAN sonra çağrılır.
+    1.4.8 F6: (araç alanı, plaka genişliği, skor) eskisinden büyük mü — eski
+    (skor, kırpık, genişlik, alan, yakın). Alan iz kutusunun (kırpıntı pikseli;
+    aynı geçişte hep aynı boyut), araç kutusu yoksa 0: kutulu kare kutusuzu geçer.
+    """
+    return eski is None or (alan, genislik, skor) > (eski[3], eski[2], eski[0])
+
+
+def _kutu_alani(k) -> float:
+    return 0.0 if k is None else max(0.0, float(k[2]) - float(k[0])) * max(0.0, float(k[3]) - float(k[1]))
+
+
+def _kutulu_yaz(gecis: Gecis, skor: float, kirpik: np.ndarray, genislik: float,
+                alan: float = 0.0, yakin=None) -> None:
+    """
+    1.4.8 F6: kartın fotoğrafı izin en büyük göründüğü (aracı, yoksa plakası)
+    kare. `yakin`: kazanırsa çağrılır (yakın planı yalnızca o kare keser).
+    `kilit` altında.
+    """
+    if _daha_buyuk(alan, genislik, skor, gecis.kutulu):
+        gecis.kutulu = (skor, kirpik, genislik, alan, yakin() if yakin else None)
+
+
+def _en_iyi_yaz(gecis: Gecis, metin: str, skor: float, kirpik: np.ndarray,
+                genislik: float, alan: float = 0.0, yakin=None) -> None:
+    """
+    Metnin kanıt kırpığı: yeni metinse ya da plaka eskisinden BÜYÜKSE (eşit
+    genişlikte skor yüksekse) yazılır (1.4.8 F6; 1.4.2'de en yüksek skor).
+    Yalnızca BU metnin emin okunduğu karede çağrılır: fotoğraf gönderilen
+    plakanın kendi karesidir. `gecis.kilit` altında, oy YAZILDIKTAN sonra.
     Sınır aşılırsa en az görünümlü metin düşer (tam + yarım oy, Oylama);
     görünüm eşitse en düşük skor, o da eşitse en eski. Yeni metnin kendisi de
     düşebilir. Düşen metin kazanırsa fotoğrafı _foto(gecis) olur (bugünkü gibi).
     """
-    eski = gecis.en_iyi.get(metin)
-    if eski is not None and skor <= eski[0]:
+    if not _daha_buyuk(alan, genislik, skor, gecis.en_iyi.get(metin)):
         return
-    gecis.en_iyi[metin] = (skor, kirpik)
+    gecis.en_iyi[metin] = (skor, kirpik, genislik, alan, yakin() if yakin else None)
     if len(gecis.en_iyi) > EN_IYI_EN_COK:
         o = gecis.oylama
         dusen = min(gecis.en_iyi, key=lambda m: (o.gorunum_sayisi(m), gecis.en_iyi[m][0]))
@@ -348,6 +394,11 @@ class PlakaOlcumleri(list):
         super().__init__(*a)
         self.olcek = 1.0
         self.kirpiklar: list = []
+        # 1.4.8 F3b: ölçümlerin düştüğü izin kutusu (izci yazar; yoksa None).
+        self.iz_kutu = None
+        # 1.4.8 F6: kırpıntının küçültülmemiş hâli (yalnızca referans; aracın
+        # yakın planı buradan kesilir). None = tam çözünürlük yok.
+        self.tam = None
 
 
 def _kutu_kirpigi(img: np.ndarray, k, ox: float, oy: float) -> np.ndarray | None:
@@ -438,6 +489,7 @@ def plakalari_olc(p, kirpik: np.ndarray, haric, oku_esik: float,
         kaynak = tam
         ox, oy = tam.shape[1] / kirpik.shape[1], tam.shape[0] / kirpik.shape[0]
         olcumler.olcek = ox
+        olcumler.tam = tam                                         # 1.4.8 F6
     for k in kutulari_bul(p, kirpik, haric, disari):
         sonuc = kutuyu_oku(p, kirpik, k, kesen, oku_esik, tam=tam)
         if sonuc is None:
@@ -456,12 +508,16 @@ def plakalari_yaz(gecis: Gecis, kirpik: np.ndarray, zaman, gorunum, olcumler: li
     """
     if not olcumler:
         return
-    en_net = max(k.skor for k, _ in olcumler)
+    olcek = getattr(olcumler, "olcek", 1.0)                       # 1.4.6 L
+    iz_kutu = getattr(olcumler, "iz_kutu", None)                  # 1.4.8 F3b
+    # 1.4.8 F6: aracın büyüklüğü ve yakın planı (yalnızca kazanan kare keser).
+    alan = _kutu_alani(iz_kutu)
+    tam = getattr(olcumler, "tam", None)
+    yakin = (lambda: takip.arac_yakini(tam, iz_kutu, kirpik)) if iz_kutu is not None else None
+    en_genis = max((k for k, _ in olcumler), key=lambda k: (k.x2 - k.x1, k.skor))
     with gecis.kilit:
         gecis.oylama.kutu(zaman, gorunum)
-        if gecis.kutulu is None or en_net > gecis.kutulu[0]:
-            gecis.kutulu = (en_net, kirpik)
-    olcek = getattr(olcumler, "olcek", 1.0)                       # 1.4.6 L
+        _kutulu_yaz(gecis, en_genis.skor, kirpik, (en_genis.x2 - en_genis.x1) * olcek, alan, yakin)
     kirpiklar = getattr(olcumler, "kirpiklar", None) or [None] * len(olcumler)
     for (_k, sonuc), pk in zip(olcumler, kirpiklar):
         _teshis_yaz(gecis, _k, sonuc, pk, olcek, gorunum)
@@ -469,11 +525,16 @@ def plakalari_yaz(gecis: Gecis, kirpik: np.ndarray, zaman, gorunum, olcumler: li
             # 1.4.3: kesik kutu — oy değil, rakip değil; yalnızca son çare tahmin.
             with gecis.kilit:
                 gecis.oylama.kesik_tahmin(sonuc.okumalar[0][0], sonuc.okumalar[0][1])
+                gecis.oylama.konum(sonuc.okumalar[0][0], (_k.x1, _k.y1, _k.x2, _k.y2),
+                                   iz_kutu)                       # 1.4.8 F3b
             continue
         if sonuc is None:
             continue
         okunan, emin = sonuc
         with gecis.kilit:
+            # 1.4.8 F3b: okunan her metnin kutusu ve izin kutusu (yerinde duran plaka).
+            for metin in {m for m, _ in okunan}:
+                gecis.oylama.konum(metin, (_k.x1, _k.y1, _k.x2, _k.y2), iz_kutu)
             # 1.4.1: iki kırpıntının da okuduğu her metin (birleşik kararda rakip).
             gecis.oylama.gorulen([m for m, _ in okunan])
             if emin is None:
@@ -487,10 +548,11 @@ def plakalari_yaz(gecis: Gecis, kirpik: np.ndarray, zaman, gorunum, olcumler: li
                     gecis.oylama.yarim_oy(okunan[0][0], dusuk,
                                           max(okunan[0][1], okunan[1][1]), zaman, gorunum)
                     # Birleşik emin olursa kanıt fotoğrafı plakanın okunduğu kare.
-                    _en_iyi_yaz(gecis, okunan[0][0], dusuk, kirpik)
+                    _en_iyi_yaz(gecis, okunan[0][0], dusuk, kirpik, (_k.x2 - _k.x1) * olcek,
+                                alan, yakin)
                 continue
             gecis.oylama.okuma(emin[0], emin[1], zaman, gorunum)
-            _en_iyi_yaz(gecis, emin[0], emin[1], kirpik)
+            _en_iyi_yaz(gecis, emin[0], emin[1], kirpik, (_k.x2 - _k.x1) * olcek, alan, yakin)
 
 
 def _teshis_yaz(gecis: Gecis, k, sonuc, kirpik, olcek: float, gorunum) -> None:
@@ -726,7 +788,7 @@ class Isci:
         self._biten.append(takip.Olcum(k.no, k.mono, is_.zaman,
                                        is_.kirpik if is_.acik is None else is_.acik,
                                        k.gri if k.acik_gri is None else k.acik_gri,
-                                       araclar, e["plaka"], k.gri))
+                                       araclar, e["plaka"], k.gri, is_.tam))
 
     def _arac_parcasi_yok(self) -> None:
         """Bulucu bozuldu (kilit ALTINDA): bekleyen kareler araçsız biter."""
@@ -907,6 +969,14 @@ class Gonderim(NamedTuple):
     # kartının islem_id'si — köprü ekler; sunucu (090) bileti kartın
     # saatinden açar ve kartı çözer.
     giris_islem_id: str | None = None
+    # 1.4.8 F3a (sahibin kararı 30.11): kartın tahmini tek karede emin okundu
+    # (plaka.Belirsiz.tek_kare_emin) — sunucu (099) birebir tek açık bilette
+    # ÇIKTI kartını çıkış yapar.
+    tek_kare_emin: bool = False
+    # 1.4.8 F6 (sahibin kararı 01.12): `kirpik`in AYNI karesinden aracın yakın
+    # planı (tam çözünürlük) — uygulamanın küçük fotoğrafı. iz_karari ekler;
+    # yoksa None (geçiş yolu, eski kare).
+    yakin: np.ndarray | None = None
 
 
 def gonderim_kaydi(g: Gonderim, simdi: float) -> tuple[str | None, float, bool, str | None]:
@@ -1054,6 +1124,20 @@ def iz_plakalari(gecis: Gecis) -> set[str]:
     return metinler
 
 IKI_PLAKA_SATIRI = "iki plaka tek izde — iki araç karışmış olabilir, personele"
+# 1.4.8 F3b: iz yürürken kutusu yerinde kalan plaka (park etmiş komşu aracın
+# plakası) yok sayıldı. Plaka metni yazılmaz.
+SABIT_PLAKA_SATIRI = "yerinde duran plaka yok sayıldı (park etmiş başka araç)"
+# 1.4.8 N6 (01.12 15:19, 35CIC495): F3b'nin aynası — iz yerinde dururken
+# kutusu yürüyen plaka (önünden geçen başka araç) yok sayıldı. Plaka yazılmaz.
+GECEN_PLAKA_SATIRI = "yerinde duran izde geçen plaka yok sayıldı (başka araç)"
+# 1.4.8 N4 (01.12 13:47, 09 ATM 856): kapı olayında plakayı ÖNCE okumuş başka
+# canlı izin plakası (park etmiş aracın plakası, önünden geçen aracın kutusunda
+# okundu) yok sayıldı. Plaka metni yazılmaz.
+BASKA_IZ_PLAKA_SATIRI = "park etmiş başka izin plakası yok sayıldı"
+# 1.4.8 F3c: GİRDİ olayında tek görünüm girişin eşiğiyle (PLAKA_GIRIS_TEK_ESIK,
+# varsayılan 0.95) emin sayıldı (olağan eşikte kart olurdu). Satır kullanılan
+# eşiği yazar: "girişte tek görünüm 0.95 ile emin sayıldı". Plaka metni yazılmaz.
+GIRIS_TEK_GORUNUM_SATIRI = "girişte tek görünüm"
 
 
 def iz_personele(tur: str) -> bool:
@@ -1138,10 +1222,80 @@ def iz_arac_esigi(tur: str, arac_esik: float, arac_gecis_esik: float,
     return esik
 
 
-def iz_karari(gecis: Gecis, *, olay_zamani, son_gonderilen: list, simdi: float,
+def _yakin_ciftleri(gecis: Gecis) -> list:
+    """1.4.8 F6: (kırpık, yakın) çiftleri — her fotoğraf adayının kendi yakın planı."""
+    with gecis.kilit:
+        ciftler = [(v[1], v[4]) for v in gecis.en_iyi.values() if len(v) > 4]
+        if gecis.kutulu is not None and len(gecis.kutulu) > 4:
+            ciftler.append((gecis.kutulu[1], gecis.kutulu[4]))
+    for k, y in (("bolum_kirpik", "bolum_yakin"), ("arac_kirpik", "arac_yakin")):
+        ciftler.append((getattr(gecis, k, None), getattr(gecis, y, None)))
+    return ciftler
+
+
+def iz_karari(gecis: Gecis, **kw) -> tuple[list[Gonderim], list[str]]:
+    """
+    1.4.8 F6: _iz_karari + her gönderimin yakın planı. Yakın plan fotoğrafın
+    KENDİ karesininki (kırpık nesnesinin kimliğiyle eşlenir): başka karenin ya
+    da başka metnin aracı asla. Eşi yoksa None.
+    """
+    gonder, satirlar = _iz_karari(gecis, **kw)
+    if not gonder:
+        return gonder, satirlar
+    ciftler = _yakin_ciftleri(gecis)
+    with gecis.kilit:
+        gitti = list(gecis.gonderilen_kareler)
+    son = gecis.son_kirpik
+
+    def yeni(kirpik):
+        # 1.4.8 F7: bu izden zaten gönderilmiş kare → aracın son karesi
+        # (yoksa ya da o da gönderilmişse eskisi; fotoğrafsız gitmez).
+        if (kirpik is not None and any(kirpik is k for k in gitti)
+                and son is not None and not any(son is k for k in gitti)):
+            return son
+        return kirpik
+
+    def yakini(kirpik):
+        if kirpik is None:
+            return None
+        return next((y for k, y in ciftler if k is kirpik and y is not None), None)
+
+    sonuc = []
+    for g in gonder:
+        k = yeni(g.kirpik)
+        sonuc.append(g._replace(kirpik=k, yakin=yakini(k)))
+    return sonuc, satirlar
+
+
+# 1.4.8 F7: bir izin en çok bu kadar gönderilmiş karesi hatırlanır.
+GONDERILEN_KARE_EN_COK = 4
+
+
+def foto_gonderildi(gecis: Gecis, gonderimler) -> None:
+    """
+    1.4.8 F7 (sahibin kararı 01.12; 35HIZ21: 04:54 içeride sorusu ile 04:59
+    ÇIKTI aynı fotoğrafı taşıdı): mesaj GERÇEKTEN gönderildiğinde çağrılır
+    (kopru.iz_gonder, kopru.iceride_sor) — iz_karari yan etkisizdir. Gönderilen
+    kareler hatırlanır ve fotoğraf seçimi baştan başlar: sonraki mesajın
+    fotoğrafı o metnin bundan SONRAKİ emin karelerinden en büyük araç, plaka
+    kutulu kartta sonraki kutulu kare; yoksa aracın son karesi. Oylama
+    (gecis.oylama) değişmez — yalnızca fotoğraf adayları.
+    """
+    kareler = [g.kirpik for g in gonderimler if getattr(g, "kirpik", None) is not None]
+    if not kareler:
+        return
+    with gecis.kilit:
+        gecis.gonderilen_kareler = (gecis.gonderilen_kareler + kareler)[-GONDERILEN_KARE_EN_COK:]
+        gecis.en_iyi = {}
+        gecis.kutulu = None
+
+
+def _iz_karari(gecis: Gecis, *, olay_zamani, son_gonderilen: list, simdi: float,
               arac_gecis_esik: float, personele: bool = False, tek_kapi: bool = False,
               iceride: bool = False, plaka_sart: bool = False,
-              kapi_olayi: bool = False) -> tuple[list[Gonderim], list[str]]:
+              kapi_olayi: bool = False, giris: bool = False,
+              baska_izde=frozenset(), taze_sn: float | None = None
+              ) -> tuple[list[Gonderim], list[str]]:
     """
     1.4.0: BİR izin (aracın) kararı — izci "girdi / çıktı / durdu" dediğinde.
     Zaman OLAYIN anıdır (kapıdan çıktığı / son görüldüğü an), plakanın ilk
@@ -1168,27 +1322,68 @@ def iz_karari(gecis: Gecis, *, olay_zamani, son_gonderilen: list, simdi: float,
     1.4.5 `plaka_sart` (B, IZ_ONAY; sahibin kararı 22.11): kart ancak bir
     plaka OKUNDUYSA (emin ya da tahmin) — plakasız ya da kutusu okunamayan
     araç kart olmaz, kayıt satırı yazılır (köprü yalnızca TEK_KARE'de verir).
+    1.4.8 N4 `baska_izde`: başka canlı izin, o izde bu izden ÖNCE okunmuş
+    plakaları (kopru.baska_izin_plakalari) — bu izin oyunda yok sayılır.
+    1.4.8 N5 `taze_sn` (yalnızca içeride sorusu): olaydan önceki `taze_sn`
+    saniyede okunmamış plaka yok sayılır; hiç plaka kalmazsa sorulmaz.
     Kayıt satırlarına plaka YAZILMAZ.
     """
     satirlar: list[str] = []
+    giris_tek: set[str] = set()
+    giris_esik = plaka.GIRIS_TEK_ESIK
     with gecis.kilit:
-        k = gecis.oylama.karar()
+        oy = gecis.oylama
+        baska = set(baska_izde) & (set(oy._okumalar) | set(oy._tahminler))
+        eski: set[str] = set()
+        if iceride and taze_sn is not None:
+            eski = oy.eskiler(olay_zamani - timedelta(seconds=taze_sn))
+        if baska or eski:
+            oy = oy._sabitsiz(baska | eski)
+        k = oy.karar()
+        # 1.4.8 F3c (sahibin kararı 30.11): GİRDİ olayında (yönü bilinen,
+        # personele değil) tek görünüm 0.95 yeter.
+        if giris and not personele:
+            giris_esik = gecis.oylama.giris_tek_esik            # 01.12: ayar
+            kg = oy.karar(giris_esik)
+            giris_tek = {e.metin for e in kg.eminler} - {e.metin for e in k.eminler}
+            if giris_tek:
+                k = kg
         en_iyi = dict(gecis.en_iyi)
+        son_okuma = {m: o.get("son") for m, o in oy._okumalar.items()}   # 1.4.8 N6
     arac_max = getattr(gecis, "arac_max", None)
-    arac_kirpik = getattr(gecis, "arac_kirpik", None)
+    # 1.4.8 N2: plakasız kartın fotoğrafı son hareket bölümünden, yoksa ömrün en iyisi.
+    arac_kirpik = getattr(gecis, "bolum_kirpik", None)
+    if arac_kirpik is None:
+        arac_kirpik = getattr(gecis, "arac_kirpik", None)
     foto = _foto(gecis)
+    if getattr(k, "sabit", 0):
+        satirlar.append(f"[i] {SABIT_PLAKA_SATIRI}")             # 1.4.8 F3b
+    if getattr(k, "gecen", 0):
+        satirlar.append(f"[i] {GECEN_PLAKA_SATIRI}")             # 1.4.8 N6
+    if baska:
+        satirlar.append(f"[i] {BASKA_IZ_PLAKA_SATIRI}")          # 1.4.8 N4
+    if eski and not k.eminler:
+        satirlar.append(f"[i] {gunluk.ICERIDE_ESKI_PLAKA_ISARETI}")  # 1.4.8 N5
+        return [], satirlar
 
     if len(k.eminler) >= 2:
-        e = k.eminler[0]
+        # 1.4.8 N6 (01.12 15:39, 35DGJ457): tahmin EN SON okunan plaka, fotoğraf
+        # plakasız kart gibi son hareket bölümünün karesi (N2) — çıkan araç;
+        # ilk plakanın karesi 15:19'da önünden geçen RAV4'ü gösteriyordu.
+        e = max(k.eminler, key=lambda x: (son_okuma.get(x.metin) is not None,
+                                          son_okuma.get(x.metin) or 0))
         satirlar.append(f"[i] {IKI_PLAKA_SATIRI}")
         # 1.4.7 F1: iki plakalı izin kartı güven taşımaz (28.11 15:59 35AOL140:
         # ilk plakanın 1.00'ı sunucunun tahmin kuralıyla bilet kapattı).
         return [Gonderim("OKUNAMADI", None, e.metin, None, olay_zamani,
-                         en_iyi.get(e.metin, (None, foto))[1])], satirlar
+                         arac_kirpik if arac_kirpik is not None
+                         else en_iyi.get(e.metin, (None, foto))[1])], satirlar
     if k.eminler:
         e = k.eminler[0]
         if e.birlesik:
             satirlar.append(f"[i] {BIRLESIK_ISARETI}")
+        if e.metin in giris_tek:
+            satirlar.append(f"[i] {GIRIS_TEK_GORUNUM_SATIRI} {giris_esik:.2f} ile emin sayıldı")
         if k.belirsiz is not None:
             satirlar.append("[i] emin plakanın yanındaki belirsiz okuma yok sayıldı")
         if personele and not tek_kapi:
@@ -1215,7 +1410,9 @@ def iz_karari(gecis: Gecis, *, olay_zamani, son_gonderilen: list, simdi: float,
                             f"araç {puan})")
             return [], satirlar
         return [Gonderim("OKUNAMADI", None, k.belirsiz.tahmin, k.belirsiz.guven,
-                         olay_zamani, foto)], satirlar
+                         olay_zamani, foto,
+                         tek_kare_emin=bool(getattr(k.belirsiz, "tek_kare_emin", False)))
+                ], satirlar
     if arac_max is not None and arac_max >= arac_gecis_esik:
         if plaka_sart:
             satirlar.append(f"[i] {gunluk.TEK_KARE_ONAYSIZ_ISARETI} (araç {puan})")

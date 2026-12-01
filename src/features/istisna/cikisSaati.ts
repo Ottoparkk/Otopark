@@ -1,0 +1,75 @@
+/**
+ * Çıkış from a Çözülmemiş card, at the CARD's time (100, owner 30.11).
+ *
+ * The card's Çıkış looks up the typed plate at once (istisna_cikis_onizle).
+ * Exactly one open ticket → the sheet opens with a warning card saying the
+ * exit is recorded at the card's time, the giriş → çıkış hours and the fee
+ * up to then. Anything else → a warning on the card, nothing closes.
+ *
+ * No runtime imports (tests/istisnaCikis.check.mjs runs this under Node):
+ * the formatters come in as arguments; the main app and the terminal pass
+ * their own.
+ */
+
+export interface KartCikisOnizleme {
+  bilet_id: string
+  plaka: string
+  giris_at: string
+  /** The card's time: the exit is recorded here. */
+  cikis_at: string
+  /** The fee up to the card's time (bilet_ucreti), kuruş. */
+  ucret_kurus: number
+  /** 082: a decision on the first-tier cap is waiting at the card's time. */
+  asim: boolean
+}
+
+export const KART_CIKIS_YOK = 'Bu plakayla içeride bilet bulunamadı. Doğru yazdığınızdan emin olun.'
+
+export type KartCikisSonucu =
+  | { tur: 'SAYFA'; onizleme: KartCikisOnizleme }
+  | { tur: 'UYARI'; metin: string }
+
+/** The server returns one row or none; anything but exactly one is not sure. */
+export function kartCikisSonucu(satirlar: KartCikisOnizleme[] | null | undefined): KartCikisSonucu {
+  const ilk = satirlar?.[0]
+  if (satirlar?.length === 1 && ilk) return { tur: 'SAYFA', onizleme: ilk }
+  return { tur: 'UYARI', metin: KART_CIKIS_YOK }
+}
+
+export interface KartCikisAraclari {
+  /** "14:35" Istanbul. */
+  saat: (iso: string) => string
+  /** Date + time Istanbul, for an entry on another day. */
+  tam: (iso: string) => string
+  /** Istanbul day 'YYYY-MM-DD'. */
+  gun: (iso: string) => string
+  tl: (kurus: number) => string
+  /** The stay, "2 sa 35 dk". */
+  sure: (giris: string, cikis: string) => string
+}
+
+export interface KartCikisUyarisi {
+  baslik: string
+  aralik: string
+  sure: string
+  ucret: string
+}
+
+export function kartCikisUyarisi(o: KartCikisOnizleme, a: KartCikisAraclari): KartCikisUyarisi {
+  const ayniGun = a.gun(o.giris_at) === a.gun(o.cikis_at)
+  return {
+    baslik: `Çıkış ${a.saat(o.cikis_at)} olarak yapılacak`,
+    aralik: `Giriş ${ayniGun ? a.saat(o.giris_at) : a.tam(o.giris_at)} → Çıkış ${a.saat(o.cikis_at)}`,
+    sure: a.sure(o.giris_at, o.cikis_at),
+    ucret: a.tl(o.ucret_kurus),
+  }
+}
+
+/** What the card hands the sheet (Tahsilat's `kart`). */
+export interface KartCikisi {
+  istisnaId: string
+  /** The plate typed on the card, as sent to the server. */
+  plaka: string
+  /** The row that opened the sheet; re-checked while it is open. */
+  onizleme: KartCikisOnizleme
+}

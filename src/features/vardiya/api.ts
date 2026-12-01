@@ -48,8 +48,8 @@ export function useVardiyalarim(enabled = true) {
 }
 
 /**
- * The open shift row itself, for the one thing `vardiya_ozetim()` does not
- * carry: whether a close request is waiting on it (035).
+ * The open shift row itself, for what `vardiya_ozetim()` does not carry: who
+ * is on it (Rapor's "… çalışıyor" line, the terminal hand-over strip).
  *
  * Read straight from the table rather than by widening the RPC. Changing that
  * function's return type means drop + re-grant, and 032 exists because the
@@ -116,9 +116,9 @@ export function useVardiyaSil() {
 export function useVardiyaKapat() {
   const qc = useQueryClient()
   return useMutation({
-    // Counting the drawer can raise a discrepancy alert, and for a Personel it
-    // files a request a Yönetici will read. Retrying it blind would re-run
-    // that against a shift that has already moved on.
+    // Counting the drawer can raise a discrepancy alert and opens the next
+    // shift. Retrying it blind would re-run that against a shift that has
+    // already moved on.
     retry: false,
     mutationFn: async ({
       sayilan,
@@ -143,10 +143,8 @@ export function useVardiyaKapat() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['vardiya_ozetim'] })
       void qc.invalidateQueries({ queryKey: ['vardiyalarim'] })
-      // The request lands on the open shift row, so this is what makes the
-      // "waiting for approval" banner appear without a reload.
+      // 085: closing opens the next shift at once, so the open row changes.
       void qc.invalidateQueries({ queryKey: ['acik_vardiya'] })
-      void qc.invalidateQueries({ queryKey: ['vardiya_talepleri'] })
     },
   })
 }

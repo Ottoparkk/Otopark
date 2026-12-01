@@ -38,3 +38,14 @@ export function kameraSeridi(durum: string | null | undefined): KameraSeridi | n
       return null
   }
 }
+
+/**
+ * 099 N3 (owner 30.11; input stayed off 29.11 16:49–20:44 and nobody knew):
+ * the Personel strip, from `kamera_girisi_kapali()` — true only while input
+ * is off AND a camera is still reporting. Same words as the Yönetici's
+ * KAPALI strip; any other answer (false, a failed read, 099 not run) is
+ * silent.
+ */
+export function girisKapaliSeridi(kapali: unknown): KameraSeridi | null {
+  return kapali === true ? kameraSeridi('KAPALI') : null
+}

@@ -937,6 +937,226 @@ def test_gercek_okuyucu_sabit_girdide_sabit_cikti():
     assert abs(enk - plaka.ALTIN_ENK) < 2e-3, enk
 
 
+
+def test_oylama_tek_esik_giris_icin_disaridan():
+    """
+    1.4.8 F3c (sahibin kararı 30.11, 35CLS67 11:07 0.9894): tek görünümde okunan
+    plaka girişte 0.95'le emin. karar(tek_esik=...) yalnızca o eşiği değiştirir;
+    çok görünüm, iki metin kuralı aynı.
+    """
+    def tek(enk, gorunumler=(1,)):
+        o = _oylama()
+        for g in gorunumler:
+            o.kutu(_z(g), g); o.okuma("35CLS67", enk, _z(g), g)
+        o.kutu(_z(9), 9)
+        return o
+    k = tek(0.9894).karar()
+    assert k.eminler == [] and k.belirsiz is not None, k          # olağan eşik 0.99
+    k = tek(0.9894).karar(tek_esik=plaka.GIRIS_TEK_ESIK)
+    assert [e.metin for e in k.eminler] == ["35CLS67"] and k.belirsiz is None, k
+    assert plaka.GIRIS_TEK_ESIK == 0.95
+    assert tek(0.95).karar(tek_esik=0.95).eminler
+    assert not tek(0.949).karar(tek_esik=0.95).eminler
+    # Uzak iki metin, her biri tek görünüm: ikisi de emin (0.99'da da böyle) —
+    # iz_karari bunu "iki plaka" kartı yapar (test_okuma).
+    o = tek(0.97); o.kutu(_z(5), 5); o.okuma("06KZ4581", 0.97, _z(5), 5)
+    assert len(o.karar(tek_esik=0.95).eminler) == 2
+    # Eşik verilmezse ayardaki (0.99) kalır.
+    assert not tek(0.97).karar().eminler
+
+
+def test_oylama_giris_tek_esik_ayari():
+    # 01.12 (sahibin kararı): girişin tek görünüm eşiği Oylama'da durur; köprü
+    # onu kopru-ortak.json'daki PLAKA_GIRIS_TEK_ESIK'ten verir.
+    assert plaka.Oylama().giris_tek_esik == plaka.GIRIS_TEK_ESIK
+    assert plaka.Oylama(giris_tek_esik=0.99).giris_tek_esik == 0.99
+
+
+def test_oylama_tek_kare_emin():
+    """
+    1.4.8 F3a (sahibin kararı 30.11; Clio 34EVR165, 28.11 19:49, iz 1107):
+    plaka TEK karede iki kırpıntıda aynı ve ≥ 0.95 okundu, 0.99'luk tek kare
+    eşiğini geçemedi — kart. Tahmin `tek_kare_emin` işaretlenir; sunucu
+    (099) yalnızca birebir tek açık bilette çıkış yapar.
+    """
+    def tek(enk=0.98, kareler=((1, 1),)):
+        o = _oylama()
+        for z, g in kareler:
+            o.kutu(_z(z), g); o.okuma("34EVR165", enk, _z(z), g)
+        o.kutu(_z(9), 9)
+        return o
+    k = tek().karar()
+    assert k.eminler == [] and k.belirsiz is not None, k
+    assert (k.belirsiz.tahmin, k.belirsiz.tek_kare_emin) == ("34EVR165", True), k.belirsiz
+    assert tek(enk=0.95).karar().belirsiz.tek_kare_emin is True
+    assert tek(enk=0.949).karar().belirsiz.tek_kare_emin is False
+    # Duran aracın aynı görünümü çok karede: tek kare değil (park etmiş araç).
+    assert tek(kareler=((1, 7), (2, 7), (3, 7))).karar().belirsiz.tek_kare_emin is False
+    # Bir karakter uzak başka okuma (tek kırpıntı) ya da başka metnin tahmini.
+    o = tek(); o.gorulen(["34EVR165", "34EVR166"])
+    assert o.karar().belirsiz.tek_kare_emin is False
+    o = tek(); o.tahmin("06KZ4581", 0.60)
+    assert o.karar().belirsiz.tek_kare_emin is False
+    o = tek(); o.kutu(_z(5), 5); o.okuma("06KZ4581", 0.97, _z(5), 5)
+    assert o.karar().belirsiz.tek_kare_emin is False
+    # Emin plaka (≥ 0.99) zaten PLAKA; iki karede okunan zaten emin.
+    assert tek(enk=0.995).karar().eminler and tek(enk=0.995).karar().belirsiz is None
+    assert tek(kareler=((1, 1), (2, 2))).karar().eminler
+
+
+def test_oylama_son_okuma():
+    """
+    1.4.8 N5 (01.12 11:59, 35TN088 hayalet iz): metnin son okunduğu an —
+    içeride sorusu yalnızca taze okunan plakayla. `eskiler(sınır)`: son
+    okuması sınırdan ÖNCE kalan metinler.
+    """
+    o = _oylama()
+    assert o.eskiler(_z(0)) == set()
+    o.okuma("34ABC123", 0.99, _z(1), 1)
+    o.okuma("06KZ4581", 0.99, _z(3), 3)
+    o.okuma("34ABC123", 0.99, _z(5), 2)
+    assert o.eskiler(_z(3)) == set()
+    assert o.eskiler(_z(4)) == {"06KZ4581"}
+    assert o.eskiler(_z(6)) == {"34ABC123", "06KZ4581"}
+
+
+def _konumlar(o, metin, plakalar, iz=(0, 100, 300, 320)):
+    for x in plakalar:
+        o.konum(metin, (x, 250, x + 100, 280), iz)
+
+
+def test_park_plakasi():
+    """
+    1.4.8 N4 (01.12 13:47, 09 ATM 856): park etmiş aracın plakası önünden
+    geçen kamyonun kutusunda okundu (kamyon okurken duruyordu: F3b
+    yakalamaz). Başka izin plakası o izde YERİNDE duruyorsa ve bu izdeki
+    okumaların en az yarısı o yerdeyse (bir plaka genişliği içinde) plaka
+    bu izin değildir. Aracın kendi yeni izi (araç gidiyor, eski park izi
+    hayalet kaldı) plakayı YOL boyunca okur: düşmez.
+    """
+    park = _oylama()
+    _konumlar(park, "06KZ4581", [150, 152, 149])
+    kamyon = _oylama()
+    _konumlar(kamyon, "06KZ4581", [150, 151, 150, 152], iz=(100, 50, 400, 330))
+    assert plaka.park_plakasi(kamyon, park, "06KZ4581")
+    # Yarısı yerinde: yine düşer; yarıdan azı: düşmez.
+    yari = _oylama()
+    _konumlar(yari, "06KZ4581", [150, 151, 350, 450])
+    assert plaka.park_plakasi(yari, park, "06KZ4581")
+    giden = _oylama()
+    _konumlar(giden, "06KZ4581", [150, 260, 370, 480])
+    assert not plaka.park_plakasi(giden, park, "06KZ4581")
+    # Öteki izin plakası yerinde durmuyor (aynı aracın yürüyen parçası): düşmez.
+    yuruyen = _oylama()
+    _konumlar(yuruyen, "06KZ4581", [0, 150, 300])      # orta noktası kamyonunkiyle aynı
+    assert not plaka.park_plakasi(kamyon, yuruyen, "06KZ4581")
+    # Öteki izde SABIT_EN_AZ'dan az konum, ya da bu izde konum yok: düşmez.
+    az = _oylama()
+    _konumlar(az, "06KZ4581", [150, 150])
+    assert not plaka.park_plakasi(kamyon, az, "06KZ4581")
+    assert not plaka.park_plakasi(_oylama(), park, "06KZ4581")
+    assert not plaka.park_plakasi(kamyon, park, "34ABC123")
+
+
+def test_sabitsiz_kalan_metinlerin_konumunu_korur():
+    # 1.4.8 N4: düşen metnin konumu gider, kalanınki kalır (F3b kalan
+    # metinlerde yine çalışsın).
+    o = _oylama()
+    o.konum("35CLS67", (150, 250, 250, 280), (0, 100, 300, 320))
+    o.konum("34ABC123", (150, 250, 250, 280), (0, 100, 300, 320))
+    c = o._sabitsiz({"35CLS67"})
+    assert set(c._konum) == {"34ABC123"}, c._konum
+    assert set(o._konum) == {"35CLS67", "34ABC123"}
+
+
+def test_oylama_duran_izde_gecen_plaka_dusulur():
+    """
+    1.4.8 N6 (01.12 15:19, 35CIC495 / 35DGJ457): RAV4 park etmiş Opel'in
+    hemen önünden geçti; Opel'in duran izi RAV4'ün plakasını okudu, 15:21 ve
+    15:25'te o plakayla "içeride" sordu, 15:39'da iki plakalı kart oldu. F3b'nin
+    aynası: iz yerinde dururken kutusu ≥ 1,5 plaka genişliği yürüyen plaka bu
+    aracın değildir (Karar.gecen).
+    """
+    IZ = (0, 100, 300, 320)
+
+    def oy(plakalar, izler):
+        o = _oylama()
+        for i, (pk, ik) in enumerate(zip(plakalar, izler)):
+            o.kutu(_z(i), i)
+            o.okuma("35CIC495", 0.99, _z(i), i)
+            o.konum("35CIC495", pk, ik)
+        return o.karar()
+    gecen = [(150 + 60 * i, 250, 250 + 60 * i, 280) for i in range(4)]      # 180 px
+    k = oy(gecen, [IZ] * 4)
+    assert k.eminler == [] and k.gecen == 1 and k.sabit == 0, k
+    # İz kutusu titrese de (duran araç) düşer.
+    k = oy(gecen, [(3 * (i % 2), 100, 300 + 3 * (i % 2), 320) for i in range(4)])
+    assert k.eminler == [] and k.gecen == 1, k
+    # Plaka izle birlikte yürüyor: bu aracın.
+    k = oy(gecen, [(60 * i, 100, 60 * i + 300, 320) for i in range(4)])
+    assert [e.metin for e in k.eminler] == ["35CIC495"] and k.gecen == 0, k
+    # Az yürüyen plaka (1,5 genişliğin altı) ya da az ölçüm: karar verilmez.
+    k = oy([(150 + 40 * i, 250, 250 + 40 * i, 280) for i in range(4)], [IZ] * 4)
+    assert k.eminler and k.gecen == 0, k
+    k = oy(gecen[:2], [IZ] * 2)
+    assert k.eminler and k.gecen == 0, k
+    # Başka plakası olan duran iz: geçen düşer, kendi plakası kalır.
+    o = _oylama()
+    for i in range(4):
+        o.kutu(_z(i), i)
+        o.okuma("35CIC495", 0.99, _z(i), i)
+        o.konum("35CIC495", gecen[i], IZ)
+        o.okuma("35DGJ457", 0.99, _z(i), i)
+        o.konum("35DGJ457", (20, 250, 120, 280), IZ)
+    k = o.karar()
+    assert [e.metin for e in k.eminler] == ["35DGJ457"] and k.gecen == 1, k
+
+
+def test_oylama_yerinde_duran_plaka_dusulur():
+    """
+    1.4.8 F3b (sahibin fikri; Peugeot 35CLF538, 28.11 13:15, iz 2243): park
+    etmiş Mercedes 35CLS67'nin plakası çıkan Peugeot'nun kutusunun içinde
+    okundu, kart Mercedes'i tahmin etti. İz kutusu ≥ 1,5 plaka genişliği
+    yürüdüğü halde kutusu yerinde kalan plaka bu aracın değildir: yok
+    sayılır (Karar.sabit). Araçla yürüyen ya da duran araçta duran plaka
+    eskisi gibi.
+    """
+    PL = (150, 250, 250, 280)                             # 100 px genişlik
+
+    def oy(plakalar, izler, okuma=True):
+        o = _oylama()
+        for i, (pk, ik) in enumerate(zip(plakalar, izler)):
+            o.kutu(_z(i), i)
+            if okuma:
+                o.okuma("35CLS67", 0.99, _z(i), i)
+            else:
+                o.tahmin("35CLS67", 0.80)
+            o.konum("35CLS67", pk, ik)
+        return o.karar()
+    yuruyen = [(60 * i, 100, 60 * i + 300, 320) for i in range(4)]        # 180 px
+    k = oy([PL] * 4, yuruyen)
+    assert k.eminler == [] and k.sabit == 1, k
+    assert k.belirsiz is not None and k.belirsiz.tahmin is None, k.belirsiz
+    k = oy([PL] * 4, yuruyen, okuma=False)
+    assert k.sabit == 1 and k.belirsiz.tahmin is None, k
+    # Araçla birlikte yürüyen plaka: bu aracın.
+    k = oy([(150 + 60 * i, 250, 250 + 60 * i, 280) for i in range(4)], yuruyen)
+    assert [e.metin for e in k.eminler] == ["35CLS67"] and k.sabit == 0, k
+    # Duran araç (kutu titrer), duran plaka: bu aracın.
+    k = oy([PL] * 4, [(3 * (i % 2), 100, 300 + 3 * (i % 2), 320) for i in range(4)])
+    assert [e.metin for e in k.eminler] == ["35CLS67"] and k.sabit == 0, k
+    # Az yürüyen iz (1,5 plaka genişliğinin altı) ya da az ölçüm: karar verilmez.
+    k = oy([PL] * 4, [(40 * i, 100, 40 * i + 300, 320) for i in range(4)])
+    assert k.eminler and k.sabit == 0, k
+    k = oy([PL] * 2, yuruyen[::3])
+    assert k.eminler and k.sabit == 0, k
+    # Konumu bilinmeyen (geçiş yolu, iz kutusu yok) okuma eskisi gibi.
+    o = _oylama()
+    for i in range(4):
+        o.kutu(_z(i), i); o.okuma("35CLS67", 0.99, _z(i), i); o.konum("35CLS67", PL, None)
+    assert o.karar().eminler
+
+
 if __name__ == "__main__":
     # Bu çalıştırmanın geçici dosyaları tek klasörde toplanır ve SİLİNMEZ
     # (sahibin kuralı: hiçbir betik bir şey silmez); yolu sonunda yazılır.

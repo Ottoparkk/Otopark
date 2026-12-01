@@ -492,6 +492,10 @@ body {
   flex: 1;
   min-width: 0;
 }
+/* The main app's font-medium (camera strip, 099 N3). */
+.kalin {
+  font-weight: 500;
+}
 .satir {
   display: -webkit-flex;
   display: flex;
@@ -1462,4 +1466,51 @@ textarea.alan-girdi {
     font-size: 20px;
     line-height: 1.2;
   }
+}
+/* ---- 100: the card's Çıkış sheet (main app AltSayfa) ------------------- */
+.alt-sayfa {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 88%;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 12px 16px 16px;
+  border-radius: 16px 16px 0 0;
+  background: var(--bg);
+  color: var(--ink);
+}
+.alt-sayfa-ust {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  margin: 0 0 8px;
+}
+.alt-sayfa-ust .onay-baslik {
+  margin: 0;
+}
+.alt-sayfa-kapat {
+  margin: 0;
+  width: auto;
+  padding: 0 16px;
+}
+.alt-sayfa .alt-bar {
+  position: static;
+  padding: 8px 0 0;
+  background: transparent;
+}
+.alt-sayfa .alt-bar-bosluk {
+  display: none;
+}
+.kart-cikis-uyari .baslik {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+.kart-cikis-uyari p {
+  margin: 2px 0 0;
 }

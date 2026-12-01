@@ -34,6 +34,7 @@ okuma.Gecis); testler sahtelerini verir.
 """
 from __future__ import annotations
 
+import contextlib
 import math
 from collections import deque
 from typing import NamedTuple
@@ -103,6 +104,24 @@ GECIT_YER_PAY = 0.25      # baş / kuyruk: küçüğün merkezi büyüğün bu k
 GECIT_YURUME = 0.02       # bu kadardan (kutu köşegeni payı) az kayan kutu "yürümüyor"
 GECMIS_ILK = 40           # izin ilk bu kadar kutusu (mono, kutu) saklanır …
 GECMIS_SON = 120          # … ve son bu kadar (ayni_gecis'in "aynı karede" bakışı)
+# 1.4.8 N1 (29.11 22:54, 34PJY918): plaka devri. Plakasız yeni araç izi, doğduğu
+# karede kutusunun merkezi TEK bir emin plakalı izin (DEVIR_PAY genişletilmiş)
+# kutusundaysa, o iz yürüyorsa ya da en çok DEVIR_HAREKET_SN önce durduysa ve
+# yeni izin doğumundan sonra DIKIS_SN'den uzun görülmediyse, yeni izin çıkışı
+# (CIKTI / KAPIDA_KAYBOLDU) o izin plakasıyla verilir. Uzun park etmiş aracın
+# plakası yanından geçene geçmez (biletini kapatırdı).
+DEVIR_PAY = 0.25
+DEVIR_HAREKET_SN = 10.0
+DEVIR_OLAYLARI = ("CIKTI", "KAPIDA_KAYBOLDU")
+# 1.4.8 N3 (30.11 19:52, sarı araç beyaz 35EC8009'un hemen ardından): emin
+# plakalı iz kapının hemen üstünde düştü (kadraj kenarında kutusu yarıya indi,
+# DIKIS_ALAN'ın altında — izci dikmedi), kapıda tek karelik plakasız kuyruk
+# doğdu (TEK_KARE, gönderim yok), bilet açık kaldı. Kapı alanında doğan
+# plakasız iz, doğduğu karede görülmeyen TEK bir emin plakalı iz — DIKIS_SN
+# içinde görülmüş, dikişin uzaklığında (son yeri ya da hızla tahmin edilen
+# yeri, alan oranı aranmaz), KAPIYA DOĞRU yürüyen, uzun park etmemiş — varsa
+# o izin plakasını alır ve olayı ÇIKTI olur. Belirsizse bugünkü gibi sessiz.
+KUYRUK_OLAYLARI = ("TEK_KARE", "KAPIDA_KAYBOLDU", "CIKTI")
 YONSUZ_OLAYLAR = ("TEK_KARE", "KAPIDA_KAYBOLDU", "ESKI_GIRDI")
 YONLU_OLAYLAR = ("GIRDI", "CIKTI")
 
@@ -119,6 +138,44 @@ class Olcum(NamedTuple):
     # 1.4.3 (PARK_GORUNUR): köprünün hareket tetiğinin (maskeli) grisi —
     # `gri` maskesizken degisti() bununla karşılaştırır. None = gri'nin kendisi.
     tetik_gri: np.ndarray | None = None
+    # 1.4.8 F6: `kirpik`in küçültülmemiş hâli (okuma.Is.tam) — aracın yakın
+    # planı buradan kesilir. None = küçültülmedi ya da PLAKA_TAM=0.
+    tam: np.ndarray | None = None
+
+
+# 1.4.8 F6 (sahibin kararı 01.12): uygulamanın küçük fotoğrafı aracın yakın
+# planı — iz kutusu + %10, tam çözünürlükten, en çok YAKIN_EN_COK px (gönderilen
+# fotoğrafın sınırı, kopru.KANIT_MAX_KENAR). Yalnızca bir kare en iyisi
+# olduğunda kesilir (~1 ms); başka kare bedel ödemez.
+YAKIN_PAY = 0.10
+YAKIN_EN_COK = 1280
+
+
+def arac_yakini(tam, kutu, kirpik) -> np.ndarray | None:
+    """
+    Aracın yakın planı: `kutu` (x1, y1, x2, y2) `kirpik`in pikselinde; kesim
+    `tam`dan (yoksa `kirpik`ten) iki boyutun oranıyla. Kadraja kırpılır, uzun
+    kenarı YAKIN_EN_COK'u aşarsa küçültülür. Kutu boşsa None.
+    """
+    kaynak = tam if tam is not None else kirpik
+    if kaynak is None or kirpik is None or kutu is None:
+        return None
+    kh, kw = kirpik.shape[:2]
+    h, w = kaynak.shape[:2]
+    ox, oy = w / kw, h / kh
+    x1, y1, x2, y2 = (float(v) for v in kutu[:4])
+    px, py = (x2 - x1) * YAKIN_PAY, (y2 - y1) * YAKIN_PAY
+    a1, b1 = max(0, int((x1 - px) * ox)), max(0, int((y1 - py) * oy))
+    a2, b2 = min(w, int(math.ceil((x2 + px) * ox))), min(h, int(math.ceil((y2 + py) * oy)))
+    if a2 <= a1 or b2 <= b1:
+        return None
+    parca = kaynak[b1:b2, a1:a2]
+    uzun = max(parca.shape[:2])
+    if uzun <= YAKIN_EN_COK:
+        return parca.copy()
+    k = YAKIN_EN_COK / uzun
+    return cv2.resize(parca, (max(1, round(parca.shape[1] * k)), max(1, round(parca.shape[0] * k))),
+                      interpolation=cv2.INTER_AREA)
 
 
 class Olay(NamedTuple):
@@ -163,7 +220,31 @@ def _alt_olcumler(kaynak: list, secilenler: list) -> list:
     alt = type(kaynak)(olcum for _, olcum in secilenler)
     alt.olcek = getattr(kaynak, "olcek", 1.0)
     alt.kirpiklar = [kaynak.kirpiklar[i] for i, _ in secilenler]
+    alt.tam = getattr(kaynak, "tam", None)            # 1.4.8 F6: aracın yakın planı
     return alt
+
+
+def _arac_karesini_tasi(kaynak, hedef, bolum: bool = False) -> None:
+    """
+    İz devrinde (Iz.devral, 1.4.8 N1 plaka devri) kaynak geçişin araç
+    kanıtı hedefe: daha iyi araç puanı ve karesi, son kırpık. `bolum`: yeni
+    izin hareket bölümü karesi (1.4.8 N2) hedefinkinin yerine geçer — kartın
+    fotoğrafı çıkan aracın kendisi.
+    """
+    a_max = getattr(kaynak, "arac_max", None)
+    if a_max is not None and (getattr(hedef, "arac_max", None) is None or a_max > hedef.arac_max):
+        hedef.arac_max = a_max
+        hedef.arac_sinif = getattr(kaynak, "arac_sinif", None)    # 1.4.3
+        hedef.arac_kirpik = getattr(kaynak, "arac_kirpik", None)
+        hedef.arac_yakin = getattr(kaynak, "arac_yakin", None)    # 1.4.8 F6
+    son = getattr(kaynak, "son_kirpik", None)
+    if son is not None:
+        hedef.son_kirpik = son
+    if bolum and getattr(kaynak, "bolum_kirpik", None) is not None:
+        hedef.bolum_kirpik = kaynak.bolum_kirpik
+        hedef.bolum_yakin = getattr(kaynak, "bolum_yakin", None)  # 1.4.8 F6
+        hedef.bolum_arac_max = getattr(kaynak, "bolum_arac_max", None)
+        hedef.bolum_yeni = getattr(kaynak, "bolum_yeni", False)
 
 
 def _merkez(k) -> tuple[float, float]:
@@ -249,6 +330,12 @@ class Iz:
         self.sentetik = False                # son kutu plakadan kuruldu (gövde görünmedi)
         self.plaka_yazildi = False           # bu izin oylamasına plaka yazıldı
         self.devraldi = False                # bir plaka izinin yerini aldı
+        # 1.4.8 N1: doğduğu karede plakasını devralabileceği izler; devraldıysa
+        # o izin numarası (kayıt satırı).
+        self.devir_adaylari: list = []
+        self.kuyruk_adaylari: list = []      # 1.4.8 N3: kapıda doğan kuyruğun adayları
+        self.plaka_devri: int | None = None
+        self.hareket_bitti_mono: float | None = None   # son hareket bölümünün bittiği an
         self.taze = False                    # yeni doğdu (dikiş / park belleği değil)
         self.dogum_hareketli = False         # doğduğu karede pikselleri bir öncekinden farklı
         self.plaka_kilit = False             # durdu: gövde yeniden görülene dek plaka sürükleyemez
@@ -296,14 +383,7 @@ class Iz:
         silinir, araç izi otoparkta "yeni doğmuş" sayılır, giriş kaybolurdu.
         """
         g = p.gecis
-        a_max = getattr(self.gecis, "arac_max", None)
-        if a_max is not None and (getattr(g, "arac_max", None) is None or a_max > g.arac_max):
-            g.arac_max = a_max
-            g.arac_sinif = getattr(self.gecis, "arac_sinif", None)    # 1.4.3
-            g.arac_kirpik = getattr(self.gecis, "arac_kirpik", None)
-        son = getattr(self.gecis, "son_kirpik", None)
-        if son is not None:
-            g.son_kirpik = son
+        _arac_karesini_tasi(self.gecis, g)
         self.gecis = g
         for ad in ("koken", "kapidan_dogdu", "gecti_mono", "gecti_zaman", "geri_dondu",
                    "giris_karari", "cikis_karari", "kapida_gorulmedi"):
@@ -697,6 +777,10 @@ class Takipci:
             gecis.oylama.birlesik = False
         z = Iz(self._no, self.kaynak, a, o, gecis, koken, self._kapida(capa))
         z.alanda = z.dogum_alanda = self._alanda(capa)
+        if self.kaynak == "arac":
+            z.devir_adaylari = self._devir_adaylari(a, o.mono)     # 1.4.8 N1
+            if self._kapida(capa):
+                z.kuyruk_adaylari = self._kuyruk_adaylari(a, o.mono, bu_karede)   # 1.4.8 N3
         if self._son_olcum_mono is not None:
             z.onceki_bosluk = o.mono - self._son_olcum_mono
         z.taze = True
@@ -775,7 +859,7 @@ class Takipci:
         if kapi_kipirdadi and not self._kapida_iz_var():
             self._kapi_kipirti_mono = o.mono          # 1.4.2 (A4): kimse açıklamıyor
         self._son_olcum_mono = o.mono
-        return _sayildi(_alandakiler(olaylar))
+        return _sayildi(_alandakiler(self._plaka_devirleri(olaylar)))
 
     def _kapida_iz_var(self) -> bool:
         """1.4.2 (A4): kapı alanında yaşayan bir araç ya da plaka izi var mı."""
@@ -849,6 +933,14 @@ class Takipci:
             g.arac_max = a.skor
             g.arac_sinif = a.sinif               # 1.4.3: motosiklet eşiği ve kayıt satırı
             g.arac_kirpik = o.kirpik
+            g.arac_yakin = arac_yakini(o.tam, a, o.kirpik)       # 1.4.8 F6
+        if self.kaynak == "arac" and not sentetik:
+            # 1.4.8 N2 (29.11 21:16): bu hareket bölümünün en iyi karesi —
+            # plakasız kartın fotoğrafı (uzun yaşayan izde ömrün en iyisi
+            # oradan önce geçmiş başka bir araç olabiliyor).
+            if getattr(g, "bolum_yeni", True) or a.skor > getattr(g, "bolum_arac_max", -1.0):
+                g.bolum_arac_max, g.bolum_kirpik, g.bolum_yeni = a.skor, o.kirpik, False
+                g.bolum_yakin = arac_yakini(o.tam, a, o.kirpik)  # 1.4.8 F6
         if not z.alanda and self._alanda(capa):
             z.alanda = True
         if z.bolum_capa is None:
@@ -871,8 +963,93 @@ class Takipci:
             self._kapi_kurali(z, a, capa, o, olaylar)
 
     def _bolum_bitti(self, z: Iz, capa) -> None:
+        if z.bolum_hareketli:
+            z.hareket_bitti_mono = z.son_mono          # 1.4.8 N1
         z.bolum_capa = capa
         z.bolum_hareketli = False
+        z.gecis.bolum_yeni = True                      # 1.4.8 N2: sonraki kare yeni bölüm
+
+    # ------------------------------------------------- 1.4.8 N1 plaka devri --
+
+    def _devir_adaylari(self, a, mono: float) -> list:
+        """Yeni kutunun merkezini içeren, az önce yürümüş, plakası yazılmış izler."""
+        mx, my = _merkez(a)
+        adaylar = []
+        for d in self.izler:
+            if (d.durum == "bitti" or not d.plaka_yazildi or d.cikis_karari
+                    or mono - d.son_mono >= DIKIS_SN
+                    or getattr(d.gecis, "oylama", None) is None):
+                continue
+            if d.duruyor and (d.hareket_bitti_mono is None
+                              or mono - d.hareket_bitti_mono > DEVIR_HAREKET_SN):
+                continue
+            k = d.kutu
+            pw, ph = DEVIR_PAY * (k[2] - k[0]), DEVIR_PAY * (k[3] - k[1])
+            if k[0] - pw <= mx <= k[2] + pw and k[1] - ph <= my <= k[3] + ph:
+                adaylar.append(d)
+        return adaylar
+
+    def _kuyruk_adaylari(self, a, mono: float, bu_karede: set) -> list:
+        """
+        1.4.8 N3: kapıda doğan kutunun, bu karede görülmeyen, kapıya doğru
+        yürümüş emin plakalı izleri — dikişin uzaklığında (alan oranı yok:
+        kadraj kenarında kutu yarıya iner).
+        """
+        adaylar = []
+        for d in self.izler:
+            if (d.durum == "bitti" or id(d) in bu_karede or not d.plaka_yazildi
+                    or d.cikis_karari or d.duruyor or mono - d.son_mono >= DIKIS_SN
+                    or getattr(d.gecis, "oylama", None) is None):
+                continue
+            gecen = min(mono - d.son_mono, DIKIS_TAHMIN_SN)
+            dx, dy = d.hiz[0] * gecen, d.hiz[1] * gecen
+            k = d.kutu
+            ileri = (k[0] + dx, k[1] + dy, k[2] + dx, k[3] + dy)
+            if self._kapi_mesafe(self._capa(ileri)) <= self._kapi_mesafe(self._capa(k)):
+                continue                                   # kapıya doğru yürümüyor
+            uzak = min(math.dist(_merkez(k), _merkez(a)), math.dist(_merkez(ileri), _merkez(a)))
+            if uzak <= DIKIS_KAT * _kosegen(k):
+                adaylar.append(d)
+        return adaylar
+
+    def _plaka_devri(self, z: Iz, kuyruk: bool = False) -> bool:
+        """
+        Çıkış kararındaki plakasız iz, tek adayının emin plakasını devralır.
+        `kuyruk` (1.4.8 N3): adaylar kapıda doğan kuyruğunkiler; aday içeride
+        kararını vermiş (bitti) olabilir — doğduğu anda kayıptı.
+        """
+        adaylar = z.kuyruk_adaylari if kuyruk else z.devir_adaylari
+        if (self.kaynak != "arac" or z.plaka_yazildi or z.devraldi
+                or len(adaylar) != 1):
+            return False
+        d = adaylar[0]
+        if ((d.durum == "izleniyor" and d.kacirma == 0) or d.cikis_karari
+                or d.son_mono - z.dogum_mono > DIKIS_SN):
+            return False
+        g = d.gecis
+        with getattr(g, "kilit", None) or contextlib.nullcontext():
+            if len(g.oylama.karar().eminler) != 1:
+                return False
+        _arac_karesini_tasi(z.gecis, g, bolum=True)
+        z.gecis = g
+        z.plaka_yazildi = z.devraldi = True
+        z.plaka_devri = d.id
+        d.durum = "bitti"
+        if d in self.izler:
+            self.izler.remove(d)
+        self.park = [p for p in self.park if p[5] is not g]
+        return True
+
+    def _plaka_devirleri(self, olaylar: list[Olay]) -> list[Olay]:
+        sonuc = []
+        for ol in olaylar:
+            if ol.tur in DEVIR_OLAYLARI:
+                self._plaka_devri(ol.iz)
+            if ol.tur in KUYRUK_OLAYLARI and self._plaka_devri(ol.iz, kuyruk=True):
+                ol.iz.cikis_karari = True                  # 1.4.8 N3: kuyruk çıktı
+                ol = ol._replace(tur="CIKTI")
+            sonuc.append(ol)
+        return sonuc
 
     def _kapisiz(self, z: Iz, capa, o: Olcum, olaylar: list[Olay]) -> None:
         if z.duruyor and z.bolum_hareketli:
@@ -979,6 +1156,10 @@ class Takipci:
                             # Yakındaki başka bir koyu aracın izi değil: en yakını.
                             z.devral(min(eski, key=lambda p: math.dist(
                                 _merkez(p.tahmin(o.mono)), _merkez(k))))
+            if hasattr(olcumler, "kirpiklar") and z.kutu is not None:
+                # 1.4.8 F3b: yerinde duran plaka. Yalnızca dört köşe (AracKutu
+                # skor ve sınıf da taşır).
+                olcumler.iz_kutu = tuple(z.kutu[:4])
             self._yaz(z.gecis, o.kirpik, o.zaman, z.gorunum_no, olcumler)
             z.plaka_yazildi = True
         if self._plakaci is None:
@@ -1044,7 +1225,8 @@ class Takipci:
             if (z.durum == "izleniyor" and z.gecti_mono is not None and not z.giris_karari
                     and mono - z.gecti_mono >= GIRIS_TAVAN_SN):
                 self._giris(z, olaylar)
-            if z.durum == "kayip" and mono - z.son_mono >= DIKIS_SN:
+            if (z.durum == "kayip" and mono - z.son_mono >= DIKIS_SN
+                    and not self._kuyrugu_bekliyor(z)):
                 z.durum = "bitti"
                 self.izler.remove(z)
                 n = len(olaylar)
@@ -1053,9 +1235,20 @@ class Takipci:
                     self._kararsiz(z)
         if len(self.park) > PARK_EN_COK or (self.park and mono - self.park[0][6] > PARK_SN):
             self.park = [p for p in self.park if mono - p[6] <= PARK_SN][-PARK_EN_COK:]
+        olaylar = self._plaka_devirleri(olaylar)       # 1.4.8 N1 / N3 (plaka izcisinde etkisiz)
         if self._plakaci is not None:
             olaylar += self._plakaci.zaman_gecti(mono)
         return _sayildi(_alandakiler(olaylar))
+
+    def _kuyrugu_bekliyor(self, d: Iz) -> bool:
+        """
+        1.4.8 N3: kapıda doğan, kararını henüz vermemiş bir kuyruğun adayı.
+        Kararı (çoğu kez "içeride") kuyruğunkinden sonraya kalır: kuyruk
+        plakasını alırsa iz biter, içeride sorusu hiç gitmez (yoksa açık bileti
+        olmayan araç için önce bilet açılır, hemen kapanırdı).
+        """
+        return any(y is not d and y.durum != "bitti" and d in y.kuyruk_adaylari
+                   for y in self.izler)
 
     def _kararsiz(self, z: Iz) -> None:
         """

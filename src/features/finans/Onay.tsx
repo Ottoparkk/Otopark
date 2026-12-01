@@ -20,12 +20,8 @@ import {
   useOnayOzet,
   useTahsilatOnayla,
   useTahsilatReddet,
-  useVardiyaKapatmaOnayla,
-  useVardiyaKapatmaReddet,
-  useVardiyaTalepleri,
 } from './api'
 import { type Karar, type KararTur, type OnayKategori } from './kararlar'
-import { useVardiyaOzetim } from '../vardiya/api'
 import { useAdlar } from '../yonetim/api'
 import { formatTL } from '../../lib/money'
 import { formatTam } from '../../lib/dates'
@@ -33,18 +29,19 @@ import { formatPlaka } from '../../lib/plaka'
 import { kararKisileri, tahsilatKisileri } from '../../lib/kimYapti'
 import { KimSatirlari } from '../../components/ui/KimSatirlari'
 import { rpcErrorText } from '../../lib/errors'
-import { ODEME_ETIKET, type Bilet, type OnayDurum, type VardiyaTalebi } from '../../lib/types'
-import { IconCarpi, IconEtiket, IconOnay, IconTik, IconVardiya } from '../../components/ui/icons'
+import { ODEME_ETIKET, type Bilet, type OnayDurum } from '../../lib/types'
+import { IconCarpi, IconEtiket, IconOnay, IconTik } from '../../components/ui/icons'
 
 /**
  * The gate between what happened at the barrier and what the books accept.
  *
- * Three queues, each a card at the top (owner, 2026-11-07; order and the
+ * Two queues, each a card at the top (owner, 2026-11-07; order and the
  * opening card 2026-11-14):
  *  - Bilet ve abonman — collections born BEKLIYOR; Finans counts only what is
  *    approved here. The left card, and the one the screen opens on;
- *  - Vardiya — shift-close requests (035);
  *  - Bilet iptali — Personel's cancel requests on open tickets (050).
+ * The Vardiya card (shift-close requests, 035) is gone (owner, 30.11): since
+ * 085 no screen can file one.
  * Under the cards one Bekleyen / Onaylanan / Reddedilen control applies to
  * the selected card. Yönetici only — the route guard says so and every RPC
  * behind it re-checks, which is where the boundary actually is.
@@ -59,15 +56,14 @@ import { IconCarpi, IconEtiket, IconOnay, IconTik, IconVardiya } from '../../com
  * exception is picked out by eye, so a tap selects and the verbs live in one
  * bar in the thumb zone; with nothing selected the bar approves the whole
  * visible list. The bar exists only on the Bilet ve abonman card: "Tümünü
- * onayla" must never sweep up a till close or a ticket cancel, which are one
- * decision at a time and carry their own buttons.
+ * onayla" must never sweep up a ticket cancel, which is one decision at a
+ * time and carries its own buttons.
  *
- * Decided shift and cancel requests leave no row of their own, so their
- * Onaylanan / Reddedilen lists are read from audit_log (see kararlar.ts).
+ * Decided cancel requests leave no row of their own, so their Onaylanan /
+ * Reddedilen lists are read from audit_log (see kararlar.ts).
  */
 export default function Onay() {
   const ozet = useOnayOzet()
-  const talepler = useVardiyaTalepleri()
   const iptaller = useIptalTalepleri()
   const adlar = useAdlar()
   const ad = (id: string | null) => (id ? (adlar.get(id) ?? 'Bilinmiyor') : 'Bilinmiyor')
@@ -78,12 +74,13 @@ export default function Onay() {
   // own "N bekliyor", one tap away. A count that failed to load counts as 0
   // here; its card says so itself.
   const sayilar = {
-    vardiya: talepler.data?.length ?? 0,
     bilet: ozet.data?.adet ?? 0,
     iptal: iptaller.data?.length ?? 0,
   }
   // Remembered (owner, 27.11): back from a ticket keeps the category and tab.
-  const [kategori, setKategori] = useEkranDurumu<OnayKategori>('onay.kategori', 'BILET', ['VARDIYA', 'BILET', 'BILET_IPTAL'])
+  // A remembered 'VARDIYA' from before 30.11 is not in the list, so it falls
+  // back to Bilet ve abonman.
+  const [kategori, setKategori] = useEkranDurumu<OnayKategori>('onay.kategori', 'BILET', ['BILET', 'BILET_IPTAL'])
 
   const [sekme, setSekme] = useEkranDurumu<OnayDurum>('onay.sekme', 'BEKLIYOR', ['BEKLIYOR', 'ONAYLANDI', 'REDDEDILDI'])
   const bekleyen = sekme === 'BEKLIYOR'
@@ -147,29 +144,6 @@ export default function Onay() {
     )
   }
 
-  // ---- Vardiya ------------------------------------------------------------
-  // The CURRENT expected cash, to set against what the operator counted. The
-  // request sits on the open shift and this RPC describes exactly that shift,
-  // so the two always refer to the same drawer.
-  const { data: vardiyaOzet } = useVardiyaOzetim()
-  const vardiyaOnayla = useVardiyaKapatmaOnayla()
-  const vardiyaReddet = useVardiyaKapatmaReddet()
-  const [vardiyaSoru, setVardiyaSoru] = useState<{ t: VardiyaTalebi; tur: 'ONAY' | 'RET' } | null>(
-    null,
-  )
-  const [vardiyaSebep, setVardiyaSebep] = useState('')
-  const [vardiyaHata, setVardiyaHata] = useState<string | null>(null)
-
-  const simdikiBeklenen = vardiyaOzet
-    ? vardiyaOzet.acilis_nakit_kurus + vardiyaOzet.nakit_kurus
-    : null
-
-  function vardiyaKapat() {
-    setVardiyaSoru(null)
-    setVardiyaSebep('')
-    setVardiyaHata(null)
-  }
-
   // ---- Bilet iptali -------------------------------------------------------
   const iptalOnayla = useBiletIptalOnayla()
   const iptalReddet = useBiletIptalReddet()
@@ -190,18 +164,15 @@ export default function Onay() {
     setSonuc(null)
   }
 
-  const kararTuru: KararTur | null =
-    kategori === 'VARDIYA' ? 'VARDIYA' : kategori === 'BILET_IPTAL' ? 'BILET_IPTAL' : null
+  const kararTuru: KararTur | null = kategori === 'BILET_IPTAL' ? 'BILET_IPTAL' : null
 
   return (
     <div className="md:mx-auto md:max-w-[760px]">
       <ScreenHeader title="Onay" back="/finans" />
 
       <div className="space-y-4 px-5">
-        {/* Three columns at every width: at 360 px each card is ~100 px, which
-            fits a two-line label and the count. Wrapping to two rows would put
-            one queue below the fold of its own row and read as less important. */}
-        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Onay türü">
+        {/* Side by side at every width, so neither queue reads as less important. */}
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Onay türü">
           <KategoriKarti
             etiket="Bilet ve abonman"
             icon={<IconEtiket size={18} />}
@@ -209,16 +180,6 @@ export default function Onay() {
             secili={kategori === 'BILET'}
             onClick={() => {
               setKategori('BILET')
-              temizle()
-            }}
-          />
-          <KategoriKarti
-            etiket="Vardiya"
-            icon={<IconVardiya size={18} />}
-            sayi={talepler.error ? null : talepler.isPending ? undefined : sayilar.vardiya}
-            secili={kategori === 'VARDIYA'}
-            onClick={() => {
-              setKategori('VARDIYA')
               temizle()
             }}
           />
@@ -365,37 +326,6 @@ export default function Onay() {
           </>
         ) : !bekleyen && kararTuru ? (
           <KararListesi tur={kararTuru} sonuc={sekme === 'ONAYLANDI' ? 'ONAY' : 'RET'} ad={ad} />
-        ) : kategori === 'VARDIYA' ? (
-          <ListeDurumu
-            pending={talepler.isPending}
-            error={talepler.error}
-            onRetry={() => void talepler.refetch()}
-            empty={(talepler.data ?? []).length === 0}
-            bos={<EmptyState icon={<IconVardiya size={22} />} title="Kapatma isteği yok" />}
-          >
-            <ul className="space-y-3">
-              {(talepler.data ?? []).map((t) => (
-                <li key={t.id}>
-                  <TalepKarti
-                    t={t}
-                    ad={ad(t.kapatma_talebi_by)}
-                    simdikiBeklenen={simdikiBeklenen}
-                    onOnay={() => {
-                      setVardiyaHata(null)
-                      setSonuc(null)
-                      setVardiyaSoru({ t, tur: 'ONAY' })
-                    }}
-                    onRet={() => {
-                      setVardiyaSebep('')
-                      setVardiyaHata(null)
-                      setSonuc(null)
-                      setVardiyaSoru({ t, tur: 'RET' })
-                    }}
-                  />
-                </li>
-              ))}
-            </ul>
-          </ListeDurumu>
         ) : (
           <ListeDurumu
             pending={iptaller.isPending}
@@ -513,71 +443,6 @@ export default function Onay() {
           label="Sebep (isteğe bağlı)"
           value={sebep}
           onChange={(e) => setSebep(e.target.value)}
-          maxLength={200}
-        />
-      </ConfirmDialog>
-
-      {/* ---- shift close ------------------------------------------------ */}
-      <ConfirmDialog
-        open={vardiyaSoru?.tur === 'ONAY'}
-        onOpenChange={vardiyaKapat}
-        title="Vardiyayı kapat"
-        description={
-          'Sayılan ' +
-          formatTL(vardiyaSoru?.t.talep_sayilan_kurus ?? 0) +
-          ' ile vardiya kapanacak. Kapanmış vardiya geri açılmaz.'
-        }
-        confirmLabel="Onayla ve kapat"
-        loading={vardiyaOnayla.isPending}
-        error={vardiyaHata}
-        onConfirm={() => {
-          if (!vardiyaSoru) return
-          setVardiyaHata(null)
-          void vardiyaOnayla
-            .mutateAsync(vardiyaSoru.t.id)
-            .then((r) => {
-              vardiyaKapat()
-              setSonuc(
-                r.fark_kurus === 0
-                  ? 'Vardiya kapatıldı, kasa tutuyor.'
-                  : 'Vardiya kapatıldı. Fark ' +
-                      (r.fark_kurus > 0 ? '+' : '') +
-                      formatTL(r.fark_kurus) +
-                      '.',
-              )
-            })
-            .catch((e) => setVardiyaHata(rpcErrorText(e, 'Vardiya kapatılamadı.')))
-        }}
-      />
-
-      <ConfirmDialog
-        open={vardiyaSoru?.tur === 'RET'}
-        onOpenChange={vardiyaKapat}
-        title="Kapatma isteğini reddet"
-        description="Vardiya açık kalacak ve personel yeniden sayıp gönderebilecek."
-        confirmLabel="Reddet"
-        tone="danger"
-        loading={vardiyaReddet.isPending}
-        error={vardiyaHata}
-        onConfirm={() => {
-          if (!vardiyaSoru) return
-          setVardiyaHata(null)
-          void vardiyaReddet
-            .mutateAsync({ id: vardiyaSoru.t.id, sebep: vardiyaSebep })
-            .then(() => {
-              vardiyaKapat()
-              setSonuc('Kapatma isteği reddedildi, vardiya açık kaldı.')
-            })
-            .catch((e) => setVardiyaHata(rpcErrorText(e, 'Reddedilemedi.')))
-        }}
-      >
-        {/* Reaches the operator as a notification, so it is the only place they
-            learn WHY they are counting again. */}
-        <Input
-          label="Sebep (isteğe bağlı)"
-          value={vardiyaSebep}
-          onChange={(e) => setVardiyaSebep(e.target.value)}
-          placeholder="Personele bildirilir"
           maxLength={200}
         />
       </ConfirmDialog>
@@ -702,7 +567,7 @@ function KararListesi({
       empty={kararlar.length === 0}
       bos={
         <EmptyState
-          icon={tur === 'VARDIYA' ? <IconVardiya size={22} /> : <IconCarpi size={22} />}
+          icon={<IconCarpi size={22} />}
           title={sonuc === 'ONAY' ? 'Onaylanan istek yok' : 'Reddedilen istek yok'}
         />
       }
@@ -722,12 +587,11 @@ function KararListesi({
 }
 
 function KararKarti({ k, ad }: { k: Karar; ad: (id: string | null) => string }) {
-  const vardiya = k.tur === 'VARDIYA'
   return (
     <Card>
       <p className="truncate text-body font-semibold text-ink">
-        {vardiya ? 'Vardiya kapatma' : k.plaka ? formatPlaka(k.plaka) : 'Plaka yok'}
-        {!vardiya && <span className="ml-2 text-label font-medium text-faint">Bilet iptali</span>}
+        {k.plaka ? formatPlaka(k.plaka) : 'Plaka yok'}
+        <span className="ml-2 text-label font-medium text-faint">Bilet iptali</span>
       </p>
       {/* 063: "İsteyen" and "Onaylayan"/"Reddeden", the decision's time on
           the latter. An id that no longer resolves reads "Bilinmiyor". */}
@@ -741,22 +605,7 @@ function KararKarti({ k, ad }: { k: Karar; ad: (id: string | null) => string }) 
         })}
       />
 
-      {vardiya ? (
-        (k.sayilan_kurus !== null || k.fark_kurus !== null) && (
-          <div className="mt-3 space-y-1.5 border-t border-divider pt-3">
-            {k.sayilan_kurus !== null && <Satir k="Sayılan" v={formatTL(k.sayilan_kurus)} />}
-            {k.fark_kurus !== null && (
-              <Satir
-                k="Fark"
-                v={(k.fark_kurus > 0 ? '+' : '') + formatTL(k.fark_kurus)}
-                ton={k.fark_kurus === 0 ? 'text-success' : k.fark_kurus < 0 ? 'text-danger' : 'text-warn'}
-              />
-            )}
-          </div>
-        )
-      ) : (
-        k.sebep && <p className="mt-2 text-label text-faint">Sebep: {k.sebep}</p>
-      )}
+      {k.sebep && <p className="mt-2 text-label text-faint">Sebep: {k.sebep}</p>}
 
       {k.ret_sebep && <p className="mt-2 text-label text-danger">Ret sebebi: {k.ret_sebep}</p>}
     </Card>
@@ -802,83 +651,10 @@ function IptalKarti({
         </p>
       )}
 
-      {/* Its own verbs, like a till close: one ticket, one decision. */}
+      {/* Its own verbs: one ticket, one decision. */}
       <div className="mt-4 flex items-center gap-2">
         <Button className="flex-1" onClick={onOnay}>
           Onayla ve iptal et
-        </Button>
-        <Button variant="secondary" onClick={onRet}>
-          Reddet
-        </Button>
-      </div>
-    </Card>
-  )
-}
-
-function TalepKarti({
-  t,
-  ad,
-  simdikiBeklenen,
-  onOnay,
-  onRet,
-}: {
-  t: VardiyaTalebi
-  ad: string
-  /** Expected cash RIGHT NOW; null while the summary is still loading. */
-  simdikiBeklenen: number | null
-  onOnay: () => void
-  onRet: () => void
-}) {
-  const fark = simdikiBeklenen === null ? null : t.talep_sayilan_kurus - simdikiBeklenen
-  // Money collected between the count and this decision. Not a miscount, and
-  // the Yönetici cannot tell the two apart without being told.
-  const sonradan =
-    simdikiBeklenen === null || t.talep_beklenen_kurus === null
-      ? 0
-      : simdikiBeklenen - t.talep_beklenen_kurus
-
-  return (
-    <Card>
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-field bg-accent-soft text-accent">
-          <IconVardiya size={18} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-body font-semibold text-ink">Vardiya kapatma</p>
-          <p className="mt-0.5 text-label text-faint tnum">{formatTam(t.kapatma_talebi_at)}</p>
-          <KimSatirlari
-            className="mt-1"
-            satirlar={[{ etiket: 'Kapatma isteyen', ad, zaman: null }]}
-          />
-        </div>
-      </div>
-
-      <div className="mt-3 space-y-1.5 border-t border-divider pt-3">
-        <Satir k="Olması gereken" v={simdikiBeklenen === null ? '—' : formatTL(simdikiBeklenen)} />
-        <Satir k="Sayılan" v={formatTL(t.talep_sayilan_kurus)} />
-        {fark !== null && (
-          <Satir
-            k="Fark"
-            v={(fark > 0 ? '+' : '') + formatTL(fark)}
-            ton={fark === 0 ? 'text-success' : fark < 0 ? 'text-danger' : 'text-warn'}
-          />
-        )}
-      </div>
-
-      {sonradan !== 0 && (
-        <p className="mt-3 rounded-field bg-warn-soft px-3 py-2 text-label text-warn">
-          Sayımdan sonra {formatTL(Math.abs(sonradan))} nakit
-          {sonradan > 0 ? ' tahsil edildi' : ' geri alındı'} — fark bundan doğuyor olabilir.
-        </p>
-      )}
-
-      {t.talep_notlar && <p className="mt-3 text-label text-faint">{t.talep_notlar}</p>}
-
-      {/* This card carries its own verbs: a till close is one decision at a
-          time, and it must not ride along with "Tümünü onayla". */}
-      <div className="mt-4 flex items-center gap-2">
-        <Button className="flex-1" onClick={onOnay}>
-          Onayla ve kapat
         </Button>
         <Button variant="secondary" onClick={onRet}>
           Reddet

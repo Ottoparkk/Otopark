@@ -597,6 +597,8 @@ function PlakaSuphesi({ bilet }: { bilet: Bilet }) {
   const dogrula = useBiletPlakaDogrula()
   const duzelt = useBiletPlakaDuzelt()
   const { data: fotoUrl } = useFotoUrl(bilet.giris_foto)
+  const yakin = useFotoUrl(bilet.giris_yakin ?? null)        // 101: small photo
+  const yakinBekliyor = Boolean(bilet.giris_yakin) && yakin.isPending
   const [yeni, setYeni] = useState(bilet.plaka)
   const [hata, setHata] = useState<string | null>(null)
   // The plate AS IT WAS when the box opened — what the box reads back and
@@ -637,7 +639,11 @@ function PlakaSuphesi({ bilet }: { bilet: Bilet }) {
   }
 
   return (
-    <PlakaKontrol fotoUrl={fotoUrl} durum="Plaka tam olarak okunamadı — kontrol edin">
+    <PlakaKontrol
+      fotoUrl={yakinBekliyor ? null : fotoUrl}
+      yakinUrl={yakin.data}
+      durum="Plaka tam olarak okunamadı — kontrol edin"
+    >
       <PlakaInput
         value={yeni}
         onChange={(v) => {

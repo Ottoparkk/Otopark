@@ -12,9 +12,12 @@ import { IconTik, IconCarpi } from '../../components/ui/icons'
  * with those when a section is added.
  */
 
-const GORUR = ['Gişe', 'Vardiya', 'Çözülmemiş kayıtlar', 'Bildirimler', 'Profil']
+// 085/086: Personel no longer have a Vardiya screen; the shift report
+// (Rapor) and the till count are the Yönetici's.
+const GORUR = ['Gişe', 'Çözülmemiş kayıtlar', 'Bildirimler', 'Profil']
 
 const GOREMEZ = [
+  'Rapor ve kasa sayımı',
   'Finans',
   'Abonmanlar',
   'Puan hesapları',

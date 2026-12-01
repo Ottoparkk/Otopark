@@ -1,5 +1,6 @@
 import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { buyukFoto, kucukFoto } from '../../src/lib/fotoYakin'
 import type { OdemeYontemi } from '../../src/lib/types'
 import type { Sunucu } from './sunucu'
 import type { Yol } from './yol'
@@ -198,10 +199,27 @@ export function useYukle<T>(yukle: () => Promise<T>, bagimli: unknown[], ms = 15
 /**
  * A plate photo, loaded only when it scrolls into view (spec), small; a tap
  * shows it full width.
+ *
+ * 101 (owner 01.12, same rule as the main app's BiletFoto / PlakaKontrol): a
+ * camera photo may have a car close-up (`yakin`). Small, the close-up shows
+ * (`kucukFoto`); the tap shows the whole scene (`buyukFoto`). A close-up that
+ * fails to sign falls back to the scene.
  */
-export function Foto({ s, yol, etiket }: { s: Sunucu; yol: string | null; etiket?: string }) {
+export function Foto({
+  s,
+  yol,
+  yakin,
+  etiket,
+}: {
+  s: Sunucu
+  yol: string | null
+  yakin?: string | null
+  etiket?: string
+}) {
   const kutu = useRef<HTMLDivElement>(null)
   const [url, setUrl] = useState<string | null>(null)
+  // undefined = not signed yet; null = none / failed.
+  const [yakinUrl, setYakinUrl] = useState<string | null | undefined>(yakin ? undefined : null)
   const [buyuk, setBuyuk] = useState(false)
   const [yok, setYok] = useState(false)
   useEffect(() => {
@@ -216,6 +234,16 @@ export function Foto({ s, yol, etiket }: { s: Sunucu; yol: string | null; etiket
           if (!bitti) setYok(true)
         },
       )
+      if (yakin) {
+        s.imzaliUrl('plaka-foto', yakin, 600).then(
+          (u) => {
+            if (!bitti) setYakinUrl(u)
+          },
+          () => {
+            if (!bitti) setYakinUrl(null)
+          },
+        )
+      }
     }
     const IO = (
       window as unknown as {
@@ -242,11 +270,14 @@ export function Foto({ s, yol, etiket }: { s: Sunucu; yol: string | null; etiket
       bitti = true
       g.disconnect()
     }
-  }, [yol])
+  }, [yol, yakin])
   if (!yol) return null
+  // Wait for the close-up's link too, so the scene does not flash first.
+  const gosterilen =
+    yakinUrl === undefined ? null : buyuk ? buyukFoto(url, yakinUrl) : kucukFoto(url, yakinUrl)
   return (
     <div ref={kutu} class={buyuk ? 'foto foto-buyuk' : 'foto'} onClick={() => setBuyuk(!buyuk)}>
-      {url ? <img src={url} alt={etiket || 'Plaka fotoğrafı'} /> : <span class="foto-yer">{yok ? 'Fotoğraf açılamadı' : 'Fotoğraf'}</span>}
+      {gosterilen ? <img src={gosterilen} alt={etiket || 'Plaka fotoğrafı'} /> : <span class="foto-yer">{yok ? 'Fotoğraf açılamadı' : 'Fotoğraf'}</span>}
       {etiket && <span class="foto-etiket">{etiket}</span>}
     </div>
   )
@@ -297,6 +328,27 @@ export function AltBar({ children }: { children: ComponentChildren }) {
       <div class="alt-bar-bosluk" />
       <div class="alt-bar">{children}</div>
     </>
+  )
+}
+
+/**
+ * The main app's AltSayfa (100): a tall sheet from the bottom over the list —
+ * title and Kapat, then whatever it holds, scrolling inside. Its AltBar is
+ * not fixed (stil.css): the buttons end the sheet.
+ */
+export function AltSayfa({ baslik, kapat, children }: { baslik: string; kapat: () => void; children: ComponentChildren }) {
+  return (
+    <div class="onay-ortu">
+      <div class="alt-sayfa" role="dialog" aria-label={baslik}>
+        <div class="alt-sayfa-ust">
+          <p class="onay-baslik">{baslik}</p>
+          <button type="button" class="dugme dugme-ikincil alt-sayfa-kapat" onClick={kapat}>
+            Kapat
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
   )
 }
 

@@ -2887,6 +2887,127 @@ print('TAMAM')
     assert kod == 0 and "TAMAM" in cikti, cikti
 
 
+def test_klip_gerekli_tek_kare_parcasi() -> None:
+    """
+    1.4.8 F5 (29.11: klip klasörü ~22 saatte doluyordu): tek görünümlü,
+    plaka kutusu hiç görülmemiş TEK_KARE (park etmiş aracın kutusunun
+    sıçraması, gölge) klip YAZDIRMAZ. Kutu görüldüyse, iki görünüm varsa ya
+    da başka olayda eskisi gibi klip.
+    """
+    kod, cikti = _kopru_calistir(r"""
+import types
+def olay(tur, gorunum=1, kutulu=None):
+    iz = types.SimpleNamespace(gorunum_no=gorunum,
+                               gecis=types.SimpleNamespace(kutulu=kutulu))
+    return types.SimpleNamespace(tur=tur, iz=iz)
+k = kopru.klip_gerekli
+assert not k(olay('TEK_KARE'))
+assert k(olay('TEK_KARE', kutulu=(0.5, None)))
+assert k(olay('TEK_KARE', gorunum=2))
+for tur in ('GIRDI', 'CIKTI', 'KAPIDA_KAYBOLDU', 'ESKI_GIRDI', 'KAPISIZ'):
+    assert k(olay(tur)), tur
+print('TAMAM')
+""")
+    assert kod == 0 and "TAMAM" in cikti, cikti
+
+
+def test_oylama_kur_ayarlari() -> None:
+    """
+    01.12 (sahibin kararı): köprünün üç yolu (canlı izci, `--plaka`, izcisiz)
+    oylamasını `kopru.oylama_kur` ile kurar: tek görünüm eşikleri
+    (PLAKA_TEK_ESIK, PLAKA_GIRIS_TEK_ESIK) ayardan; birleştirme yalnızca
+    izlemede.
+    """
+    kod, cikti = _kopru_calistir(r"""
+p = {'tek_esik': 0.98, 'giris_tek_esik': 0.99, 'birlesik': True}
+o = kopru.oylama_kur(p, izleme=True)
+assert (o.tek_esik, o.giris_tek_esik, o.birlesik) == (0.98, 0.99, True), vars(o)
+o = kopru.oylama_kur(p, izleme=False)
+assert (o.tek_esik, o.giris_tek_esik, o.birlesik) == (0.98, 0.99, False), vars(o)
+o = kopru.oylama_kur(dict(p, birlesik=False), izleme=True)
+assert o.birlesik is False
+print('TAMAM')
+""")
+    assert kod == 0 and "TAMAM" in cikti, cikti
+
+
+def test_govde_tek_kare_emin() -> None:
+    """
+    1.4.8 F3a: tek karede emin okunan tahminin kartı `tek_kare_emin: true`
+    taşır (webhook gövdeyi `ham` olarak kamera_tahmin_cikis'e verir, 099).
+    İşaretsiz kartta ve PLAKA'da anahtar hiç yazılmaz.
+    """
+    kod, cikti = _kopru_calistir(r"""
+from datetime import datetime, timezone
+import okuma
+g = okuma.Gonderim("OKUNAMADI", None, "34EVR165", 0.98, datetime.now(timezone.utc), None,
+                   hareket="CIKTI", tek_kare_emin=True)
+b = kopru.olay_govdesi(g, None)
+assert b["okunamadi"] is True and b["tek_kare_emin"] is True and b["hareket"] == "CIKTI", b
+assert "tek_kare_emin" not in kopru.olay_govdesi(g._replace(tek_kare_emin=False), None)
+p = okuma.Gonderim("PLAKA", "34EVR165", None, None, datetime.now(timezone.utc), None,
+                   tek_kare_emin=True)
+assert "tek_kare_emin" not in kopru.olay_govdesi(p, None)
+print('TAMAM')
+""")
+    assert kod == 0 and "TAMAM" in cikti, cikti
+
+
+def test_govde_yakin_plan() -> None:
+    """
+    1.4.8 F6 (sahibin kararı 01.12): fotoğraf giderken aracın yakın planı da
+    `foto_yakin_base64` ile gider (aynı sınırlar). Fotoğraf yoksa (kırpma
+    kutusu yok ya da kırpık yok) ya da yakın plan yoksa anahtar yazılmaz.
+    """
+    kod, cikti = _kopru_calistir(r"""
+import base64
+from datetime import datetime, timezone
+import numpy as np
+import okuma
+sahne = np.full((400, 800, 3), 90, np.uint8)
+yakin = np.full((200, 300, 3), 150, np.uint8)
+g = okuma.Gonderim("PLAKA", "34EVR165", None, None, datetime.now(timezone.utc), sahne,
+                   yakin=yakin)
+b = kopru.olay_govdesi(g, (0, 0, 800, 400))
+assert b["foto_kanit_base64"] and b["foto_yakin_base64"], sorted(b)
+raw = base64.b64decode(b["foto_yakin_base64"])
+assert list(raw[:3]) == [255, 216, 255] and len(raw) <= kopru.KANIT_EN_COK_BAYT, len(raw)
+assert "foto_yakin_base64" not in kopru.olay_govdesi(g, None)
+assert "foto_yakin_base64" not in kopru.olay_govdesi(g._replace(kirpik=None), (0, 0, 800, 400))
+assert "foto_yakin_base64" not in kopru.olay_govdesi(g._replace(yakin=None), (0, 0, 800, 400))
+k = okuma.Gonderim("OKUNAMADI", None, None, None, datetime.now(timezone.utc), sahne, yakin=yakin)
+assert kopru.olay_govdesi(k, (0, 0, 800, 400))["foto_yakin_base64"]
+print('TAMAM')
+""")
+    assert kod == 0 and "TAMAM" in cikti, cikti
+
+
+def test_olay_arac_esigi_kisa_giris() -> None:
+    """
+    1.4.8 F4 (28.11 19:18 insanlar, 2 görünüm, plaka okunmadı → kart):
+    plakasız GİRDİ en çok 2 görünümse kart olmaz. 3 görünüm ve başka olay
+    eskisi gibi (KAPIDA_KAYBOLDU'nun 2 görünüm sınırı 1.4.7 F7'de).
+    """
+    kod, cikti = _kopru_calistir(r"""
+import types
+B = types.SimpleNamespace(esik=0.35, gecis_esik=0.60, moto_esik=0.70, kart_esik=0.75)
+def olay(tur, gorunum):
+    iz = types.SimpleNamespace(dogumda_komsu=False, gorunum_no=gorunum,
+                               kapida_gorulmedi=False,
+                               gecis=types.SimpleNamespace(arac_sinif=None))
+    return types.SimpleNamespace(tur=tur, iz=iz)
+inf = float('inf')
+e = kopru.olay_arac_esigi
+assert e(olay('GIRDI', 1), B) == inf
+assert e(olay('GIRDI', 2), B) == inf
+assert e(olay('GIRDI', 3), B) < inf
+assert e(olay('CIKTI', 2), B) < inf
+assert e(olay('KAPIDA_KAYBOLDU', 2), B) < inf
+print('TAMAM')
+""")
+    assert kod == 0 and "TAMAM" in cikti, cikti
+
+
 def test_kanit_siniri_sunucuyla_ayni() -> None:
     """
     Köprü sınırı sunucunun sınırıyla AYNI sayı olmalı: köprü daha büyüğüne izin
@@ -3318,19 +3439,19 @@ def test_kalp_bilgisi_sayilari() -> None:
     import kopru
     import gunluk
     import paketle
-    assert gunluk.KOPRU_SURUMU == paketle.SURUM == "1.4.7", (gunluk.KOPRU_SURUMU, paketle.SURUM)
+    assert gunluk.KOPRU_SURUMU == paketle.SURUM == "1.4.8", (gunluk.KOPRU_SURUMU, paketle.SURUM)
     simdi = datetime(2026, 11, 18, 10, 10, tzinfo=timezone.utc)
     b = kopru.kalp_bilgisi(model_kare=43, sure_sn=5.0, izleme=True, istendi=True,
                            kume="GPU · YOLO11s", kuyruk=(2, "2026-11-18T10:00:00+00:00"),
                            simdi=simdi, reddedilen=1, saat_farki=-2.44)
-    assert b == {"surum": "1.4.7", "fps": 8.6, "kuyruk": 2, "kuyruk_en_eski_sn": 600,
+    assert b == {"surum": "1.4.8", "fps": 8.6, "kuyruk": 2, "kuyruk_en_eski_sn": 600,
                  "takip": "acik", "kume": "GPU · YOLO11s", "reddedilen": 1,
                  "saat_farki_sn": -2.4}, b
     # İzleme çalışırken kapandı: kare sayısı anlamsız, gönderilmez.
     b = kopru.kalp_bilgisi(model_kare=0, sure_sn=5.0, izleme=False, istendi=True,
                            kume="CPU · YOLOX-tiny", kuyruk=(0, None), simdi=simdi,
                            reddedilen=0, saat_farki=None)
-    assert b == {"surum": "1.4.7", "kuyruk": 0, "kuyruk_en_eski_sn": 0, "takip": "kapandi",
+    assert b == {"surum": "1.4.8", "kuyruk": 0, "kuyruk_en_eski_sn": 0, "takip": "kapandi",
                  "kume": "CPU · YOLOX-tiny", "reddedilen": 0}, b
     # Ayarla kapalı (TAKIP=0), ilk kalp (süre yok), bozuk zaman, uzun küme adı.
     b = kopru.kalp_bilgisi(model_kare=5, sure_sn=0.0, izleme=False, istendi=False,

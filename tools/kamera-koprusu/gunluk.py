@@ -222,7 +222,7 @@ BIRLESIK_ISARETI = "plaka birden çok karede aynı okundu (birleşik)"
 YON_BILINMIYOR_ISARETI = "yönü bilinmiyor — emin plaka gönderildi"
 
 # 1.4.3: kalp atışında sunucuya giden sürüm. paketle.SURUM ile aynı (test_kurulum).
-KOPRU_SURUMU = "1.4.7"
+KOPRU_SURUMU = "1.4.8"
 YON_DISI_ISARETI = "şeridin yönüne ters — gönderilmedi"
 KAPI_ALANI_YOK_ISARETI = "kapı alanı kullanılamıyor"
 # Emin olunamayan araç sunucuda "Çözülmemiş kayıt" oldu (422 + istisna).
@@ -234,6 +234,9 @@ CIKIS_OKUNAMADI_ISARETI = "çıkış şeridinde okunamayan araç"
 # Bu bilgisayarın saati sunucununkinden SAAT_TOLERANS_SN'den fazla farklı.
 # Köprü her aracı bu saatle damgalar ve ücret o damgadan hesaplanır.
 SAAT_ISARETI = "bilgisayarın saati sunucudan farklı"
+# 1.4.8 N5 (01.12 11:59, 35TN088): içeride sorusu sorulmadı — plaka son
+# PLAKA_ICERIDE_TAZE_SN içinde okunmadı (araç gitmiş, eski iz kalmış olabilir).
+ICERIDE_ESKI_PLAKA_ISARETI = "içeride sorusu sorulmadı — plaka eskiden okunmuştu"
 SAAT_TOLERANS_SN = 60
 
 
