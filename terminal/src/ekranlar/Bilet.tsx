@@ -384,9 +384,9 @@ export function Bilet({
       >
         <p class="buyuk-plaka">{formatPlaka(b.plaka)}</p>
         <p>
-          <b class="koyu">{formatTL(net)}</b> borç olarak kalır; biletin sayfasından sonra toplanır.
+          <b class="koyu">{formatTL(net)}</b> borç kalır.
         </p>
-        {kartUyari && <p>{kartUyari.baslik}.</p>}
+        {kartSatir && <p>Çıkış: {formatGunSaat(kartSatir.cikis_at)}</p>}
         {sadeceNotu && <p>{sadeceNotu}</p>}
       </Onay>
     )
@@ -806,7 +806,7 @@ export function Bilet({
   const asimBekliyor = kart ? Boolean(kartSatir && kartSatir.asim) : asimD === 'BEKLIYOR'
   const kartGecersiz = kart !== null && !kartSatir
   // 104: "Sadece çıkış ver"'s box says the first tier stays owed.
-  const sadeceNotu = override === null ? sadeceAsimNotu(asimBekliyor, asim ? asim.ilk_kurus : null, formatTL) : null
+  const sadeceNotu = override === null ? sadeceAsimNotu(asimBekliyor) : null
   function cikisSor(sadece: boolean) {
     if (kartGecersiz) return setHata('Bu kayıttan çıkış artık verilemiyor. Sayfayı kapatıp kartı yeniden açın.')
     // 104 (owner 01.12): only the paid exit waits; "Sadece çıkış ver" leaves

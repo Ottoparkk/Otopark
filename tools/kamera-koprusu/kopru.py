@@ -2223,7 +2223,8 @@ def main() -> None:
             print(f"[i] {gunluk.PLAKA_KIRPIK_YAZILDI_ISARETI} (iz {olay.iz.id})", flush=True)
         if simdi - kirpik_temizlik[0] >= klip.TEMIZLIK_SN:
             kirpik_temizlik[0] = simdi
-            klip.temizle(klasor, time.time(), uzanti=".jpg", en_cok_bayt=klip.KIRPIK_EN_COK_BAYT)
+            klip.temizle(klasor, time.time(), uzanti=".jpg", gun=p_ayar["klip_gun"],
+                         en_cok_bayt=klip.KIRPIK_EN_COK_BAYT)
 
     def klip_iste(olay: takip.Olay, simdi: float, islem_id: str | None,
                   gercek: takip.Olay | None = None) -> None:
@@ -2305,12 +2306,14 @@ def main() -> None:
         son_gonderilen = [k for k in son_gonderilen if simdi - k[1] <= okuma.YAKIN_SN]
 
     # 1.4.3 (1d, sahibin kararı 17.11): yönü bilinmeyen olayın klibi — KLIP=1,
-    # yalnızca bu bilgisayarda, 7 gün. Kapalıyken ne nesne ne klasör ne iş.
+    # yalnızca bu bilgisayarda, KLIP_GUN gün. Kapalıyken ne nesne ne klasör ne iş.
     klipci = None
     if p_ayar["klip"]:
-        klipci = klip.Klipci(klip.klip_klasoru(), yaz=lambda s: print(s, flush=True))
-        print(f"[i] klip kaydı açık (KLIP=1) — {klipci.klasor}, {klip.KLIP_GUN} gün",
-              flush=True)
+        klipci = klip.Klipci(klip.klip_klasoru(), yaz=lambda s: print(s, flush=True),
+                             gun=p_ayar["klip_gun"],
+                             en_cok_bayt=int(p_ayar["klip_gb"] * 1024 ** 3))
+        print(f"[i] klip kaydı açık (KLIP=1) — {klipci.klasor}, {p_ayar['klip_gun']} gün, "
+              f"{p_ayar['klip_gb']:g} GB", flush=True)
     # 1.4.5 A (TEK_KARAR, sahibin kararı 22.11): bir geçiş = bir karar — aynı
     # aracın ikinci izinin kartı gönderilmez (takip.Gecitci); klibi yazılır.
     gecitci = takip.Gecitci(gonder=iz_gonder, kart_mi=iz_kart_mi,

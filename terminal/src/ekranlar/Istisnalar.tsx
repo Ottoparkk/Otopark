@@ -1,12 +1,12 @@
 import { useState } from 'preact/hooks'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
 import { formatGoreceli, formatTam } from '../../../src/lib/dates'
-import { kartGirisSaati } from '../../../src/features/gise/degistir'
+import { kartGirisSaati, kartGirissizCikis } from '../../../src/features/gise/degistir'
 import { aciklama, baslangicPlakasi, eylemler, kapatSebebi, kisaDurum, tahminNotu } from '../../../src/features/istisna/kart'
 import { KAMERA_YON_ETIKET, type Istisna } from '../../../src/lib/types'
 import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Kart, Onay, useTekSefer, useYukle } from '../parcalar'
-import { bekleyenIstisnalar, istisnaBiletAc, istisnaBiletAcSaatli, istisnaKapat, kartCikisOnizle } from '../istisnaIslem'
-import { kartCikisSonucu, type KartCikisi } from '../../../src/features/istisna/cikisSaati'
+import { bekleyenIstisnalar, istisnaBiletAc, istisnaBiletAcSaatli, istisnaGirissizBiletAc, istisnaKapat, kartCikisOnizle } from '../istisnaIslem'
+import { kartCikisBiletYok, kartCikisSonucu, type KartCikisi } from '../../../src/features/istisna/cikisSaati'
 import { Bilet } from './Bilet'
 import type { EkranOzellik } from '../main'
 
@@ -117,17 +117,42 @@ function IstisnaKarti({
     setOnay({ iso: k.girisISO, sebep: k.sebep })
   }
   // 100: Çıkış looks the typed plate up at once; a miss is said under it.
+  // 105: on the tek kapı "no open ticket" card a miss with a typed entry
+  // time opens the ticket from that time, then the exit at the card's time.
   function cikisSor() {
     if (mesgul) return
     setHata(null)
+    setSaatHata(null)
     const p = normalizePlaka(plaka)
     let uyari: string | null = null
+    const ara = () =>
+      kartCikisOnizle(s, i.id, p, PLAKA).then((r) => {
+        const k = kartCikisSonucu(r)
+        if (k.tur === 'SAYFA') {
+          cikisAc({ istisnaId: i.id, plaka: p, onizleme: k.onizleme })
+          return null
+        }
+        return k.metin
+      })
     calistir(
       () =>
-        kartCikisOnizle(s, i.id, p, PLAKA).then((r) => {
-          const k = kartCikisSonucu(r)
-          if (k.tur === 'UYARI') uyari = k.metin
-          else cikisAc({ istisnaId: i.id, plaka: p, onizleme: k.onizleme })
+        ara().then((ilk) => {
+          const adim = kartCikisBiletYok(ilk, e.girisAcSaatli, saatYerel !== '')
+          if (adim.tur === 'BITTI') return
+          if (adim.tur === 'UYARI') {
+            uyari = adim.metin
+            return
+          }
+          const k = kartGirissizCikis(saatYerel, sebep, i.kaynak_zaman || i.alindi_zaman, new Date())
+          if (k.hata !== null) {
+            setSaatHata({ alan: k.alan, metin: k.hata })
+            return
+          }
+          return istisnaGirissizBiletAc(s, i.id, p, k.girisISO, k.sebep, PLAKA)
+            .then(ara)
+            .then((m) => {
+              uyari = m
+            })
         }),
       () => setHata(uyari),
       (m) => setHata(m || 'Bilet aranamadı. Tekrar deneyin.'),
@@ -249,7 +274,7 @@ function IstisnaKarti({
                   class="alan-girdi"
                   value={sebep}
                   maxLength={200}
-                  placeholder="Araç girmiş, kamera çıkış sandı"
+                  placeholder="Kamera görmedi"
                   onInput={(ev) => {
                     setSebep(ev.currentTarget.value)
                     setSaatHata(null)

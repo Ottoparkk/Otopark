@@ -4,12 +4,12 @@ Klip kaydedici (köprü 1.4.3, 1d).
 
 Sahibin kararı (2026-11-17): yönü bilinmeyen her olayın kısa bir videosu —
 kırpıntı kareleri, saniyede ~5, varsayılan KAPALI (KLIP=1 açar), yalnızca bu
-bilgisayarda, 7 gün. Amaç 1a'nın deneme haftası: her "aynı aracın parçası
+bilgisayarda, KLIP_GUN gün (1.4.8: 14). Amaç 1a'nın deneme haftası: her "aynı aracın parçası
 sayılırdı" satırı gerçekte ne olduğuyla karşılaştırılır.
 
 BİLEREK İSTİSNA: giden.py'deki kural (2026-11-06) plaka ve fotoğrafın
 yalnızca gönderilene kadar diskte durmasıdır. Klip görüntüde plakayı
-gösterir; sahip bu kaydı 17.11'de ayrıca seçti — açıksa 7 gün, sonra
+gösterir; sahip bu kaydı 17.11'de ayrıca seçti — açıksa KLIP_GUN gün, sonra
 kendiliğinden silinir, hiçbir yere gönderilmez. Dosya ADINDA ve kayıt
 satırında plaka YOK.
 
@@ -51,8 +51,10 @@ KLIP_SONRA_SN = 5.0             # olaydan sonra
 # 65 sn klipti): klip olaydan — kapıdan geçiş anı biliniyorsa o andan — en
 # çok bu kadar geri başlar.
 KLIP_GERI_EN_COK_SN = 15.0
-KLIP_GUN = 7
-KLIP_EN_COK_BAYT = 2 * 1024 ** 3
+# 1.4.8 (sahibin kararı 02.12): 2 GB bir günde doluyordu — 14 gün / 10 GB.
+# kopru-ortak.json'da KLIP_GUN / KLIP_GB ile değişir (plaka._KURALLAR).
+KLIP_GUN = 14
+KLIP_EN_COK_BAYT = 10 * 1024 ** 3
 KLIP_BOS_EN_AZ_BAYT = 5 * 1024 ** 3
 TEMIZLIK_SN = 3600.0
 
@@ -222,8 +224,10 @@ class Klipci:
     yazım çağıranın içinde olur. `bos_alan(yol) -> bayt`: diskteki boş yer.
     """
 
-    def __init__(self, klasor: str, *, yaz, is_parcacigi: bool = True, bos_alan=_bos_alan):
+    def __init__(self, klasor: str, *, yaz, is_parcacigi: bool = True, bos_alan=_bos_alan,
+                 gun: float = KLIP_GUN, en_cok_bayt: int = KLIP_EN_COK_BAYT):
         self.klasor = klasor
+        self.gun, self.en_cok_bayt = gun, en_cok_bayt
         self._yaz, self._bos_alan = yaz, bos_alan
         self._tampon: deque[tuple[float, datetime, bytes]] = deque()
         self._son_tutulan = float("-inf")
@@ -307,9 +311,9 @@ class Klipci:
 
     def _temizle(self) -> None:
         try:
-            n = temizle(self.klasor, time.time())
+            n = temizle(self.klasor, time.time(), gun=self.gun, en_cok_bayt=self.en_cok_bayt)
             if n:
-                self._yaz(f"[i] {n} eski klip silindi ({KLIP_GUN} gün / sınır)")
+                self._yaz(f"[i] {n} eski klip silindi ({self.gun:g} gün / sınır)")
         except Exception as e:  # noqa: BLE001
             self._yaz(f"[!] klip temizliği yapılamadı: {type(e).__name__}")
 

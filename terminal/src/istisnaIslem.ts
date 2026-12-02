@@ -56,6 +56,28 @@ export async function istisnaBiletAcSaatli(
   })
 }
 
+/**
+ * 105: Çıkış on the tek kapı "no open ticket" card with an entry time — the
+ * ticket opens from then, the card stays open (src/features/istisna/api.ts).
+ */
+export async function istisnaGirissizBiletAc(
+  s: Sunucu,
+  id: string,
+  plaka: string,
+  girisIso: string,
+  sebep: string,
+  a: PlakaAraclari,
+): Promise<string> {
+  const p = plakaHazirla(plaka, a)
+  if (!sebep.trim()) throw new Error('Sebep yazın.')
+  return s.rpc<string>('istisna_girissiz_bilet_ac', {
+    p_id: id,
+    p_plaka: p,
+    p_giris_at: girisIso,
+    p_sebep: sebep.trim(),
+  })
+}
+
 /** 100: the typed plate, looked up at once (src/features/istisna/api.ts). */
 export async function kartCikisOnizle(
   s: Sunucu,

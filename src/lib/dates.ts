@@ -47,14 +47,15 @@ export function formatTam(iso: string | Date): string {
 
 
 /**
- * "01.12 08:10" — day and month without the year (104: a card's exit time).
+ * "01.12 · 08:10" — day and month without the year (104: a card's exit time).
+ * The dot between them is the owner's (01.12): "01.12 08:10" read as one number.
  * Built from the ISO day: tr-TR's day+month alone prints "01/12" in some
  * ICU builds, and formatToParts is missing on the terminal's Chrome 56.
  */
 export function formatGunSaat(iso: string | Date): string {
   const d = typeof iso === 'string' ? new Date(iso) : iso
   const g = isoGunFmt.format(d)
-  return `${g.slice(8, 10)}.${g.slice(5, 7)} ${saatFmt.format(d)}`
+  return `${g.slice(8, 10)}.${g.slice(5, 7)} · ${saatFmt.format(d)}`
 }
 
 /** Istanbul calendar date as 'YYYY-MM-DD' — safe to compare as strings. */

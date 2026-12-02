@@ -7,6 +7,8 @@
 // çıkış saatleri ve o ana kadarki ücreti gösterir. Bulunamazsa kartta uyarı.
 import {
   KART_CIKIS_YOK,
+  KART_CIKIS_GIRIS_YAZ,
+  kartCikisBiletYok,
   kartCikisSonucu,
   kartCikisUyarisi,
   yeniBiletNotu,
@@ -74,9 +76,10 @@ esit(
 )
 esit('ücretsiz kalış', kartCikisUyarisi({ ...satir, ucret_kurus: 0 }, araclar).ucret, '0 ₺')
 
-// 3. Gerçek biçimleyici: İstanbul saatiyle "GG.AA SS:DD" (cihazın dilimi ne olursa).
-esit('formatGunSaat', formatGunSaat('2026-12-01T05:10:00.000Z'), '01.12 08:10')
-esit('formatGunSaat gece yarısı', formatGunSaat('2026-11-30T21:05:00.000Z'), '01.12 00:05')
+// 3. Gerçek biçimleyici: İstanbul saatiyle "GG.AA · SS:DD" (cihazın dilimi ne olursa).
+//    Sahip 01.12: tarih ile saat arasında ayraç — "01.12 08:10" karışıyordu.
+esit('formatGunSaat', formatGunSaat('2026-12-01T05:10:00.000Z'), '01.12 · 08:10')
+esit('formatGunSaat gece yarısı', formatGunSaat('2026-11-30T21:05:00.000Z'), '01.12 · 00:05')
 
 // 4. 104: "Giren aracın eski bileti açık" kartında Çıkış yeni bileti de açar
 //    (sunucu yeni_bilet_id döner); sonuç ekranı bunu kartın saatiyle söyler.
@@ -84,6 +87,20 @@ esit('yeni bilet notu', yeniBiletNotu('y1', '35 TN 011', satir.cikis_at, araclar
   'Yeni bilet açıldı: 35 TN 011 (G(11-30 03:45))')
 esit('yeni bilet yok', yeniBiletNotu(null, '35 TN 011', satir.cikis_at, araclar.gunSaat), null)
 esit('eski sunucu (alan yok)', yeniBiletNotu(undefined, '35 TN 011', satir.cikis_at, araclar.gunSaat), null)
+
+// 5. 105 (sahip 02.12, 34KPC491): "Çıkan aracın açık bileti yok" kartında
+//    bilet bulunamazsa ve giriş saati yazılıysa bilet o saatten açılıp
+//    çıkış kartın saatinde verilir. Saat yoksa kart onu ister. Başka
+//    kartta ve başka uyarıda eskisi gibi.
+esit('sayfa açıldı', kartCikisBiletYok(null, true, true), { tur: 'BITTI' })
+esit('bilet yok + saat yazılı', kartCikisBiletYok(KART_CIKIS_YOK, true, true), { tur: 'GIRISSIZ' })
+esit('bilet yok + saat yok', kartCikisBiletYok(KART_CIKIS_YOK, true, false),
+  { tur: 'UYARI', metin: KART_CIKIS_GIRIS_YAZ })
+esit('başka kart', kartCikisBiletYok(KART_CIKIS_YOK, false, true),
+  { tur: 'UYARI', metin: KART_CIKIS_YOK })
+esit('başka uyarı', kartCikisBiletYok('Kartın saati girişten önce.', true, true),
+  { tur: 'UYARI', metin: 'Kartın saati girişten önce.' })
+esit('kısa metin', KART_CIKIS_GIRIS_YAZ, "Bilet yok. Giriş saatini yazıp Çıkış'a basın.")
 
 console.log(`istisnaCikis: ${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

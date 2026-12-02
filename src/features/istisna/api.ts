@@ -151,6 +151,30 @@ export function useIstisnaBiletAcSaatli() {
 }
 
 /**
+ * 105 (owner 02.12, 34KPC491): the card's Çıkış when the car left and its
+ * entry was never counted — the ticket opens from the typed time, the card
+ * stays open; the card's Çıkış then closes it at the card's time.
+ * A repeat returns the same ticket.
+ */
+export function useIstisnaGirissizBiletAc() {
+  const giseYenile = useGiseInvalidate()
+  return useMutation({
+    retry: false,
+    mutationFn: async (g: { id: string; plaka: string; girisISO: string; sebep: string }) => {
+      const { data, error } = await supabase.rpc('istisna_girissiz_bilet_ac', {
+        p_id: g.id,
+        p_plaka: g.plaka,
+        p_giris_at: g.girisISO,
+        p_sebep: g.sebep,
+      })
+      if (error) throw error
+      return data as string
+    },
+    onSettled: () => giseYenile(),
+  })
+}
+
+/**
  * 100 (owner 30.11): the card's Çıkış looks up the typed plate at once.
  * One row = exactly one open ticket with that plate whose entry is before the
  * card's time: the exit is recorded at the CARD's time and priced up to then.

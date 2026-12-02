@@ -149,7 +149,7 @@ esit('tek kapı okunamadı: çıktıysa Çıkış', aciklama(kayit({ yon: 'ORTAK
   "Araç girdi mi çıktı mı belli değil. Girdiyse Giriş aç'a, çıktıysa Çıkış'a basın.")
 esit('çıkış şeridi okunamadı: Çıkış', aciklama(kayit({ yon: 'CIKIS' })), "Çıkan aracın plakasını yazıp Çıkış'a basın.")
 esit('tek kapı açık bilet yok: çıktıysa Çıkış', aciklama(kayit({ tur: 'ACIK_BILET_YOK', yon: 'ORTAK', plaka: '34ABC123' })),
-  "Araç girdiyse Giriş aç'a basıp giriş saatini yazın. Çıktıysa plakayı kontrol edip Çıkış'a basın.")
+  "Girdiyse giriş saatini yazıp Giriş aç'a basın. Çıktıysa Çıkış'a basın.")
 for (const tur of TUM_TURLER) {
   for (const yon of YONLER) {
     for (const kaynak of ['KAMERA', 'MOBIL']) {

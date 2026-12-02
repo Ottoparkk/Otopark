@@ -1190,6 +1190,12 @@ SENARYOLAR.update({
         SENARYOLAR["takip_cikis"], ortam={"KLIP": "1"}, sure=15.0,
         plakalar=[(5, 15, 0)], klipler=[("CIKTI", "PLAKA")],
         kayitta_sirayla=["klip kaydı açık (KLIP=1)", "araç çıktı", "klip yazıldı"]),
+    # 1.4.8 (sahibin kararı 02.12): KLIP_GUN / KLIP_GB kopru-ortak.json'dan
+    # klip kaydediciye gelir; açılış satırı ikisini de yazar.
+    "takip_cikis_klip_saklama_ayari": dict(
+        SENARYOLAR["takip_cikis"], ortam={"KLIP": "1", "KLIP_GUN": "30", "KLIP_GB": "20"},
+        sure=15.0, plakalar=[(5, 15, 0)], klipler=[("CIKTI", "PLAKA")],
+        kayitta_sirayla=["30 gün, 20 GB", "araç çıktı", "klip yazıldı"]),
     # 1.4.4 (21.11 16:30, 35 ALN 793): model aracın kutusunun İÇİNDE bir parça
     # kutu daha verir. Birleştirme yokken iki iz → bilet + plakasız kart
     # (ikiz). Birleşince TEK araç: yalnızca plaka, kart yok. 1.4.5: TEK_KARAR=0

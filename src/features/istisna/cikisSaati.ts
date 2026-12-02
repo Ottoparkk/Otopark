@@ -25,6 +25,25 @@ export interface KartCikisOnizleme {
 
 export const KART_CIKIS_YOK = 'Bu plakayla içeride bilet bulunamadı. Doğru yazdığınızdan emin olun.'
 
+/** 105: the card asks for the entry time when the plate has no ticket. */
+export const KART_CIKIS_GIRIS_YAZ = "Bilet yok. Giriş saatini yazıp Çıkış'a basın."
+
+/**
+ * 105 (owner 02.12, 34KPC491): what the card's Çıkış does after the lookup.
+ * `uyari` null = the sheet opened. On a tek kapı "Çıkan aracın açık bileti
+ * yok" card (`girissizOlur`) a missing ticket with a typed entry time opens
+ * the ticket from that time, then the exit runs at the card's time.
+ */
+export function kartCikisBiletYok(
+  uyari: string | null,
+  girissizOlur: boolean,
+  saatYazili: boolean,
+): { tur: 'BITTI' } | { tur: 'GIRISSIZ' } | { tur: 'UYARI'; metin: string } {
+  if (uyari === null) return { tur: 'BITTI' }
+  if (uyari !== KART_CIKIS_YOK || !girissizOlur) return { tur: 'UYARI', metin: uyari }
+  return saatYazili ? { tur: 'GIRISSIZ' } : { tur: 'UYARI', metin: KART_CIKIS_GIRIS_YAZ }
+}
+
 export type KartCikisSonucu =
   | { tur: 'SAYFA'; onizleme: KartCikisOnizleme }
   | { tur: 'UYARI'; metin: string }

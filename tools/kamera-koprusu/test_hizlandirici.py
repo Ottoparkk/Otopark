@@ -127,6 +127,20 @@ def test_giris_tek_esik_ayari():
         assert a["giris_tek_esik"] == 0.95 and len(u) == 1, (bozuk, a, u)
 
 
+def test_klip_saklama_ayari():
+    # 1.4.8 (sahibin kararı 02.12): klip klasörü gün ve boyut ayar —
+    # varsayılan 14 gün / 10 GB; kopru-ortak.json'a yazılıp yeniden başlatılır.
+    for ad in ("KLIP_GUN", "KLIP_GB"):
+        assert ad in plaka.AYAR_ADLARI, ad
+    a = _ayar()
+    assert a["klip_gun"] == 14 and a["klip_gb"] == 10.0, a
+    a, u = plaka.calisma_ayarlari({"KLIP_GUN": "30", "KLIP_GB": "20"})
+    assert u == [] and a["klip_gun"] == 30 and a["klip_gb"] == 20.0, (a, u)
+    for bozuk in ("0", "-1", "abc", "1000"):
+        a, u = plaka.calisma_ayarlari({"KLIP_GUN": bozuk, "KLIP_GB": bozuk})
+        assert a["klip_gun"] == 14 and a["klip_gb"] == 10.0 and len(u) == 2, (bozuk, a, u)
+
+
 def test_iceride_taze_sn_ayari():
     # 1.4.8 N5 (01.12 11:59, 35TN088): içeride sorusu yalnızca bu kadar saniye
     # içinde okunmuş plakayla — varsayılan 60; çok büyük değer (86400) kuralı

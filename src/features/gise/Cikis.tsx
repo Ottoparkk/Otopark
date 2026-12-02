@@ -685,7 +685,7 @@ export function Tahsilat({
    */
   // 082 / 104: shared by the gate and "Sadece çıkış ver"'s box.
   const asimBekliyor = kart ? Boolean(kartSatir?.asim) : asim.durum === 'BEKLIYOR'
-  const sadeceNotu = override === null ? sadeceAsimNotu(asimBekliyor, asim.onizle?.ilk_kurus, formatTL) : null
+  const sadeceNotu = override === null ? sadeceAsimNotu(asimBekliyor) : null
 
   useEffect(() => {
     if (hata && !tahsilOnay && !sadeceOnay) hataRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -1184,10 +1184,9 @@ export function Tahsilat({
               {formatPlaka(bilet.plaka)}
             </span>
             <span className="mt-1 block">
-              <strong className="font-semibold text-ink tnum">{formatTL(odenecekKurus)}</strong> borç
-              olarak kalır; biletin sayfasından sonra toplanır.
+              <strong className="font-semibold text-ink tnum">{formatTL(odenecekKurus)}</strong> borç kalır.
             </span>
-            {kartUyari && <span className="mt-1 block tnum">{kartUyari.baslik}.</span>}
+            {kartSatir && <span className="mt-1 block tnum">Çıkış: {formatGunSaat(kartSatir.cikis_at)}</span>}
             {sadeceNotu && <span className="mt-1 block tnum">{sadeceNotu}</span>}
           </>
         }
@@ -1224,7 +1223,7 @@ export function Tahsilat({
                   <span className="mt-1 block text-warn">Ücret elle değiştirildi.</span>
                 )}
                 <span className="mt-1 block">Tahsilat sonradan değiştirilemez.</span>
-                {kartUyari && <span className="mt-1 block tnum">{kartUyari.baslik}.</span>}
+                {kartSatir && <span className="mt-1 block tnum">Çıkış: {formatGunSaat(kartSatir.cikis_at)}</span>}
               </>
             ) : (
               <span className="mt-1 block">

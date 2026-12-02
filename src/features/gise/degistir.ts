@@ -208,6 +208,25 @@ export function kartGirisSaati(
   return yazilanSaat(yerel, sebep, now)
 }
 
+/**
+ * 105 (owner 02.12, 34KPC491): the same card's entry time with Çıkış — the
+ * car left and its entry was never counted. Giriş aç's rules, and the entry
+ * must be before the card's time (the exit is recorded there).
+ * istisna_girissiz_bilet_ac re-checks all of it.
+ */
+export function kartGirissizCikis(
+  yerel: string | null,
+  sebep: string,
+  kartISO: string,
+  now: Date,
+): { hata: string; alan: 'giris' | 'sebep' } | { hata: null; girisISO: string; sebep: string } {
+  const s = kartGirisSaati(yerel, sebep, now)
+  if (s.hata === null && new Date(s.girisISO).getTime() >= new Date(kartISO).getTime()) {
+    return { hata: 'Giriş saati kartın saatinden önce olmalı.', alan: 'giris' }
+  }
+  return s
+}
+
 /** A typed entry time and its reason, checked like bilet_giris_duzelt (046). */
 function yazilanSaat(
   yerel: string,

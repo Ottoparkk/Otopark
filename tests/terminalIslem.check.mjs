@@ -232,6 +232,13 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   esit('saatli sebepsiz', await hata(I.istisnaBiletAcSaatli(s, 'i4', '34abc1', '2026-11-28T08:00:00.000Z', ' ', PLAKA)), 'Sebep yazın.')
 }
 {
+  // 105 (owner 02.12): Çıkış with an entry time, the ticket's id back.
+  const s = sahte({ 'rpc:istisna_girissiz_bilet_ac': 'b9' })
+  esit('girişsiz', await I.istisnaGirissizBiletAc(s, 'i6', '34kpc491', '2026-11-30T16:56:00.000Z', ' görmedi ', PLAKA), 'b9')
+  esit('girişsiz gövdesi', s.kayit[0], ['rpc:istisna_girissiz_bilet_ac', { p_id: 'i6', p_plaka: '34KPC491', p_giris_at: '2026-11-30T16:56:00.000Z', p_sebep: 'görmedi' }])
+  esit('girişsiz sebepsiz', await hata(I.istisnaGirissizBiletAc(s, 'i6', '34kpc491', '2026-11-30T16:56:00.000Z', ' ', PLAKA)), 'Sebep yazın.')
+}
+{
   // 100: Çıkış from a card at the card's time — same calls as istisna/api.ts.
   const satir = { bilet_id: 'b1', plaka: '59Y1115', giris_at: 'g', cikis_at: 'c', ucret_kurus: 15000, asim: false }
   const s = sahte({

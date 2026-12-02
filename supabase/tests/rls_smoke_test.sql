@@ -15669,6 +15669,130 @@ end if;
 
 raise notice 'PASS 183: "Giren aracın eski bileti açık" kartında Çıkış eski bileti kartın saatinde kapatır, yeni bileti aynı saatten kartın kimliğiyle açar; ikinci dokunuş reddedilir (104)';
 
+-- =====================================================================
+-- 184  "Çıkan aracın açık bileti yok" kartından girişi görülmemiş çıkış
+--      (105)
+--     Sahip 02.12 (34KPC491): araç çıktı, girişi hiç sayılmamıştı. Kartta
+--     giriş saati yazılıp Çıkış'a basılınca bilet O saatten açılır, kart
+--     AÇIK kalır; kartın Çıkış'ı (100) onu kartın saatinde kapatır.
+--     Giriş aç (072) eskisi gibi: araç girdiyse.
+-- =====================================================================
+v_islem := gen_random_uuid();
+v_ts := date_trunc('minute', now()) - interval '1 hour';           -- kartın saati
+v_id := public.istisna_yaz('ACIK_BILET_YOK', 'ORTAK', 'ZZ184KP1', 'KAMERA', v_islem,
+                           null, null, v_ts);
+
+-- (a) Personel: yazılan saatle bilet açılır, kart açık kalır.
+perform pg_temp.login(u_personel);
+v_bilet := public.istisna_girissiz_bilet_ac(v_id, 'ZZ184KP1', v_ts - interval '3 hours',
+                                            '  Girişi görülmedi ');
+perform pg_temp.logout();
+if v_bilet is null
+   or not exists (select 1 from public.biletler
+                   where id = v_bilet and plaka = 'ZZ184KP1' and durum = 'ACIK'
+                     and giris_at = v_ts - interval '3 hours' and islem_id = v_islem) then
+  raise exception 'FAIL 184a: yazılan saatle bilet açılmadı (%)', v_bilet;
+end if;
+if not exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is null) then
+  raise exception 'FAIL 184a: kart çıkıştan önce kapandı';
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'bilet_giris_duzeltildi' and row_id = v_bilet
+                  and detay ->> 'sebep' = 'Girişi görülmedi') then
+  raise exception 'FAIL 184a: giriş saatinin denetim kaydı yok';
+end if;
+
+-- (b) İkinci dokunuş (sayfa kapatılıp yeniden Çıkış): aynı bilet.
+perform pg_temp.login(u_personel);
+v_id2 := public.istisna_girissiz_bilet_ac(v_id, 'ZZ184KP1', v_ts - interval '3 hours', 'x');
+perform pg_temp.logout();
+if v_id2 is distinct from v_bilet
+   or (select count(*) from public.biletler where plaka = 'ZZ184KP1') <> 1 then
+  raise exception 'FAIL 184b: ikinci dokunuş ikinci bilet açtı (%)', v_id2;
+end if;
+
+-- (c) Kartın Çıkış'ı biletini kartın saatinde kapatır, kart çözülür.
+perform pg_temp.login(u_personel);
+perform public.istisna_cikis(v_id, v_bilet, 'ZZ184KP1', null, false);
+perform pg_temp.logout();
+if not exists (select 1 from public.biletler
+                where id = v_bilet and durum = 'KAPALI' and cikis_at = v_ts)
+   or not exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is not null) then
+  raise exception 'FAIL 184c: çıkış kartın saatinde yapılmadı';
+end if;
+
+-- (d) Çözülmüş karttan bir daha açılmaz.
+perform pg_temp.login(u_personel);
+begin
+  perform public.istisna_girissiz_bilet_ac(v_id, 'ZZ184KP1', v_ts - interval '2 hours', 'x');
+  raise exception 'FAIL 184d: çözülmüş karttan bilet açıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%zaten çözülmüş%' then raise exception 'FAIL 184d: yanlış ret sebebi: %', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+-- (e) Giriş kartın saatinden önce olmalı; sebep zorunlu; plakanın açık
+--     bileti varsa açılmaz (Çıkış onu bulur); başka kart türü olmaz.
+v_islem := gen_random_uuid();
+v_id := public.istisna_yaz('ACIK_BILET_YOK', 'ORTAK', 'ZZ184KP2', 'KAMERA', v_islem,
+                           null, null, v_ts);
+-- istisna_yaz yalnızca sunucunun: kartlar girişten önce yazılır.
+v_id2 := public.istisna_yaz('ICERIDE_BILETSIZ', 'ORTAK', 'ZZ184KP3', 'KAMERA', gen_random_uuid(),
+                            null, null, v_ts);
+perform pg_temp.login(u_personel);
+begin
+  perform public.istisna_girissiz_bilet_ac(v_id, 'ZZ184KP2', v_ts + interval '1 minute', 'x');
+  raise exception 'FAIL 184e: kartın saatinden sonraki girişle bilet açıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%kartın saatinden önce%' then raise exception 'FAIL 184e: yanlış ret sebebi: %', sqlerrm; end if;
+end;
+begin
+  perform public.istisna_girissiz_bilet_ac(v_id, 'ZZ184KP2', v_ts - interval '1 hour', '  ');
+  raise exception 'FAIL 184e: sebepsiz bilet açıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+v_bilet := public.bilet_ac('ZZ184KP2', gen_random_uuid());
+begin
+  perform public.istisna_girissiz_bilet_ac(v_id, 'ZZ184KP2', v_ts - interval '1 hour', 'x');
+  raise exception 'FAIL 184e: açık bileti olan plakaya ikinci bilet açıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%açık bileti var%' then raise exception 'FAIL 184e: yanlış ret sebebi: %', sqlerrm; end if;
+end;
+begin
+  perform public.istisna_girissiz_bilet_ac(v_id2, 'ZZ184KP3', v_ts - interval '1 hour', 'x');
+  raise exception 'FAIL 184e: başka türden karttan bilet açıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Bu kayıttan giriş açılamaz%' then raise exception 'FAIL 184e: yanlış ret sebebi: %', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+if exists (select 1 from public.biletler where plaka = 'ZZ184KP3')
+   or (select count(*) from public.biletler where plaka = 'ZZ184KP2') <> 1
+   or not exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is null) then
+  raise exception 'FAIL 184e: reddedilen deneme iz bıraktı';
+end if;
+
+-- (f) PENDING açamaz; yalnızca giriş yapmış kullanıcı çağırabilir.
+perform pg_temp.login(u_pending);
+begin
+  perform public.istisna_girissiz_bilet_ac(v_id, 'ZZ184KP4', v_ts - interval '1 hour', 'x');
+  raise exception 'FAIL 184f: PENDING kullanıcı bilet açtı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+perform pg_temp.logout();
+if has_function_privilege('anon', 'public.istisna_girissiz_bilet_ac(uuid, text, timestamptz, text)', 'execute')
+   or has_function_privilege('service_role', 'public.istisna_girissiz_bilet_ac(uuid, text, timestamptz, text)', 'execute')
+   or not has_function_privilege('authenticated', 'public.istisna_girissiz_bilet_ac(uuid, text, timestamptz, text)', 'execute') then
+  raise exception 'FAIL 184f: istisna_girissiz_bilet_ac yetkileri yanlış';
+end if;
+
+raise notice 'PASS 184: "Çıkan aracın açık bileti yok" kartında giriş saatiyle Çıkış — bilet o saatten açılır, kart açık kalır, kartın Çıkış''ı kartın saatinde kapatır; ileri saat, sebepsiz, açık bileti olan plaka ve başka kart reddedilir (105)';
+
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';
 

@@ -59,15 +59,12 @@ export function asimEngeli(g: { sadece: boolean; override: boolean; bekliyor: bo
   return g.bekliyor && !g.sadece && !g.override ? ASIM_KARAR_ONCE : null
 }
 
-/** 104: the line "Sadece çıkış ver"'s box adds while the decision is waiting. */
-export function sadeceAsimNotu(
-  bekliyor: boolean,
-  ilkKurus: number | null | undefined,
-  tl: (kurus: number) => string,
-): string | null {
-  if (!bekliyor) return null
-  const tutar = ilkKurus != null ? ` (${tl(ilkKurus)})` : ''
-  return `Süre aşımı kararı ödeme alınırken verilir; şimdilik ilk kademe${tutar} borç yazılır.`
+/**
+ * 104: the line "Sadece çıkış ver"'s box adds while the decision is waiting.
+ * Short (owner 01.12): the debt line above already names the first tier.
+ */
+export function sadeceAsimNotu(bekliyor: boolean): string | null {
+  return bekliyor ? 'Süre aşımı ödeme alınırken sorulur.' : null
 }
 
 /**

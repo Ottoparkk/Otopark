@@ -135,7 +135,8 @@ AYAR_ADLARI = ("PLAKA_BUL", "PLAKA_BUL_ESIK", "PLAKA_OKU_ESIK", "PLAKA_TEK_ESIK"
                "PLAKA_BIRLESIK", "HIZLANDIRICI", "ARAC_MODEL", "ARAC11_BUL_ESIK",
                "ARAC11_GECIS_ESIK", "KLIP", "PARK_GORUNUR",
                "ARAC11_MOTO_ESIK", "TEK_KARAR", "IZ_ONAY", "BYTE_ESLES",
-               "ARAC11_KART_ESIK", "IKIZ_SN", "PLAKA_KIRPIK", "PLAKA_ICERIDE_TAZE_SN")
+               "ARAC11_KART_ESIK", "IKIZ_SN", "PLAKA_KIRPIK", "PLAKA_ICERIDE_TAZE_SN",
+               "KLIP_GUN", "KLIP_GB")
 
 
 # 1.4.8 F3c (sahibin kararı 30.11; 35CLS67 11:07 GİRDİ 0.9894 kart oldu): GİRDİ
@@ -221,8 +222,12 @@ _KURALLAR = (
     ("BYTE_ESLES", "byte_esles", True, lambda s: {"1": True, "0": False}[s.strip()],
      lambda v: True),
     # 1.4.3 (1d, sahibin kararı 17.11): yönü bilinmeyen olayın klibi (klip.py) —
-    # yalnızca bu bilgisayarda, 7 gün. Varsayılan KAPALI.
+    # yalnızca bu bilgisayarda, KLIP_GUN gün. Varsayılan KAPALI.
     ("KLIP", "klip", False, lambda s: {"1": True, "0": False}[s.strip()], lambda v: True),
+    # 1.4.8 (sahibin kararı 02.12): klip klasörü bu kadar gün / GB tutulur
+    # (sınır aşılınca önce en eski). Plaka kırpıkları da KLIP_GUN gün.
+    ("KLIP_GUN", "klip_gun", 14, int, lambda v: 1 <= v <= 365),
+    ("KLIP_GB", "klip_gb", 10.0, float, lambda v: 0 < v < 1000),
     # 1.4.6 L (sahibin kararı 25.11): kartın en iyi plaka kırpığı bu
     # bilgisayarda (%PROGRAMDATA%\Otopark\plaka-kirpik, KLIP_GUN gün). Varsayılan AÇIK.
     ("PLAKA_KIRPIK", "plaka_kirpik", True, lambda s: {"1": True, "0": False}[s.strip()],

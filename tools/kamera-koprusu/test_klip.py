@@ -262,7 +262,7 @@ def test_temizlik_7_gun():
     _dosya(d, "alti.avi", 6)
     _dosya(d, "dun.avi", 1)
     _dosya(d, "not.txt", 30)
-    silinen = klip.temizle(d, time.time())
+    silinen = klip.temizle(d, time.time(), gun=7)
     assert sorted(os.listdir(d)) == ["alti.avi", "dun.avi", "not.txt"], os.listdir(d)
     assert silinen == 1, silinen
 
@@ -276,6 +276,30 @@ def test_temizlik_sinir_once_en_eski():
     assert sorted(os.listdir(d)) == ["b.avi", "c.avi"], os.listdir(d)
 
 
+def test_varsayilan_14_gun_10_gb():
+    # 1.4.8 (sahibin kararı 02.12): klasör bir günde doluyordu (2 GB) —
+    # varsayılan 14 gün / 10 GB; ikisi de kopru-ortak.json'da ayar.
+    assert klip.KLIP_GUN == 14, klip.KLIP_GUN
+    assert klip.KLIP_EN_COK_BAYT == 10 * 1024 ** 3, klip.KLIP_EN_COK_BAYT
+    d = _klasor()
+    _dosya(d, "onbes.avi", 15)
+    _dosya(d, "onuc.avi", 13)
+    assert klip.temizle(d, time.time()) == 1
+    assert os.listdir(d) == ["onuc.avi"], os.listdir(d)
+
+
+def test_klipci_ayarli_gun_ve_sinir():
+    # KLIP_GUN / KLIP_GB kopru'dan Klipci'ye gelir; temizlik onlarla.
+    d = _klasor()
+    _dosya(d, "dort.avi", 4, 300)
+    _dosya(d, "iki.avi", 2, 300)
+    _dosya(d, "bir.avi", 1, 300)
+    kay = _Kayit()
+    _klipci(d, kay, gun=3, en_cok_bayt=400)
+    assert os.listdir(d) == ["bir.avi"], os.listdir(d)
+    assert any("2 eski klip silindi (3 gün / sınır)" in s for s in kay.satirlar), kay.satirlar
+
+
 def test_temizlik_klasor_yoksa_sessiz():
     assert klip.temizle(os.path.join(_klasor(), "yok"), time.time()) == 0
 
@@ -285,8 +309,8 @@ def test_temizlik_klasor_yoksa_sessiz():
 def test_temizlik_uzantiya_gore():
     # Plaka kırpıkları kliplerle aynı kuralla temizlenir; uzantı ayrı.
     d = _klasor()
-    _dosya(d, "eski.jpg", 8)
-    _dosya(d, "eski.avi", 8)
+    _dosya(d, "eski.jpg", 15)
+    _dosya(d, "eski.avi", 15)
     _dosya(d, "dun.jpg", 1)
     assert klip.temizle(d, time.time(), uzanti=".jpg") == 1
     assert sorted(os.listdir(d)) == ["dun.jpg", "eski.avi"], os.listdir(d)
@@ -366,7 +390,7 @@ def test_bos_pencere_dosya_acmaz():
 
 def test_is_parcacigi_ile_yazar_ve_baslarken_temizler():
     d = _klasor()
-    _dosya(d, "eski.avi", 9)
+    _dosya(d, "eski.avi", 15)
     kay = _Kayit()
     k = klip.Klipci(d, yaz=kay)               # gerçek kip: yazıcı iş parçacığı
     _besle(k, 0.0, 2.0)

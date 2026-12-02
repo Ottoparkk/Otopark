@@ -22,6 +22,7 @@ import {
   degisiklikler,
   girisSaatiSonucu,
   kartGirisSaati,
+  kartGirissizCikis,
 } from '../src/features/gise/degistir.ts'
 
 let gecen = 0
@@ -248,6 +249,26 @@ esit('kart: bir yıldan eski',
 esit('kart: olmayan gün',
   kartGirisSaati('2026-02-30T10:00', 'x', NOW),
   { hata: 'Geçerli bir tarih ve saat girin.', alan: 'giris' })
+
+// ---------------------------------------------------------------------------
+// 105 (sahip 02.12, 34KPC491): aynı kartta giriş saati + Çıkış = araç
+// girişi görülmeden çıktı. Saat Giriş aç'ınkiyle aynı kurallı, ayrıca
+// kartın saatinden ÖNCE olmalı (çıkış kartın saatinde yapılır).
+const KART = '2026-11-02T10:00:00.000Z' // 13:00 İstanbul; NOW 14:00
+esit('girişsiz: kart saatinden önce + sebep',
+  kartGirissizCikis('2026-11-02T09:30', ' Girişi görülmedi ', KART, NOW),
+  { hata: null, girisISO: '2026-11-02T06:30:00.000Z', sebep: 'Girişi görülmedi' })
+esit('girişsiz: kartın saatiyle aynı',
+  kartGirissizCikis('2026-11-02T13:00', 'x', KART, NOW),
+  { hata: 'Giriş saati kartın saatinden önce olmalı.', alan: 'giris' })
+esit('girişsiz: kartla şimdi arası',
+  kartGirissizCikis('2026-11-02T13:30', 'x', KART, NOW),
+  { hata: 'Giriş saati kartın saatinden önce olmalı.', alan: 'giris' })
+esit('girişsiz: saat yok',
+  kartGirissizCikis('', 'x', KART, NOW), { hata: 'Giriş saatini yazın.', alan: 'giris' })
+esit('girişsiz: sebep yok',
+  kartGirissizCikis('2026-11-02T09:30', ' ', KART, NOW),
+  { hata: 'Sebep yazın — denetim kaydına geçer.', alan: 'sebep' })
 
 console.log(`${gecen} geçti, ${kalan} kaldı (TZ=${process.env.TZ ?? 'sistem'})`)
 if (kalan > 0) process.exit(1)

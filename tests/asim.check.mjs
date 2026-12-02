@@ -53,17 +53,9 @@ assert.equal(asimEngeli({ sadece: false, override: false, bekliyor: true }), ASI
 assert.equal(asimEngeli({ sadece: true, override: false, bekliyor: true }), null)
 assert.equal(asimEngeli({ sadece: false, override: true, bekliyor: true }), null)
 assert.equal(asimEngeli({ sadece: false, override: false, bekliyor: false }), null)
-// Onay kutusundaki satır: bekliyorsa ilk kademe borç yazılır; değilse yok.
-const tl = (k) => `${k / 100} ₺`
-assert.equal(
-  sadeceAsimNotu(true, 20000, tl),
-  'Süre aşımı kararı ödeme alınırken verilir; şimdilik ilk kademe (200 ₺) borç yazılır.',
-)
-assert.equal(
-  sadeceAsimNotu(true, null, tl),
-  'Süre aşımı kararı ödeme alınırken verilir; şimdilik ilk kademe borç yazılır.',
-)
-assert.equal(sadeceAsimNotu(false, 20000, tl), null)
+// Onay kutusundaki satır (sahip 01.12: kısa): bekliyorsa tek cümle; değilse yok.
+assert.equal(sadeceAsimNotu(true), 'Süre aşımı ödeme alınırken sorulur.')
+assert.equal(sadeceAsimNotu(false), null)
 
 // 104: "Kaldığı süre" sunucunun fiyatladığı ana kadar (kartın saati);
 //     eski sunucu bitis_at göndermezse biletin çıkışı (yoksa şimdi = null).

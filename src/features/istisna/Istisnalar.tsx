@@ -18,18 +18,19 @@ import {
   kartCikisHazirla,
   useIstisnaBiletAc,
   useIstisnaBiletAcSaatli,
+  useIstisnaGirissizBiletAc,
   useIstisnaCoz,
   useIstisnalar,
   type IstisnaBiletSonuc,
 } from './api'
-import type { KartCikisi } from './cikisSaati'
+import { kartCikisBiletYok, type KartCikisi } from './cikisSaati'
 import { Tahsilat } from '../gise/Cikis'
 import { useAcikBiletler } from '../gise/api'
 import { useKayitSil } from '../cop/api'
 import { useFotoUrl } from '../gise/api'
 import type { AcikBilet } from '../../lib/types'
 import { useAdlar } from '../yonetim/api'
-import { kartGirisSaati } from '../gise/degistir'
+import { kartGirisSaati, kartGirissizCikis } from '../gise/degistir'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
 import { adCoz } from '../../lib/kimYapti'
@@ -303,7 +304,8 @@ function IstisnaKart({
   const yakinBekliyor = Boolean(i.yakin_path) && yakin.isPending
   const ac = useIstisnaBiletAc()
   const acSaatli = useIstisnaBiletAcSaatli()
-  const mesgul = ac.isPending || acSaatli.isPending
+  const girissiz = useIstisnaGirissizBiletAc()
+  const mesgul = ac.isPending || acSaatli.isPending || girissiz.isPending
   const sekme = sekmesi(i)
   const bekliyor = sekme === 'BEKLEYEN'
   const e = eylemler(i)
@@ -360,12 +362,30 @@ function IstisnaKart({
   }
 
   // 100: Çıkış looks the typed plate up at once; a miss is said under it.
+  // 105: on the tek kapı "no open ticket" card a miss with a typed entry
+  // time opens the ticket from that time, then the exit at the card's time.
+  async function cikisAdimlari() {
+    const adim = kartCikisBiletYok(await onCikis(plaka), e.girisAcSaatli, saatYerel !== '')
+    if (adim.tur === 'BITTI') return
+    if (adim.tur === 'UYARI') {
+      setHata(adim.metin)
+      return
+    }
+    const s = kartGirissizCikis(saatYerel, sebep, i.kaynak_zaman ?? i.alindi_zaman, new Date())
+    if (s.hata !== null) {
+      setSaatHata({ alan: s.alan, metin: s.hata })
+      return
+    }
+    await girissiz.mutateAsync({ id: i.id, plaka, girisISO: s.girisISO, sebep: s.sebep })
+    setHata(await onCikis(plaka))
+  }
+
   function cikisSor() {
     if (cikisAraniyor || mesgul) return
     setHata(null)
+    setSaatHata(null)
     setCikisAraniyor(true)
-    onCikis(plaka)
-      .then((uyari) => setHata(uyari))
+    cikisAdimlari()
       .catch((err) => setHata(rpcErrorText(err, 'Bilet aranamadı. Tekrar deneyin.')))
       .finally(() => setCikisAraniyor(false))
   }
@@ -455,7 +475,7 @@ function IstisnaKart({
               setSaatHata(null)
             }}
             maxLength={200}
-            placeholder="Araç girmiş, kamera çıkış sandı"
+            placeholder="Kamera görmedi"
             error={saatHata?.alan === 'sebep' ? saatHata.metin : null}
           />
         </section>

@@ -40,9 +40,10 @@ const OKUNAMADI_TEK_KAPI =
 const OKUNAMADI_CIKIS = 'Çıkan aracın plakasını yazıp Çıkış\'a basın.'
 // 072: a camera "exit, no open ticket" on the single gate may have been a car
 // coming in; Giriş aç then asks for the entry time and a reason. If it did
-// leave, the plate was misread: the right plate finds its ticket (100).
+// leave, Çıkış finds the right plate's ticket (100) or, with no ticket and a
+// typed entry time, opens one from then and exits at the card's time (105).
 const ACIK_BILET_YOK_TEK_KAPI =
-  'Araç girdiyse Giriş aç\'a basıp giriş saatini yazın. Çıktıysa plakayı kontrol edip Çıkış\'a basın.'
+  'Girdiyse giriş saatini yazıp Giriş aç\'a basın. Çıktıysa Çıkış\'a basın.'
 // 071: on the exit lane and the single gate the refused car may have been leaving.
 const REDDEDILDI_CIKIS = 'Araç içerideyse girişini Gişe\'den açın. Çıkıyorsa Çıkış\'a basın.'
 
