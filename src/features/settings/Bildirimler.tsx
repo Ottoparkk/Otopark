@@ -10,6 +10,7 @@ import { useBildirimler, useHepsiniOkundu } from './api'
 import { formatGoreceli } from '../../lib/dates'
 import { IconZil } from '../../components/ui/icons'
 import { BILDIRIM_ETIKET, type BildirimTur } from '../../lib/types'
+import { bildirimLinki } from '../../lib/bildirimLinki'
 
 /** Tone per notification type — colour supports the label, never replaces it. */
 const TON: Record<BildirimTur, string> = {
@@ -56,6 +57,11 @@ const TON: Record<BildirimTur, string> = {
   PIN_KILIT: 'bg-danger-soft text-danger',
   // 085: a nudge, not a problem.
   VARDIYA_DEGISIM: 'bg-accent-soft text-accent',
+  // 108: like the cancel request and its answer.
+  OTOPARK_TALEBI: 'bg-warn-soft text-warn',
+  OTOPARK_KARAR: 'bg-accent-soft text-accent',
+  MISAFIR_TALEBI: 'bg-warn-soft text-warn',
+  MISAFIR_KARAR: 'bg-accent-soft text-accent',
 }
 
 export default function Bildirimler() {
@@ -100,7 +106,7 @@ export default function Bildirimler() {
               <button
                 type="button"
                 disabled={!b.link}
-                onClick={() => b.link && navigate(b.link)}
+                onClick={() => b.link && navigate(bildirimLinki(b.tur, b.link))}
                 className="w-full text-left disabled:cursor-default"
               >
                 <div className="flex items-start gap-3">

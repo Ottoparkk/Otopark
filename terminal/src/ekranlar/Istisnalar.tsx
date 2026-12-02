@@ -2,8 +2,8 @@ import { useState } from 'preact/hooks'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
 import { formatGoreceli } from '../../../src/lib/dates'
 import { kartGirissizCikis } from '../../../src/features/gise/degistir'
-import { aciklama, baslangicPlakasi, eylemler, kapatSebebi, kisaDurum, tahminNotu } from '../../../src/features/istisna/kart'
-import { KAMERA_YON_ETIKET, type Istisna } from '../../../src/lib/types'
+import { aciklama, baslangicPlakasi, eylemler, kapatSebebi, kartYonEtiketi, kisaDurum, tahminNotu } from '../../../src/features/istisna/kart'
+import type { Istisna } from '../../../src/lib/types'
 import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Kart, Onay, useTekSefer, useYukle } from '../parcalar'
 import { bekleyenIstisnalar, istisnaBiletAc, istisnaGirissizBiletAc, istisnaKapat, kartCikisOnizle } from '../istisnaIslem'
 import { kartCikisBiletYok, kartCikisSonucu, type KartCikisi } from '../../../src/features/istisna/cikisSaati'
@@ -181,9 +181,10 @@ function IstisnaKarti({
   return (
     <Kart>
       <p class="meta">
-        {KAMERA_YON_ETIKET[i.yon]} · {formatGoreceli(i.kaynak_zaman || i.created_at)}
+        {/* 109: no "Tek kapı" — a single-gate card shows only its time. */}
+        {[kartYonEtiketi(i.yon), formatGoreceli(i.kaynak_zaman || i.created_at)].filter(Boolean).join(' · ')}
       </p>
-      <Foto s={s} yol={i.foto_path} yakin={i.yakin_path} etiket={KAMERA_YON_ETIKET[i.yon]} />
+      <Foto s={s} yol={i.foto_path} yakin={i.yakin_path} etiket={kartYonEtiketi(i.yon) || 'Kamera'} />
       <p class="durum-satiri">
         <span class="durum-nokta" />
         <span class="esnek">{kisaDurum(i)}</span>

@@ -63,14 +63,14 @@ const SUTUN =
     'çıkanlar 3 gün, ilk sayfa',
     s.kayit[0][1],
     `select=${SUTUN}&durum=eq.KAPALI&cikis_at=gte.2026-11-26T00%3A00%3A00%2B03%3A00&cikis_at=lt.2026-11-29T00%3A00%3A00%2B03%3A00` +
-      '&order=cikis_at.desc,id.desc&limit=20&offset=0',
+      '&order=liste_sirasi.asc,cikis_at.desc,id.desc&limit=20&offset=0',
   )
   await G.cikanlar(s, { gte: '2026-11-28T00:00:00+03:00', lt: '2026-11-29T00:00:00+03:00', odeme: 'ALINMADI', q: normalizePlaka('34 ab'), sayfa: 2 })
   esit(
     'çıkanlar ödeme alınmadı + arama + 3. sayfa',
     s.kayit[1][1],
     `select=${SUTUN}&durum=eq.KAPALI&cikis_at=gte.2026-11-28T00%3A00%3A00%2B03%3A00&cikis_at=lt.2026-11-29T00%3A00%3A00%2B03%3A00` +
-      '&tahsil_kurus=eq.0&plaka=ilike.*34AB*&order=cikis_at.desc,id.desc&limit=20&offset=40',
+      '&tahsil_kurus=eq.0&plaka=ilike.*34AB*&order=liste_sirasi.asc,cikis_at.desc,id.desc&limit=20&offset=40',
   )
   await G.cikanlar(s, { gte: 'a', lt: 'b', odeme: 'ALINDI', q: '', sayfa: 0 })
   esit('ödeme alındı', s.kayit[2][1].indexOf('&tahsil_kurus=gt.0&') > 0, true)

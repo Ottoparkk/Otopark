@@ -9,6 +9,9 @@
 //
 // Gerçek dosyayı içe aktarır; lib/bilet.ts yalnızca `import type` kullanır.
 import {
+  odemeCipiGoster,
+  otoparkDurumu,
+  misafirIstegiDurumu,
   cikisDuzeltilebilir,
   cikisGeriAlma,
   gosterilenUcret,
@@ -147,6 +150,47 @@ esit('düzelt: ücretsiz çıkış', cikisDuzeltilebilir(dz({ ucret_kurus: 0, ta
 esit('düzelt: iptal isteği bekliyor', cikisDuzeltilebilir(dz({ iptal_talebi_at: '2026-11-29T10:00:00Z' }), true, null), false)
 esit('düzelt: Personel, başka vardiya', cikisDuzeltilebilir(dz({ kapatan_vardiya_id: 'v9' }), false, 'v1'), false)
 esit('düzelt: Yönetici, başka vardiya', cikisDuzeltilebilir(dz({ kapatan_vardiya_id: 'v9' }), true, null), true)
+
+// --- Çıkanlar'da ödeme çipi (sahip 02.12): Abonman ve Misafir (0 TL)
+// borçsuzsa "Ödeme alınmadı" çipi yok; oto yıkama varsa (borç) çip kalır.
+// Normal ve Sabit ücretli her zaman çipli (ücretsiz çıkış dahil).
+const cb = (o) => ({ abonman_id: null, misafir_kurus: null, ucret_kurus: 0, indirim_kurus: 0, tahsil_kurus: 0, ...o })
+esit('çip: abonman borçsuz → yok', odemeCipiGoster(cb({ abonman_id: 'a1' })), false)
+esit('çip: abonman + yıkama → var', odemeCipiGoster(cb({ abonman_id: 'a1', ucret_kurus: 15000, yikama_kurus: 15000 })), true)
+esit('çip: misafir borçsuz → yok', odemeCipiGoster(cb({ misafir_kurus: 0 })), false)
+esit('çip: misafir + yıkama → var', odemeCipiGoster(cb({ misafir_kurus: 0, ucret_kurus: 15000, yikama_kurus: 15000 })), true)
+esit('çip: Sabit ücretli → var', odemeCipiGoster(cb({ misafir_kurus: 5000, ucret_kurus: 5000 })), true)
+esit('çip: normal → var', odemeCipiGoster(cb({ ucret_kurus: 20000 })), true)
+esit('çip: normal ücretsiz çıkış → var (değişmedi)', odemeCipiGoster(cb({ ucret_kurus: 0 })), true)
+
+// --- Otopark anahtarı (108, sahip 02.12): yalnızca yıkama varken kapanır;
+// Personel'inki onay bekler. Abonman, Misafir (0 TL) ve anlaşmalıda yok.
+const ob = (o) => ({ abonman_id: null, misafir_kurus: null, anlasma_kurus: null, yikama_kurus: null,
+  otopark_kapali_at: null, otopark_talebi_at: null, ...o })
+esit('otopark: yıkamasız → kilitli', otoparkDurumu(ob({})), 'KILITLI')
+esit('otopark: yıkamalı → açık', otoparkDurumu(ob({ yikama_kurus: 15000 })), 'ACIK')
+esit('otopark: istek → bekliyor', otoparkDurumu(ob({ yikama_kurus: 15000, otopark_talebi_at: 'x' })), 'BEKLIYOR')
+esit('otopark: kaldırıldı → kapalı', otoparkDurumu(ob({ yikama_kurus: 15000, otopark_kapali_at: 'x' })), 'KAPALI')
+esit('otopark: abonman → yok', otoparkDurumu(ob({ abonman_id: 'a1', yikama_kurus: 15000 })), 'YOK')
+esit('otopark: misafir 0 → yok', otoparkDurumu(ob({ misafir_kurus: 0, yikama_kurus: 15000 })), 'YOK')
+esit('otopark: Sabit ücretli → açık', otoparkDurumu(ob({ misafir_kurus: 5000, yikama_kurus: 15000 })), 'ACIK')
+esit('otopark: anlaşma → yok', otoparkDurumu(ob({ anlasma_kurus: 50000, yikama_kurus: 15000 })), 'YOK')
+esit('otopark: alanlar hiç yok (108 öncesi) → kilitli', otoparkDurumu({ abonman_id: null }), 'KILITLI')
+
+// --- Sabit fiyatlı / Misafir isteği (109, sahip 02.12): açık bilette;
+// abonman, zaten misafir/sabit, peşin ödenmiş ve puan kullanılmış bilette yok.
+const mb = (o) => ({ durum: 'ACIK', abonman_id: null, misafir_kurus: null, pesin_kurus: null,
+  indirim_kurus: 0, misafir_talebi_at: null, ...o })
+esit('misafir isteği: normal → açık', misafirIstegiDurumu(mb({})), 'ACIK')
+esit('misafir isteği: anlaşmalı / otopark kapalı da → açık', misafirIstegiDurumu(mb({ anlasma_kurus: 50000, otopark_kapali_at: 'x' })), 'ACIK')
+esit('misafir isteği: bekleyen → bekliyor', misafirIstegiDurumu(mb({ misafir_talebi_at: 'x' })), 'BEKLIYOR')
+esit('misafir isteği: kapanmış → yok', misafirIstegiDurumu(mb({ durum: 'KAPALI' })), 'YOK')
+esit('misafir isteği: abonman → yok', misafirIstegiDurumu(mb({ abonman_id: 'a1' })), 'YOK')
+esit('misafir isteği: Misafir → yok', misafirIstegiDurumu(mb({ misafir_kurus: 0 })), 'YOK')
+esit('misafir isteği: Sabit ücretli → yok', misafirIstegiDurumu(mb({ misafir_kurus: 5000 })), 'YOK')
+esit('misafir isteği: peşin → yok', misafirIstegiDurumu(mb({ pesin_kurus: 20000 })), 'YOK')
+esit('misafir isteği: puan → yok', misafirIstegiDurumu(mb({ indirim_kurus: 1000 })), 'YOK')
+esit('misafir isteği: alanlar hiç yok (109 öncesi) → açık', misafirIstegiDurumu({ durum: 'ACIK' }), 'ACIK')
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

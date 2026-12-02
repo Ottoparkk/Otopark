@@ -69,14 +69,14 @@ export default function Panel() {
             aciklama="Aylık müşteriler ve tahsilat"
           />
           {/* 097 (owner 29.11): right under Abonmanlar — the other kind of
-              regular customer, a fixed price per visit. */}
+              regular customer, a fixed price per visit. Owner 02.12: named
+              for both kinds, no subtitle. */}
           <MenuKart
             satir
             to="/yonetim/misafir"
             tone="sari"
             icon={<IconMisafir size={22} />}
-            baslik="Misafirler"
-            aciklama="Sabit ücretli plakalar"
+            baslik="Sabit Fiyatlı ve Misafirler"
           />
           {/* Each destination its own tile colour: four rows of the same grey
               turned the icon into decoration and the list read as four lines

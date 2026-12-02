@@ -102,8 +102,8 @@ assert.equal(fisAyari({ ...BOS, mod: 'ANLASMALI', anlasmaKurus: 1, anlasmaSaat: 
     'anlaşma 500 ₺ → 600 ₺, süre 2 gün → 1 gün, peşin ödeme: Havale',
   )
   const ti = fisAyari({ ...BOS, ticari: true, ticariFiste: true })
-  assert.equal(ayarFarki(ti, fisAyari({ ...BOS, ticari: true, ticariFiste: false }), Y), 'ticari araç fişte gizlenecek')
-  assert.equal(ayarFarki(ti, fisAyari(BOS), Y), 'ticari araç kaldırıldı')
+  assert.equal(ayarFarki(ti, fisAyari({ ...BOS, ticari: true, ticariFiste: false }), Y), 'büyük araç fişte gizlenecek')
+  assert.equal(ayarFarki(ti, fisAyari(BOS), Y), 'büyük araç kaldırıldı')
 }
 
 // --------------------------------------------------------- pesinDegisir ---

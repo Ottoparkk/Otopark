@@ -9,7 +9,6 @@ import {
   useKasaHareketleri,
   useRaporGunluk,
   useOnayOzet,
-  useIptalTalepleri,
   useRaporOzet,
   useTumVardiyalar,
   useYontemOzet,
@@ -112,9 +111,6 @@ export default function Finans() {
   // still waiting for a decision is outstanding today whichever window is
   // selected, and hiding it behind "Bugün" is how it would be forgotten.
   const onay = useOnayOzet()
-  // Personel's ticket-cancel requests (050): the ticket stays open until
-  // someone decides, so the request must be seen.
-  const { data: iptalTalep = [] } = useIptalTalepleri()
 
   /**
    * What is actually in the till — the money we have, not the money that
@@ -139,14 +135,10 @@ export default function Finans() {
 
   const ciro = ozet.data?.ciro_kurus ?? 0
 
-  // Two queues behind one card. The figure stays the collections total — a
-  // ticket cancel has no amount of its own — so the caption carries it.
+  // Collections only: Bilet iptali moved to Sorunlu olaylar (owner 02.12).
   const tahsilatAdet = onay.data?.adet ?? 0
-  const onayBekleyen = tahsilatAdet > 0 || iptalTalep.length > 0
-  const onayAlt = onayAltYazisi({
-    tahsilat: tahsilatAdet,
-    iptal: iptalTalep.length,
-  })
+  const onayBekleyen = tahsilatAdet > 0
+  const onayAlt = onayAltYazisi({ tahsilat: tahsilatAdet })
 
   const kasaToplam = useMemo(() => {
     const h = kasa.data ?? []

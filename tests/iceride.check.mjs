@@ -5,7 +5,7 @@
 // Sahip (2026-11-22): yavaş cihazda (P2) liste ilk 25 araçla açılır, gerisi
 // "Daha fazla göster" ile. Kurallar: hiçbir araç sessizce gizlenmez (kalan ve
 // içindeki uzun kalanlar sayılır), arama yazılıysa sınır yoktur.
-import { ICERIDE_SAYFA, icerideGorulduMetni, icerideGorunen } from '../src/features/gise/iceride.ts'
+import { ICERIDE_SAYFA, grupluSirala, icerideGorulduMetni, icerideGorunen, listeGrubu } from '../src/features/gise/iceride.ts'
 
 let gecen = 0
 let kalan = 0
@@ -59,6 +59,38 @@ esit('içeride görüldü: saat var',
   'İçeride görüldü [2026-11-25T07:35:00Z]')
 esit('içeride görüldü: yok', icerideGorulduMetni({ iceride_goruldu_at: null }, saat), null)
 esit('içeride görüldü: 077 öncesi alan hiç yok', icerideGorulduMetni({}, saat), null)
+
+// --- Sıra (sahip 02.12): önce normal ve Sabit ücretli (birlikte), sonra
+// Misafir (0 TL), en sonda Abonman; her grup kendi içinde tarihe göre,
+// en yeni üstte. Liste kopyalanır, kendisi değişmez.
+esit('grup: normal', listeGrubu({ abonman_id: null, misafir_kurus: null }), 1)
+esit('grup: alan hiç yok (eski satır)', listeGrubu({}), 1)
+esit('grup: Sabit ücretli', listeGrubu({ abonman_id: null, misafir_kurus: 5000 }), 1)
+esit('grup: Misafir', listeGrubu({ abonman_id: null, misafir_kurus: 0 }), 2)
+esit('grup: Abonman', listeGrubu({ abonman_id: 'a1', misafir_kurus: null }), 3)
+
+const sb = (id, saat, o = {}) => ({ id, giris_at: `2026-12-02T${saat}:00Z`, abonman_id: null, misafir_kurus: null, ...o })
+const karisik = [
+  sb('ab-yeni', '10:00', { abonman_id: 'a1' }),
+  sb('normal-eski', '06:00'),
+  sb('misafir-eski', '05:00', { misafir_kurus: 0 }),
+  sb('sabit-yeni', '09:30', { misafir_kurus: 5000 }),
+  sb('ab-eski', '04:00', { abonman_id: 'a2' }),
+  sb('misafir-yeni', '09:50', { misafir_kurus: 0 }),
+  sb('normal-yeni', '09:00'),
+]
+const sirali = grupluSirala(karisik, (b) => b.giris_at)
+esit('sıra: grup, sonra en yeni üstte', sirali.map((b) => b.id), [
+  'sabit-yeni', 'normal-yeni', 'normal-eski',
+  'misafir-yeni', 'misafir-eski',
+  'ab-yeni', 'ab-eski',
+])
+esit('sıra: liste değişmez', karisik[0].id, 'ab-yeni')
+// Aynı an: id büyük olan üstte (sunucunun `id desc`'i gibi), sıra kararlı.
+const ayni = [sb('b1', '08:00'), sb('b3', '08:00'), sb('b2', '08:00')]
+esit('sıra: aynı anda id', grupluSirala(ayni, (b) => b.giris_at).map((b) => b.id), ['b3', 'b2', 'b1'])
+// Tarihi olmayan (olmamalı) grubunun sonuna.
+esit('sıra: tarihsiz sona', grupluSirala([sb('t', '01:00', { giris_at: null }), sb('v', '02:00')], (b) => b.giris_at).map((b) => b.id), ['v', 't'])
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

@@ -531,6 +531,7 @@ export function ScreenHeader({
   back,
   onBack,
   right,
+  sar = false,
 }: {
   title: string
   subtitle?: string
@@ -543,6 +544,9 @@ export function ScreenHeader({
    */
   onBack?: () => void
   right?: ReactNode
+  /** Let a long fixed title wrap to two lines instead of being cut off
+   *  (owner 02.12: "Sabit Fiyatlı ve Misafirler" at 360 px). */
+  sar?: boolean
 }) {
   const navigate = useNavigate()
   return (
@@ -565,7 +569,7 @@ export function ScreenHeader({
         </button>
       )}
       <div className="min-w-0 flex-1 pt-1.5">
-        <h1 className="truncate text-title font-semibold text-ink">{title}</h1>
+        <h1 className={`${sar ? 'text-balance' : 'truncate'} text-title font-semibold text-ink`}>{title}</h1>
         {subtitle && <p className="mt-0.5 text-label text-faint">{subtitle}</p>}
       </div>
       {right && <div className="flex shrink-0 items-center gap-1 pt-0.5">{right}</div>}

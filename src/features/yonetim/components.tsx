@@ -33,7 +33,8 @@ export function MenuKart({
   to: string
   icon: ReactNode
   baslik: string
-  aciklama: string
+  /** Optional (owner 02.12: the Misafirler tile has none). */
+  aciklama?: string
   tone?: 'accent' | 'success' | 'warn' | 'danger' | 'neutral' | 'mor' | 'sari'
   /** Icon beside the text instead of above it, at every width. */
   satir?: boolean
@@ -56,7 +57,7 @@ export function MenuKart({
       </IconTile>
       <span className="min-w-0">
         <span className="block text-body font-semibold text-ink">{baslik}</span>
-        <span className="mt-0.5 block text-label text-faint">{aciklama}</span>
+        {aciklama && <span className="mt-0.5 block text-label text-faint">{aciklama}</span>}
       </span>
     </Link>
   )

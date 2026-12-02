@@ -1,5 +1,6 @@
 /**
- * Onay ekranı — the pure parts: decided Bilet iptali requests read back from
+ * Onay ekranı — the pure parts: decided requests (Bilet iptali, Otopark,
+ * Sabit fiyatlı / Misafir) read back from
  * `audit_log`, and the caption of the Finans "Onay" card.
  *
  * Why audit_log: a decided request leaves no row of its own — rejecting a
@@ -17,13 +18,17 @@
  * No runtime imports (tests/kararlar.check.mjs imports this file directly).
  */
 
-export type KararTur = 'BILET_IPTAL'
+export type KararTur = 'BILET_IPTAL' | 'OTOPARK' | 'MISAFIR'
 export type KararSonuc = 'ONAY' | 'RET'
 export type OnayKategori = 'BILET' | 'BILET_IPTAL'
 
-/** The action names the RPC writes (050). One place, so a typo cannot hide history. */
+/** The action names the RPCs write (050, 108, 109). One place, so a typo cannot hide history. */
 export const KARAR_AKSIYONLARI: Record<KararTur, Record<KararSonuc, string>> = {
   BILET_IPTAL: { ONAY: 'bilet_iptal_onay', RET: 'bilet_iptal_ret' },
+  // 108: Personel's request to drop the parking fee when a wash is on.
+  OTOPARK: { ONAY: 'bilet_otopark_onay', RET: 'bilet_otopark_ret' },
+  // 109: Personel's Sabit fiyatlı / Misafir request (kurus 0 = Misafir).
+  MISAFIR: { ONAY: 'bilet_misafir_onay', RET: 'bilet_misafir_ret' },
 }
 
 export function kararAksiyonu(tur: KararTur, sonuc: KararSonuc): string {
@@ -55,6 +60,8 @@ export interface Karar {
   sebep: string | null
   /** The Yönetici's reason for a rejection. */
   ret_sebep: string | null
+  /** 109: the requested price in kuruş (0 = Misafir); null on other kinds. */
+  kurus: number | null
 }
 
 function nesne(v: unknown): Record<string, unknown> {
@@ -65,6 +72,10 @@ function metin(v: unknown): string | null {
   if (typeof v !== 'string') return null
   const t = v.trim()
   return t === '' ? null : t
+}
+
+function kurus(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null
 }
 
 function cozumle(action: string): { tur: KararTur; sonuc: KararSonuc } | null {
@@ -93,15 +104,14 @@ export function kararSatiri(r: AuditSatiri): Karar | null {
     // In 050 "sebep" is always the requester's; the Yönetici's is "ret_sebep".
     sebep: metin(d.sebep),
     ret_sebep: c.sonuc === 'RET' ? metin(d.ret_sebep) : null,
+    kurus: kurus(d.kurus),
   }
 }
 
-/** Caption of the Finans "Onay" card: every queue that is waiting, by name. */
-export function onayAltYazisi(n: { tahsilat: number; iptal: number }): string {
-  const parcalar: string[] = []
-  if (n.tahsilat > 0) parcalar.push(n.tahsilat + ' tahsilat')
-  if (n.iptal > 0) parcalar.push(n.iptal + ' bilet iptali')
-  if (parcalar.length === 0) return 'bekleyen yok'
-  if (parcalar.length === 1) return parcalar[0] + ' bekliyor'
-  return parcalar.join(' + ')
+/**
+ * Caption of the Finans "Onay" card. Collections only since 02.12 (owner):
+ * Bilet iptali moved to Sorunlu olaylar.
+ */
+export function onayAltYazisi(n: { tahsilat: number }): string {
+  return n.tahsilat > 0 ? n.tahsilat + ' tahsilat bekliyor' : 'bekleyen yok'
 }

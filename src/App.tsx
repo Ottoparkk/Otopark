@@ -41,6 +41,7 @@ const Finans = lazy(() => import('./features/finans/Finans'))
 const Raporlar = lazy(() => import('./features/finans/Raporlar'))
 const Kasa = lazy(() => import('./features/finans/Kasa'))
 const Onay = lazy(() => import('./features/finans/Onay'))
+const SorunluOlaylar = lazy(() => import('./features/sorunlu/SorunluOlaylar'))
 const Biletler = lazy(() => import('./features/finans/Biletler'))
 const Vardiyalar = lazy(() => import('./features/finans/Vardiyalar'))
 const VardiyaRaporu = lazy(() => import('./features/finans/VardiyaRaporu'))
@@ -205,6 +206,9 @@ export default function App() {
               {/* Deciding what counts as revenue is the owner's call, not a
                   shared finance duty — and the RPCs behind it say the same. */}
               <Route path="/finans/onay" element={<Onay />} />
+              {/* 108 (owner 02.12): requests waiting for the Yönetici —
+                  Bilet iptali, Otopark ücreti. The RPCs re-check the role. */}
+              <Route path="/sorunlu" element={<SorunluOlaylar />} />
               <Route path="/finans/biletler" element={<Biletler />} />
               <Route path="/finans/vardiyalar" element={<Navigate to="/vardiya" replace />} />
               <Route path="/finans/tarifeler" element={<Tarifeler />} />

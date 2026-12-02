@@ -24,6 +24,14 @@ export function formatTL(kurus: number, opts: { decimals?: 0 | 2 } = {}): string
   return `${sign}${formatter.format(abs / 100)} ₺`
 }
 
+/**
+ * 109 (owner 02.12): the fiş writes "TL", not the ₺ sign — "150 TL",
+ * "150,50 TL". Screens keep formatTL.
+ */
+export function formatTLFis(kurus: number): string {
+  return `${formatTutar(kurus)} TL`
+}
+
 /** Same, without the symbol — for a hero number that renders ₺ separately. */
 export function formatTutar(kurus: number): string {
   const abs = Math.abs(kurus)

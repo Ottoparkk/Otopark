@@ -3,17 +3,17 @@ import { formatPlaka, normalizePlaka } from '../../../src/lib/plaka'
 import { formatTL } from '../../../src/lib/money'
 import { formatGoreceli, gunEkle, istanbulGun } from '../../../src/lib/dates'
 import { sureMetni } from '../../../src/lib/sure'
-import { kapaliBiletIslemYapabilir, uzunKalan } from '../../../src/lib/bilet'
+import { kapaliBiletIslemYapabilir, odemeCipiGoster, uzunKalan } from '../../../src/lib/bilet'
 import { cikisAraligi } from '../../../src/lib/cikisAraligi'
 import { olusturanAdi } from '../../../src/lib/olusturan'
 import { listeUcretMetni } from '../../../src/features/gise/yikama'
 import { anlasmaBittiUyarisi } from '../../../src/features/gise/anlasma'
-import { ICERIDE_SAYFA, icerideGorunen } from '../../../src/features/gise/iceride'
+import { ICERIDE_SAYFA, grupluSirala, icerideGorunen } from '../../../src/features/gise/iceride'
 import { fisAdaylari } from '../../../src/features/fis/fisIste'
 import { girisKapaliSeridi } from '../../../src/features/gise/kameraSeridi'
 import { ODEME_DURUM_ETIKET, ODEME_ETIKET, type AcikBilet, type Kaynak } from '../../../src/lib/types'
 import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeUyari, SimgeYikama } from '../simgeler'
-import { Bilgi, Ekran, Geri, Hata, Kart, Rozet, useYukle } from '../parcalar'
+import { Bilgi, Ekran, Geri, Hata, Kart, Rozet, misafirRozeti, useYukle } from '../parcalar'
 import { benKimim, type Ben } from '../oturumIslem'
 import {
   acikBiletler,
@@ -167,7 +167,9 @@ export function Gise({ s, git }: EkranOzellik) {
   // 088: camera entries of the last hour with no entry fiş yet → "Fiş ver".
   // From the whole list, so typing never re-asks which have a fiş.
   const tumIceride = iceride.veri || []
-  const icerideListe = icerideAra(tumIceride, sorgu, normalizePlaka)
+  // Owner 02.12: normal and Sabit ücretli first, then Misafir, then Abonman,
+  // newest entry first in each — as in the main app.
+  const icerideListe = grupluSirala(icerideAra(tumIceride, sorgu, normalizePlaka), (b) => b.giris_at)
   const adaylar = fisAdaylari(tumIceride, Date.now())
   const fisli = useYukle(() => girisFisleri(s, adaylar), [adaylar.join(',')], 30000)
   const fisliler = fisli.veri
@@ -367,9 +369,10 @@ function IcerideSatir({
   fisIste: boolean
   git: EkranOzellik['git']
 }) {
+  const mr = misafirRozeti(b.misafir_kurus)
   return (
     <button type="button" class="arac" onClick={() => git({ ekran: 'bilet', biletId: b.id })}>
-      <span class={`tile ton-${b.abonman_id ? 'basari' : b.misafir_kurus != null ? 'sari' : 'notr'}`}>
+      <span class={`tile ton-${b.abonman_id ? 'basari' : mr ? mr.ton : 'notr'}`}>
         <SimgeAraba />
         {b.yikama_kurus ? (
           <span class="tile-rozet">
@@ -402,7 +405,7 @@ function IcerideSatir({
           {b.asim_bekliyor && <span class="kucuk-cip ton-uyari">Süre aşımı</span>}
           {b.iptal_talebi && <span class="kucuk-cip ton-uyari">İptal bekliyor</span>}
           {b.abonman_id && <span class="kucuk-cip ton-basari">Abonman</span>}
-          {b.misafir_kurus != null && <span class="kucuk-cip ton-sari">Misafir</span>}
+          {mr && <span class={`kucuk-cip ton-${mr.ton}`}>{mr.ad}</span>}
         </span>
       </span>
     </button>
@@ -428,9 +431,10 @@ function CikanSatir({
   const alindi = b.tahsil_kurus > 0 && b.tahsil_kurus >= borc
   const bedava = borc === 0
   const toplanacak = !bedava && !alindi && kapaliBiletIslemYapabilir(b, false, vardiyam)
+  const mr = misafirRozeti(b.misafir_kurus)
   return (
     <button type="button" class="arac" onClick={() => git({ ekran: 'bilet', biletId: b.id })}>
-      <span class={`tile ton-${b.misafir_kurus != null ? 'sari' : toplanacak ? 'uyari' : 'notr'}`}>{toplanacak ? <SimgeKasa /> : <SimgeCikis />}</span>
+      <span class={`tile ton-${mr ? mr.ton : toplanacak ? 'uyari' : 'notr'}`}>{toplanacak ? <SimgeKasa /> : <SimgeCikis />}</span>
       <span class="esnek" style={{ minWidth: 0 }}>
         <span class="satir-ust">
           <span class="esnek" style={{ minWidth: 0 }}>
@@ -446,11 +450,14 @@ function CikanSatir({
           </span>
         </span>
         <span class="kucuk-cipler" style={{ display: 'block' }}>
-          <span class={`kucuk-cip ton-${alindi ? 'basari' : bedava ? 'notr' : 'uyari'}`}>
-            {toplanacak ? 'Ödeme topla' : ODEME_DURUM_ETIKET[alindi ? 'ALINDI' : 'ALINMADI']}
-          </span>
+          {/* Owner 02.12: none on an Abonman / Misafir that owes nothing. */}
+          {odemeCipiGoster(b) && (
+            <span class={`kucuk-cip ton-${alindi ? 'basari' : bedava ? 'notr' : 'uyari'}`}>
+              {toplanacak ? 'Ödeme topla' : ODEME_DURUM_ETIKET[alindi ? 'ALINDI' : 'ALINMADI']}
+            </span>
+          )}
           {b.abonman_id && <span class="kucuk-cip ton-basari">Abonman</span>}
-          {b.misafir_kurus != null && <span class="kucuk-cip ton-sari">Misafir</span>}
+          {mr && <span class={`kucuk-cip ton-${mr.ton}`}>{mr.ad}</span>}
           {alindi && b.odeme_yontemi && <span class={`kucuk-cip odeme-${b.odeme_yontemi}`}>{ODEME_ETIKET[b.odeme_yontemi]}</span>}
         </span>
       </span>

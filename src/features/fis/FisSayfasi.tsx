@@ -7,7 +7,7 @@ import { Toggle } from '../../components/ui/Toggle'
 import { YontemSecici } from '../../components/ui/YontemSecici'
 import { IconAsagi, IconTik } from '../../components/ui/icons'
 import { Spinner } from '../../components/ui/Spinner'
-import { digitsOnly, formatTL, kurusToInput, parseTLToKurus } from '../../lib/money'
+import { digitsOnly, formatTL, formatTLFis, kurusToInput, parseTLToKurus } from '../../lib/money'
 import { formatSaat, formatTam } from '../../lib/dates'
 import { ucretsizEtiket } from '../../lib/ucretsiz'
 import { rpcErrorText } from '../../lib/errors'
@@ -40,7 +40,7 @@ import {
 import { kademeAraliklari } from '../finans/kademe'
 import { FisBaskiPortal, FisKagidi } from './FisBaski'
 
-const ARACLAR: FisAraclari = { tl: formatTL, saat: formatSaat, tam: formatTam, ucretsizEtiket, plaka: formatPlaka }
+const ARACLAR: FisAraclari = { tl: formatTLFis, saat: formatSaat, tam: formatTam, ucretsizEtiket, plaka: formatPlaka }
 
 const MODLAR: { value: GirisModu; label: string }[] = [
   { value: 'BELIRSIZ', label: MOD_ADI.BELIRSIZ },
@@ -363,7 +363,7 @@ export function FisSayfasi({
                         checked={s.ticariFiste}
                         onChange={(v) => degis({ ticariFiste: v })}
                         label="Fişte göster"
-                        hint="Kapalıysa ticari ücret fişte ayrı satır olmaz; tutar değişmez."
+                        hint="Kapalıysa büyük araç ücreti fişte ayrı satır olmaz; tutar değişmez."
                       />
                     </div>
                   )}

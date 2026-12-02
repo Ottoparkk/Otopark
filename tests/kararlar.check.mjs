@@ -43,7 +43,11 @@ function satir(action, detay) {
 // ---- 1. Aksiyon adları — migration'lardaki audit() çağrılarıyla birebir -----
 esit('aksiyon: iptal onay', kararAksiyonu('BILET_IPTAL', 'ONAY'), 'bilet_iptal_onay')
 esit('aksiyon: iptal ret', kararAksiyonu('BILET_IPTAL', 'RET'), 'bilet_iptal_ret')
-esit('aksiyon: tek tür (vardiya yok)', Object.keys(KARAR_AKSIYONLARI), ['BILET_IPTAL'])
+esit('aksiyon: otopark onay', kararAksiyonu('OTOPARK', 'ONAY'), 'bilet_otopark_onay')
+esit('aksiyon: otopark ret', kararAksiyonu('OTOPARK', 'RET'), 'bilet_otopark_ret')
+esit('aksiyon: misafir onay', kararAksiyonu('MISAFIR', 'ONAY'), 'bilet_misafir_onay')
+esit('aksiyon: misafir ret', kararAksiyonu('MISAFIR', 'RET'), 'bilet_misafir_ret')
+esit('aksiyon: üç tür (vardiya yok)', Object.keys(KARAR_AKSIYONLARI), ['BILET_IPTAL', 'OTOPARK', 'MISAFIR'])
 
 // ---- 2. Tam satırlar --------------------------------------------------------
 // 050 bilet_iptal_onayla
@@ -54,7 +58,7 @@ esit(
   ),
   {
     id: '42', tur: 'BILET_IPTAL', sonuc: 'ONAY', karar_at: AT, karar_veren: YON, satir_id: ROW,
-    talep_eden: PER, plaka: '34ABC123', sebep: 'Yanlış giriş', ret_sebep: null,
+    talep_eden: PER, plaka: '34ABC123', sebep: 'Yanlış giriş', ret_sebep: null, kurus: null,
   },
 )
 // 050 bilet_iptal_reddet — "sebep" İSTEK sebebi, "ret_sebep" karar sebebi
@@ -67,7 +71,7 @@ esit(
   ),
   {
     id: '42', tur: 'BILET_IPTAL', sonuc: 'RET', karar_at: AT, karar_veren: YON, satir_id: ROW,
-    talep_eden: PER, plaka: '34ABC123', sebep: 'Yanlış giriş', ret_sebep: 'Araç içeride',
+    talep_eden: PER, plaka: '34ABC123', sebep: 'Yanlış giriş', ret_sebep: 'Araç içeride', kurus: null,
   },
 )
 // Onay ekranında sebep yalnızca RET'te: onaylanmış iptalin ret_sebep'i olmaz.
@@ -77,6 +81,33 @@ esit(
   null,
 )
 
+// 108 bilet_otopark_reddet / onayla — isteğin sebebi yok, ret sebebi var.
+esit(
+  'otopark ret',
+  kararSatiri(satir('bilet_otopark_ret', { talep_eden: PER, talep_at: AT, ret_sebep: 'Yıkama yok', plaka: '34ABC123' })),
+  {
+    id: '42', tur: 'OTOPARK', sonuc: 'RET', karar_at: AT, karar_veren: YON, satir_id: ROW,
+    talep_eden: PER, plaka: '34ABC123', sebep: null, ret_sebep: 'Yıkama yok', kurus: null,
+  },
+)
+esit('otopark onay: tür', kararSatiri(satir('bilet_otopark_onay', { talep_eden: PER, plaka: '34ABC123' })).tur, 'OTOPARK')
+// 109 bilet_misafir_onayla / reddet — isteğin ücreti (0 = Misafir) ve sebebi var.
+esit(
+  'misafir ret',
+  kararSatiri(satir('bilet_misafir_ret', { talep_eden: PER, talep_at: AT, plaka: '34ABC123', kurus: 5000, sebep: 'Komşu esnaf', ret_sebep: 'Tanımıyoruz' })),
+  {
+    id: '42', tur: 'MISAFIR', sonuc: 'RET', karar_at: AT, karar_veren: YON, satir_id: ROW,
+    talep_eden: PER, plaka: '34ABC123', sebep: 'Komşu esnaf', ret_sebep: 'Tanımıyoruz', kurus: 5000,
+  },
+)
+esit('misafir onay: Misafir 0', kararSatiri(satir('bilet_misafir_onay', { talep_eden: PER, kurus: 0, sebep: 'x' })).kurus, 0)
+esit('misafir: bozuk ücret → null', kararSatiri(satir('bilet_misafir_onay', { kurus: '5000' })).kurus, null)
+esit('misafir: eksi ücret → null', kararSatiri(satir('bilet_misafir_onay', { kurus: -1 })).kurus, null)
+// Yöneticinin doğrudan uygulaması (bilet_misafir) bir karar değildir.
+esit('misafir doğrudan → null', kararSatiri(satir('bilet_misafir', { kurus: 0 })), null)
+// Yöneticinin doğrudan kaldırması (bilet_otopark) bir karar değildir.
+esit('otopark doğrudan → null', kararSatiri(satir('bilet_otopark', { acik: false })), null)
+
 // ---- 3. Vardiya kararları artık kart değil -----------------------------------
 esit('vardiya onay → null', kararSatiri(satir('vardiya_kapatma_onay', { sayilan: 1, fark: 0 })), null)
 esit('vardiya ret → null', kararSatiri(satir('vardiya_kapatma_ret', { sebep: 'x' })), null)
@@ -84,7 +115,7 @@ esit('vardiya ret → null', kararSatiri(satir('vardiya_kapatma_ret', { sebep: '
 // ---- 4. Bozuk / eksik satırlar asla patlamaz -------------------------------
 const BOS_IPTAL = {
   id: '42', tur: 'BILET_IPTAL', sonuc: 'ONAY', karar_at: AT, karar_veren: YON, satir_id: ROW,
-  talep_eden: null, plaka: null, sebep: null, ret_sebep: null,
+  talep_eden: null, plaka: null, sebep: null, ret_sebep: null, kurus: null,
 }
 esit('detay null', kararSatiri(satir('bilet_iptal_onay', null)), BOS_IPTAL)
 esit('detay yok', kararSatiri({ id: 42, actor: YON, action: 'bilet_iptal_onay', row_id: ROW, created_at: AT }), BOS_IPTAL)
@@ -108,12 +139,10 @@ esit('satır kimliği yok', kararSatiri({ ...satir('bilet_iptal_onay', {}), row_
 esit('kimlik metin', kararSatiri({ ...satir('bilet_iptal_onay', {}), id: '7' }).id, '7')
 
 // ---- 5. Finans "Onay" kartı alt yazısı --------------------------------------
-esit('alt: boş', onayAltYazisi({ tahsilat: 0, iptal: 0 }), 'bekleyen yok')
-esit('alt: tahsilat', onayAltYazisi({ tahsilat: 3, iptal: 0 }), '3 tahsilat bekliyor')
-esit('alt: iptal', onayAltYazisi({ tahsilat: 0, iptal: 2 }), '2 bilet iptali bekliyor')
-esit('alt: ikisi', onayAltYazisi({ tahsilat: 3, iptal: 2 }), '3 tahsilat + 2 bilet iptali')
-// Eski çağıran hâlâ vardiya sayısı yollarsa metne girmez.
-esit('alt: vardiya sayılmaz', onayAltYazisi({ tahsilat: 0, iptal: 0, vardiya: 1 }), 'bekleyen yok')
+// Sahip 02.12: bilet iptali Sorunlu olaylar'a taşındı; Onay yalnızca tahsilat.
+esit('alt: boş', onayAltYazisi({ tahsilat: 0 }), 'bekleyen yok')
+esit('alt: tahsilat', onayAltYazisi({ tahsilat: 3 }), '3 tahsilat bekliyor')
+esit('alt: iptal sayılmaz', onayAltYazisi({ tahsilat: 0, iptal: 2 }), 'bekleyen yok')
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 process.exit(kalan === 0 ? 0 : 1)

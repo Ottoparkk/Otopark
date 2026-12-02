@@ -96,6 +96,66 @@ export function odemeAlindi(b: Bilet): boolean {
 }
 
 /**
+ * Whether a Çıkanlar row shows its payment chip (owner 02.12): an Abonman or
+ * a Misafir (0 ₺ guest) that owes nothing gets none — "Ödeme alınmadı" there
+ * is noise. With an oto yıkama it owes money, so the chip comes back.
+ */
+export function odemeCipiGoster(
+  b: Pick<Bilet, 'abonman_id' | 'ucret_kurus' | 'indirim_kurus'> & { misafir_kurus?: number | null },
+): boolean {
+  const ucretsizTur = Boolean(b.abonman_id) || b.misafir_kurus === 0
+  return !(ucretsizTur && b.ucret_kurus - b.indirim_kurus <= 0)
+}
+
+/**
+ * The Otopark switch on the Hizmetler card (108, owner 02.12). The parking
+ * fee can be dropped only while an oto yıkama is on — the car came for the
+ * wash. A Personel's drop is a request until the Yönetici approves it.
+ *
+ * - 'YOK': no switch — an Abonman or a Misafir (0 ₺) pays no parking anyway,
+ *   and an anlaşmalı fiyat is the price.
+ * - 'KILITLI': no wash, so the fee stays (switch on, disabled).
+ * - 'ACIK' / 'BEKLIYOR' / 'KAPALI': charged / request waiting / dropped.
+ *
+ * The server checks all of it again (`bilet_otopark`, `biletler_otopark_guard`).
+ */
+export type OtoparkDurumu = 'YOK' | 'KILITLI' | 'ACIK' | 'BEKLIYOR' | 'KAPALI'
+
+export function otoparkDurumu(b: {
+  abonman_id?: string | null
+  misafir_kurus?: number | null
+  anlasma_kurus?: number | null
+  yikama_kurus?: number | null
+  otopark_kapali_at?: string | null
+  otopark_talebi_at?: string | null
+}): OtoparkDurumu {
+  if (b.abonman_id || b.misafir_kurus === 0 || b.anlasma_kurus != null) return 'YOK'
+  if (b.otopark_kapali_at) return 'KAPALI'
+  if (b.otopark_talebi_at) return 'BEKLIYOR'
+  return b.yikama_kurus ? 'ACIK' : 'KILITLI'
+}
+
+/**
+ * The "Sabit fiyatlı veya misafir" button on an open ticket (109, owner 02.12).
+ * 'BEKLIYOR': a request waits for the Yönetici. 'YOK': no button — closed,
+ * Abonman, already Misafir / Sabit ücretli, Peşin paid or points used. The
+ * server checks the same (`bilet_misafir_uygun`).
+ */
+export function misafirIstegiDurumu(b: {
+  durum: string
+  abonman_id?: string | null
+  misafir_kurus?: number | null
+  pesin_kurus?: number | null
+  indirim_kurus?: number | null
+  misafir_talebi_at?: string | null
+}): 'YOK' | 'ACIK' | 'BEKLIYOR' {
+  if (b.durum !== 'ACIK') return 'YOK'
+  if (b.misafir_talebi_at) return 'BEKLIYOR'
+  if (b.abonman_id || b.misafir_kurus != null || b.pesin_kurus != null || (b.indirim_kurus ?? 0) > 0) return 'YOK'
+  return 'ACIK'
+}
+
+/**
  * Which "Araç çıkmadı" box a ticket gets, or null for none (owner, 2026-11-15).
  *
  * 'KAMERA': the camera closed it and no money was taken — 054's box, no

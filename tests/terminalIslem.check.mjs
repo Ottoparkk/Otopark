@@ -142,6 +142,9 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   await G.iptalIste(s, ID, ' yanlış plaka ')
   await G.yikama(s, ID, true)
   await G.ticari(s, ID, false)
+  await G.otopark(s, ID, false)
+  await G.misafirIste(s, ID, 5000, '  Komşu esnaf ')
+  await G.misafirGeriAl(s, ID)
   await G.anlasma(s, ID, 20000, 24)
   await G.asimKarar(s, ID, false)
   esit('tek çağrılar', s.kayit, [
@@ -152,6 +155,11 @@ const PLAKA = { normalizePlaka, plakaGecerli }
     ['rpc:bilet_iptal', { p_bilet_id: ID, p_sebep: 'yanlış plaka' }],
     ['rpc:bilet_yikama', { p_bilet_id: ID, p_acik: true }],
     ['rpc:bilet_ticari', { p_bilet_id: ID, p_acik: false }],
+    // 108: the Otopark switch — the same RPC as the main app (useBiletOtopark).
+    ['rpc:bilet_otopark', { p_bilet_id: ID, p_acik: false }],
+    // 109: Sabit fiyatlı / Misafir request — the same RPCs as the main app.
+    ['rpc:bilet_misafir_iste', { p_bilet_id: ID, p_kurus: 5000, p_sebep: 'Komşu esnaf' }],
+    ['rpc:bilet_misafir_geri_al', { p_bilet_id: ID }],
     ['rpc:bilet_anlasma', { p_bilet_id: ID, p_kurus: 20000, p_saat: 24 }],
     ['rpc:bilet_asim_karar', { p_bilet_id: ID, p_tam: false }],
   ])
@@ -160,6 +168,9 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   const s = sahte({})
   esit('geri al sebepsiz', await hata(G.cikisGeriAl(s, ID, '  ')), 'Sebep yazın.')
   esit('iptal sebepsiz', await hata(G.iptalIste(s, ID, '')), 'İptal sebebi zorunludur.')
+  esit('misafir sebepsiz', await hata(G.misafirIste(s, ID, 0, '  ')), 'Sebep yazın.')
+  esit('sabit fiyat 0', await hata(G.misafirIste(s, ID, 0.5, 'x')), 'Geçerli bir ücret yazın.')
+  esit('sabit fiyat eksi', await hata(G.misafirIste(s, ID, -100, 'x')), 'Geçerli bir ücret yazın.')
   esit('sebepsiz çağrı yok', s.kayit.length, 0)
 }
 {

@@ -74,7 +74,7 @@ import {
   type UcretsizSebep,
 } from '../../lib/types'
 import { kapaliBiletIslemYapabilir, onayDurumu, uzunKalan, zatenKapandi } from '../../lib/bilet'
-import { ICERIDE_SAYFA, icerideGorunen } from './iceride'
+import { ICERIDE_SAYFA, grupluSirala, icerideGorunen } from './iceride'
 import { useVardiyaOzetim } from '../vardiya/api'
 import { ucretsizEtiket } from '../../lib/ucretsiz'
 import { FiltreChip } from '../../components/ui/FiltreChip'
@@ -84,6 +84,7 @@ import { kartCikisUyarisi, yeniBiletNotu, type KartCikisi, type KartCikisOnizlem
 import { asimEngeli, sadeceAsimNotu } from './asim'
 import { useGecikmeli } from '../../lib/useGecikmeli'
 import { FisSayfasi } from '../fis/FisSayfasi'
+import { MisafirIstegi } from './MisafirIstegi'
 import { useFisYazdirir, useGirisFisleri } from '../fis/api'
 import { fisAdaylari } from '../fis/fisIste'
 
@@ -294,7 +295,10 @@ export function AracListesi({
     () => new Set(fisliler ? fisAdayi.filter((id) => !fisliler.has(id)) : []),
     [fisAdayi, fisliler],
   )
-  const icerde = icerideGorunen(biletler, icerdeAdet, aramaSonucu, (b) =>
+  // Owner 02.12: normal and Sabit ücretli first, then Misafir, then Abonman;
+  // newest entry first inside each group (iceride.ts `grupluSirala`).
+  const sirali = useMemo(() => grupluSirala(biletler, (b) => b.giris_at), [biletler])
+  const icerde = icerideGorunen(sirali, icerdeAdet, aramaSonucu, (b) =>
     uzunKalan(b, ayarlar?.terk_esik_saat),
   )
   // Skipped entirely while the filter hides it — a gate phone on mobile data
@@ -951,14 +955,19 @@ export function Tahsilat({
               {tam?.yikama_kurus ? 'Abonman — otopark ücretsiz, oto yıkama alınır' : 'Abonman — ücretsiz çıkış'}
             </p>
           )}
-          {/* 097: a guest's fixed price, however long the stay. */}
+          {/* 097: a guest's fixed price, however long the stay (02.12:
+              yellow Misafir, red Sabit ücretli). */}
           {tam && tam.misafir_kurus != null && (
-            <p className="mt-3 rounded-field bg-sari-soft px-3 py-2 text-body text-sari tnum">
+            <p
+              className={`mt-3 rounded-field px-3 py-2 text-body tnum ${
+                tam.misafir_kurus === 0 ? 'bg-sari-soft text-sari' : 'bg-danger-soft text-danger'
+              }`}
+            >
               {tam.misafir_kurus === 0
                 ? tam.yikama_kurus
                   ? 'Misafir — otopark ücretsiz, oto yıkama alınır'
                   : 'Misafir — ücretsiz çıkış'
-                : `Misafir — sabit ${formatTL(tam.misafir_kurus)}`}
+                : `Sabit ücretli — ${formatTL(tam.misafir_kurus)}`}
             </p>
           )}
 
@@ -996,6 +1005,9 @@ export function Tahsilat({
             </p>
           )}
         </BrandPanel>
+
+        {/* 109 (owner 02.12): right under the amount. Not on a card's exit. */}
+        {tam && !kapandi && !kart && <MisafirIstegi bilet={tam} yonetici={yonetici} />}
 
         {/* 088: the entry fiş for a car already inside — Gişe marks camera
             entries that still have none ("Fiş"). Personel only (the P2).

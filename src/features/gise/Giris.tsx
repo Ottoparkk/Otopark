@@ -310,7 +310,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
         try {
           await biletTicari.mutateAsync({ bilet_id: id, acik: true })
         } catch (e) {
-          const m = `Giriş kaydedildi, ticari araç ücreti eklenemedi: ${rpcErrorText(
+          const m = `Giriş kaydedildi, büyük araç ücreti eklenemedi: ${rpcErrorText(
             e,
             'bağlantı hatası',
           )} Bilet detayından ekleyin.`
@@ -369,10 +369,15 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
           </p>
         )}
 
-        {/* 097: the guest's fixed price, before the ticket opens. */}
+        {/* 097: the guest's fixed price, before the ticket opens (02.12:
+            yellow Misafir pays nothing, red Sabit ücretli pays its price). */}
         {misafir && (
-          <p className="rounded-card bg-sari-soft px-4 py-3 text-body text-sari">
-            <strong className="font-semibold">Misafir</strong>
+          <p
+            className={`rounded-card px-4 py-3 text-body ${
+              misafir.ucret_kurus === 0 ? 'bg-sari-soft text-sari' : 'bg-danger-soft text-danger'
+            }`}
+          >
+            <strong className="font-semibold">{misafir.ucret_kurus === 0 ? 'Misafir' : 'Sabit ücretli'}</strong>
             {misafir.musteri_ad ? ` · ${misafir.musteri_ad}` : ''}
             <span className="mt-0.5 block text-label opacity-80 tnum">
               {misafir.ucret_kurus === 0
@@ -585,7 +590,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
               {misafir
                 ? misafir.ucret_kurus === 0
                   ? ' · Misafir — ücretsiz'
-                  : ` · Misafir — ${formatTL(misafir.ucret_kurus)}`
+                  : ` · Sabit ücretli — ${formatTL(misafir.ucret_kurus)}`
                 : ''}
             </span>
             {yikamaAcik && yikamaTarife !== null && (
@@ -595,7 +600,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
             )}
             {ticariAcik && ticariTarife !== null && !ticariYok && (
               <span className="mt-1 block font-semibold text-ink tnum">
-                + Ticari araç {formatTL(ticariTarife)}
+                + Büyük araç {formatTL(ticariTarife)}
               </span>
             )}
             {/* Read back like the plate: this time sets the fee. */}

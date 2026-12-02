@@ -180,7 +180,7 @@ export function Giris({ s, git }: EkranOzellik) {
         return ticari(s, r.biletId, true).then(
           () => r,
           (e: Error) => {
-            const m = `Giriş kaydedildi, ticari araç ücreti eklenemedi: ${e.message} Bilet detayından ekleyin.`
+            const m = `Giriş kaydedildi, büyük araç ücreti eklenemedi: ${e.message} Bilet detayından ekleyin.`
             return { biletId: r.biletId, uyari: r.uyari ? r.uyari + ' ' + m : m }
           },
         )
@@ -235,8 +235,8 @@ export function Giris({ s, git }: EkranOzellik) {
         </p>
       )}
       {misafir && (
-        <p class="kart kart-sari">
-          <b>Misafir</b>
+        <p class={`kart kart-${misafir.ucret_kurus === 0 ? 'sari' : 'tehlike'}`}>
+          <b>{misafir.ucret_kurus === 0 ? 'Misafir' : 'Sabit ücretli'}</b>
           {misafir.musteri_ad ? ` · ${misafir.musteri_ad}` : ''}
           <span class="kucuk-not">
             {misafir.ucret_kurus === 0
@@ -332,7 +332,7 @@ export function Giris({ s, git }: EkranOzellik) {
       {ticariGoster && ticariTarife !== null && (
         <label class="kart anahtar-satir">
           <span class="esnek">
-            <b>Ticari araç</b>
+            <b>Büyük araç</b>
             <span class="kucuk-not">{formatTL(ticariTarife)}</span>
           </span>
           <input type="checkbox" class="anahtar-kutu" checked={ticariAcik} onChange={(e) => setTicariAcik(e.currentTarget.checked)} />
@@ -368,11 +368,11 @@ export function Giris({ s, git }: EkranOzellik) {
           {ab && ab.gecerli && <p class="soluk">Abonman — ücretsiz</p>}
           {misafir && (
             <p class="soluk">
-              {misafir.ucret_kurus === 0 ? 'Misafir — ücretsiz' : `Misafir — ${formatTL(misafir.ucret_kurus)}`}
+              {misafir.ucret_kurus === 0 ? 'Misafir — ücretsiz' : `Sabit ücretli — ${formatTL(misafir.ucret_kurus)}`}
             </p>
           )}
           {yikamaAcik && tarife !== null && <p class="koyu">+ Oto yıkama {formatTL(tarife)}</p>}
-          {ticariAcik && ticariGoster && ticariTarife !== null && <p class="koyu">+ Ticari araç {formatTL(ticariTarife)}</p>}
+          {ticariAcik && ticariGoster && ticariTarife !== null && <p class="koyu">+ Büyük araç {formatTL(ticariTarife)}</p>}
           {onay.saat && <p class="yazi-uyari koyu">Giriş {formatTam(onay.saat.iso)}</p>}
         </Onay>
       )}

@@ -7,7 +7,7 @@ import { girisFisi, cikisFisi, sureMetni } from '../src/features/fis/fisIcerik.t
 import { fisTahminSecenekleri, parcala } from '../src/features/fis/fisSecenek.ts'
 import { kademeAraliklari } from '../src/features/finans/kademe.ts'
 import { rpcGirdisi } from '../src/features/fis/girisModu.ts'
-import { formatTL } from '../src/lib/money.ts'
+import { formatTLFis } from '../src/lib/money.ts'
 import { formatSaat, formatTam } from '../src/lib/dates.ts'
 import { ucretsizEtiket } from '../src/lib/ucretsiz.ts'
 import { formatPlaka } from '../src/lib/plaka.ts'
@@ -33,7 +33,7 @@ async function hata(p) {
 }
 
 const Y = {
-  fis: { tl: formatTL, saat: formatSaat, tam: formatTam, ucretsizEtiket, plaka: formatPlaka },
+  fis: { tl: formatTLFis, saat: formatSaat, tam: formatTam, ucretsizEtiket, plaka: formatPlaka },
   girisFisi,
   cikisFisi,
   sureMetni,
@@ -184,7 +184,7 @@ const SONRA = {
   esit('fiş sunucunun biletinden', r.satirlar, girisFisi({ otopark: OTOPARK, bilet: SONRA, basimAt: simdi() }, Y.fis))
   esit('basım ve ayni', [r.basim, r.ayni], [1, false])
   esit('peşin fişte ödendi', metin(r.satirlar).includes('NAKİT ÖDENDİ'), true)
-  esit('ticari gizli', metin(r.satirlar).includes('Ticari'), false)
+  esit('ticari gizli', metin(r.satirlar).includes('Büyük araç'), false)
   esit('tekrar yazmaz', metin(r.satirlar).includes('TEKRAR'), false)
   esit('güncel bilet döner', r.bilet, SONRA)
 }

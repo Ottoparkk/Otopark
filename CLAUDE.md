@@ -72,6 +72,41 @@ bridge is Python, in `tools/kamera-koprusu/`.
   the exit.
 - The camera closes a ticket only unpaid (054); collecting is always a
   person (`bilet_tahsil`), and every collection waits in Onay.
+- Otopark ücreti switch (108, owner 02.12): on Normal and Sabit ücretli
+  open tickets only, and off only while an oto yıkama is on (then only the
+  wash is paid; Büyük araç goes with it). Yönetici: off at once. Personel:
+  a request (`otopark_talebi_at`) the Yönetici approves in **Sorunlu
+  olaylar** (`/sorunlu`, the Gişe button left of Giriş); the full fee
+  stands until then, and the request drops if the car leaves first. The
+  rules live in one trigger, `biletler_otopark_guard`; the price in
+  `bilet_ucreti`. Bilet iptali requests moved from Finans › Onay to Sorunlu
+  olaylar too.
+- "Sabit fiyatlı veya misafir" (109, owner 02.12): on a plain open ticket
+  (no Abonman, Misafir, Peşin or indirim), Tahsilat sets a fixed price or 0
+  with a reason (`bilet_misafir_iste`). Yönetici: applies at once and adds
+  the plate to Misafirler. Personel: a request (`misafir_talebi_*`) the
+  Yönetici approves in Sorunlu olaylar; the full fee stands until then.
+  The terminal always sends a request.
+- Misafirler (097) holds two kinds (owner 02.12), told apart by the price
+  alone, with no column of their own (`misafirTuru` in
+  `src/features/misafir/liste.ts`):
+  - 0 = **Misafir**: no price, pays nothing, yellow;
+  - > 0 = **Sabit ücretli**: red.
+
+  The form keeps this true: a Misafir always saves 0, and a Sabit ücretli
+  refuses 0. "Misafir ticket" below means either kind
+  (`misafir_kurus` not null).
+- Gişe lists (owner 02.12), İçeride and Çıkanlar:
+  - normal and Sabit ücretli first, then Misafir, then Abonman, each group
+    newest first;
+  - İçeride is sorted on the client (`grupluSirala`);
+  - Çıkanlar is paged, so it is ordered by the server's computed field
+    `liste_sirasi` (107).
+
+  An Abonman or Misafir exit that owes nothing has no payment chip.
+- "Büyük araç" (owner 02.12, 107) is the word the user sees: screens, fiş and
+  server messages. Code and DB keep `ticari` (`ticari_kurus`,
+  `bilet_ticari`, …).
 - Süre aşımı (082): the decision is asked only before money is taken. 104
   (owner 01.12): an unpaid exit ("Sadece çıkış ver", Gişe or card) closes at
   the first tier with `asim_karar` null, like a camera close;

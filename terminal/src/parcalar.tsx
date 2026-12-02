@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { buyukFoto, kucukFoto } from '../../src/lib/fotoYakin'
+import { misafirEtiketi } from '../../src/features/misafir/liste'
 import type { OdemeYontemi } from '../../src/lib/types'
 import type { Sunucu } from './sunucu'
 import type { Yol } from './yol'
@@ -113,6 +114,15 @@ export function Kart({ children, ton }: { children: ComponentChildren; ton?: 'uy
 }
 
 /** One label / value line. */
+/**
+ * 02.12 (owner): a guest ticket's badge, as the main app's `misafirEtiketi`:
+ * yellow Misafir (pays nothing), red Sabit ücretli (pays its fixed price).
+ */
+export function misafirRozeti(kurus: number | null | undefined): { ad: string; ton: 'sari' | 'tehlike' } | null {
+  const e = misafirEtiketi(kurus)
+  return e && { ad: e.ad, ton: e.ton === 'sari' ? 'sari' : 'tehlike' }
+}
+
 export function Satir({ k, v }: { k: string; v: ComponentChildren }) {
   return (
     <p class="satir">

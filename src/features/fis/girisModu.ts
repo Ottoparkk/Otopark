@@ -116,9 +116,9 @@ export function ayarFarki(
     }
   }
   if (a.yikama !== b.yikama) p.push(b.yikama ? 'oto yıkama eklendi' : 'oto yıkama kaldırıldı')
-  if (a.ticari !== b.ticari) p.push(b.ticari ? 'ticari araç eklendi' : 'ticari araç kaldırıldı')
+  if (a.ticari !== b.ticari) p.push(b.ticari ? 'büyük araç eklendi' : 'büyük araç kaldırıldı')
   else if (b.ticari && a.ticari_fiste !== b.ticari_fiste) {
-    p.push(b.ticari_fiste ? 'ticari araç fişte gösterilecek' : 'ticari araç fişte gizlenecek')
+    p.push(b.ticari_fiste ? 'büyük araç fişte gösterilecek' : 'büyük araç fişte gizlenecek')
   }
   if (a.pesin_yontem !== b.pesin_yontem) {
     if (a.pesin_yontem === null && b.pesin_yontem !== null) p.push(`peşin ödeme: ${YONTEM_ADI[b.pesin_yontem]}`)

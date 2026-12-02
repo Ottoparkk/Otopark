@@ -5,7 +5,16 @@ import { formatTL, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
 import { formatGoreceli, formatGunSaat, formatSaat, formatTam, istanbulGun } from '../../../src/lib/dates'
 import { sureMetni } from '../../../src/lib/sure'
 import { formatTel, normalizeTel, telGonderilebilir } from '../../../src/lib/telefon'
-import { biletBorcu, cikisDuzeltilebilir, cikisGeriAlma, kalanBorc, kapaliBiletIslemYapabilir, sureBitisi } from '../../../src/lib/bilet'
+import {
+  biletBorcu,
+  cikisDuzeltilebilir,
+  cikisGeriAlma,
+  kalanBorc,
+  kapaliBiletIslemYapabilir,
+  misafirIstegiDurumu,
+  otoparkDurumu,
+  sureBitisi,
+} from '../../../src/lib/bilet'
 import { UCRETSIZ_SEBEPLER, sonradanUcretsizMi, ucretsizEtiket, ucretsizHatasi } from '../../../src/lib/ucretsiz'
 import { asimDurumu, asimEngeli, sadeceAsimNotu, type AsimOnizleme } from '../../../src/features/gise/asim'
 import { otoparkKurus, ticariUygulanan } from '../../../src/features/gise/yikama'
@@ -103,7 +112,7 @@ async function yukle(s: EkranOzellik['s'], id: string, kart: KartCikisi | null):
   return { bilet, ucret, asim, yikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir }
 }
 
-type Acik = null | 'tahsil' | 'sadece' | 'ucretsiz' | 'iptal' | 'anlasma' | 'geriAl' | 'degistir' | 'musteri' | 'duzelt'
+type Acik = null | 'tahsil' | 'sadece' | 'ucretsiz' | 'iptal' | 'anlasma' | 'geriAl' | 'degistir' | 'musteri' | 'duzelt' | 'misafir'
 
 /**
  * One ticket. Open: the main app's Tahsilat page (fee, Süre aşımı, Hizmetler,
@@ -151,6 +160,9 @@ export function Bilet({
   const [alanHata, setAlanHata] = useState<{ alan: DegistirAlan; metin: string } | null>(null)
   const [musteri, setMusteri] = useState({ arac: '', ad: '', tel: '', not: '' })
   const [telHata, setTelHata] = useState<string | null>(null)
+  // 109: "Sabit fiyatlı veya misafir" — the kind and the price typed (TL).
+  const [misafirTur, setMisafirTur] = useState<'SABIT' | 'MISAFIR'>('SABIT')
+  const [misafirUcret, setMisafirUcret] = useState('')
 
   // A panel opened from the bottom bar may be off-screen: bring it into view.
   useEffect(() => {
@@ -485,7 +497,7 @@ export function Bilet({
         {tVar && (
           <label class="kart anahtar-satir">
             <span class="esnek">
-              <b>Ticari araç</b>
+              <b>Büyük araç</b>
               {b.ticari_kurus || ticariTarife ? <span class="kucuk-not">{formatTL((b.ticari_kurus || ticariTarife) as number)}</span> : null}
             </span>
             <input type="checkbox" class="anahtar-kutu" checked={dz.ticari} onChange={(e) => yaz({ ticari: e.currentTarget.checked })} />
@@ -530,6 +542,45 @@ export function Bilet({
         <p class="bilgi">{aciklama}</p>
         <Hata metin={hata} />
         <Dugme metin={dugme} mesgul={mesgul} buyuk onBas={() => is(f)} />
+        <Dugme metin="Vazgeç" ikincil onBas={() => ac(null)} />
+      </div>
+    )
+  }
+  // 109 (owner 02.12): Sabit fiyatlı = price + reason, Misafir = reason; the
+  // request waits for the Yönetici in Sorunlu olaylar (main app MisafirIstegi).
+  function misafirPaneli() {
+    return (
+      <div class="panel">
+        <p class="panel-baslik">Sabit fiyatlı veya misafir</p>
+        <div class="cipler">
+          <button type="button" class={misafirTur === 'SABIT' ? 'cip secili' : 'cip'} onClick={() => setMisafirTur('SABIT')}>
+            Sabit fiyatlı
+          </button>
+          <button type="button" class={misafirTur === 'MISAFIR' ? 'cip secili' : 'cip'} onClick={() => setMisafirTur('MISAFIR')}>
+            Misafir
+          </button>
+        </div>
+        {misafirTur === 'SABIT' && (
+          <Alan etiket="Ücret (TL)" inputMode="decimal" value={misafirUcret} onInput={(e) => setMisafirUcret(e.currentTarget.value)} />
+        )}
+        <Alan etiket="Sebep" value={metin} maxLength={200} onInput={(e) => setMetin(e.currentTarget.value)} />
+        <p class="bilgi">Onaylanana kadar tam ücret geçerli.</p>
+        <Hata metin={hata} />
+        <Dugme
+          metin="Onaya gönder"
+          mesgul={mesgul}
+          buyuk
+          onBas={() => {
+            let kurus = 0
+            if (misafirTur === 'SABIT') {
+              const k = parseTLToKurus(misafirUcret)
+              if (k === null || k <= 0) return setHata('Ücret yazın.')
+              kurus = k
+            }
+            if (!metin.trim()) return setHata('Sebep yazın.')
+            is(() => G.misafirIste(s, b.id, kurus, metin))
+          }}
+        />
         <Dugme metin="Vazgeç" ikincil onBas={() => ac(null)} />
       </div>
     )
@@ -634,7 +685,7 @@ export function Bilet({
         {b.cikis_at && <Satir k="Çıkış" v={formatTam(b.cikis_at)} />}
         {b.ucret_kurus > 0 && <Satir k="Ücret" v={formatTL(b.ucret_kurus)} />}
         {!acikBilet && b.yikama_kurus ? <Satir k="Oto yıkama" v={formatTL(b.yikama_kurus)} /> : null}
-        {!acikBilet && ticariUygulanan(b) ? <Satir k="Ticari araç" v={formatTL(ticariUygulanan(b))} /> : null}
+        {!acikBilet && ticariUygulanan(b) ? <Satir k="Büyük araç" v={formatTL(ticariUygulanan(b))} /> : null}
         {b.odeme_yontemi && <Satir k="Ödeme" v={<OdemeCip yontem={b.odeme_yontemi} etiket={ODEME_ETIKET[b.odeme_yontemi]} />} />}
         {/* 094: paid on the entry fiş (the car may still be inside). */}
         {pesin ? <Satir k="Peşin ödeme" v={`${formatTL(pesin)}${b.pesin_yontem ? ` · ${ODEME_ETIKET[b.pesin_yontem]}` : ''}`} /> : null}
@@ -645,9 +696,13 @@ export function Bilet({
           <Satir k="Kameradan gelme" v={`${formatGoreceli(b.kaynak_zaman)} olayı, sonradan işlendi`} />
         )}
         {b.abonman_id && <Satir k="Abonman" v="Ücretsiz giriş" />}
-        {/* 097: the guest's fixed price, locked at entry. */}
+        {/* 097: the guest's fixed price, locked at entry (02.12: Misafir or
+            Sabit ücretli, by that price). */}
         {b.misafir_kurus != null && (
-          <Satir k="Misafir" v={b.misafir_kurus === 0 ? 'Ücret alınmaz' : `Sabit ${formatTL(b.misafir_kurus)}`} />
+          <Satir
+            k={b.misafir_kurus === 0 ? 'Misafir' : 'Sabit ücretli'}
+            v={b.misafir_kurus === 0 ? 'Ücret alınmaz' : formatTL(b.misafir_kurus)}
+          />
         )}
         {b.kayip_bilet && <Satir k="Kayıp bilet" v="Evet" />}
         <div class="kart-ayrac" />
@@ -793,9 +848,14 @@ export function Bilet({
   // 094: Peşin Ödeme is a deal priced from the tariff — ticari counts there.
   // 097: a guest pays one fixed price — no deal, no ticari, only the wash.
   const misafir = b.misafir_kurus != null
+  // 108: the Otopark switch — YOK on Abonman / Misafir (0 ₺) / anlaşma.
+  const otoparkD = otoparkDurumu(b)
+  const otoparkKapali = otoparkD === 'KAPALI'
+  const misafirD = misafirIstegiDurumu(b)
   const ticariVar =
     !b.abonman_id &&
     !misafir &&
+    !otoparkKapali &&
     (b.anlasma_kurus == null || b.giris_modu === 'PESIN') &&
     (Boolean(b.ticari_kurus) || ticariTarife !== null)
   const anlasmaSaati = anlasmaSaat(Number(anlasmaSayi) || 0, anlasmaBirim)
@@ -857,12 +917,12 @@ export function Bilet({
         </p>
         {b.abonman_id && <p class="not">{b.yikama_kurus ? 'Abonman — otopark ücretsiz, oto yıkama alınır' : 'Abonman — ücretsiz çıkış'}</p>}
         {misafir && (
-          <p class="not not-sari">
+          <p class={`not not-${b.misafir_kurus === 0 ? 'sari' : 'tehlike'}`}>
             {b.misafir_kurus === 0
               ? b.yikama_kurus
                 ? 'Misafir — otopark ücretsiz, oto yıkama alınır'
                 : 'Misafir — ücretsiz çıkış'
-              : `Misafir — sabit ${formatTL(b.misafir_kurus || 0)}`}
+              : `Sabit ücretli — ${formatTL(b.misafir_kurus || 0)}`}
           </p>
         )}
         {/* 094: prepaid on the entry fiş; the amount above is what is left. */}
@@ -879,6 +939,33 @@ export function Bilet({
           </p>
         )}
       </div>
+      {/* 109: right under the amount, as on the main app's Tahsilat. */}
+      {!panelAcik && !kart && misafirD === 'ACIK' && (
+        <Dugme
+          metin="Sabit fiyatlı veya misafir"
+          ikincil
+          onBas={() => {
+            setMisafirTur('SABIT')
+            setMisafirUcret('')
+            ac('misafir')
+          }}
+        />
+      )}
+      {!kart && misafirD === 'BEKLIYOR' && (
+        <Kart ton="uyari">
+          <p>
+            <b>
+              {(b.misafir_talebi_kurus || 0) > 0
+                ? `Sabit fiyatlı ${formatTL(b.misafir_talebi_kurus || 0)} istendi`
+                : 'Misafir istendi'}{' '}
+              · Onay bekliyor
+            </b>
+          </p>
+          {b.misafir_talebi_sebep && <p>{b.misafir_talebi_sebep}</p>}
+          <Dugme metin="İsteği geri al" ikincil mesgul={mesgul} onBas={() => is(() => G.misafirGeriAl(s, b.id))} />
+        </Kart>
+      )}
+      {acik === 'misafir' && misafirPaneli()}
       {/* Owner 29.11: the entry fiş right under the amount. */}
       {!panelAcik && !kart && fisDugmesi('GIRIS')}
 
@@ -927,38 +1014,11 @@ export function Bilet({
       {!panelAcik && yikamaVar && (
         <Kart>
           <p class="kart-baslik">HİZMETLER</p>
-          {b.anlasma_kurus == null && (
-            <Satir
-              k="Otopark"
-              v={
-                b.abonman_id
-                  ? 'Ücretsiz (abonman)'
-                  : b.misafir_kurus === 0
-                    ? 'Ücretsiz (misafir)'
-                    : misafir
-                      ? `${formatTL(b.misafir_kurus || 0)} (misafir)`
-                      : otopark === null
-                        ? '—'
-                        : formatTL(otopark)
-              }
-            />
-          )}
-          {asimD === 'BEKLIYOR' && asim && (
-            <div class="ton-uyari" style={{ margin: '10px 0', padding: '10px 12px', borderRadius: '10px' }}>
-              <p style={{ margin: '0 0 8px' }}>
-                Süre aşımı: ilk kademe {formatTL(asim.ilk_kurus)}, tam {formatTL(asim.tam_kurus)}.
-              </p>
-              <div class="dugme-cifti">
-                <Dugme metin="Tam ücret" mesgul={mesgul} onBas={() => is(() => G.asimKarar(s, b.id, true))} />
-                <Dugme metin="İlk kademe" ikincil mesgul={mesgul} onBas={() => is(() => G.asimKarar(s, b.id, false))} />
-              </div>
-            </div>
-          )}
-          {(asimD === 'TAM' || asimD === 'ILK') && (
-            <p class="kucuk">{asimD === 'TAM' ? 'Süre aşımı: tam ücret.' : 'Süre aşımı: ilk kademe.'}</p>
-          )}
+          {/* 02.12 (owner): Anlaşmalı fiyat first, as in the main app. 108: none
+              while the parking fee is dropped. */}
           {!b.abonman_id &&
             !misafir &&
+            !otoparkKapali &&
             (b.anlasma_kurus != null ? (
               <>
                 <Satir k={b.giris_modu === 'PESIN' ? 'Peşin süre' : 'Anlaşmalı fiyat'} v={formatTL(b.anlasma_kurus)} />
@@ -970,34 +1030,87 @@ export function Bilet({
                 <strong>Ekle</strong>
               </button>
             ))}
-          <button
-            type="button"
-            class={b.yikama_kurus ? 'anahtar acik' : 'anahtar'}
-            disabled={mesgul}
-            onClick={() => {
+          {/* 108 (owner 02.12): Otopark is a switch on Normal and Sabit ücretli
+              tickets; it turns off only while a wash is on. A Personel's off
+              waits for the Yönetici ("Onay bekliyor"); tapping it again
+              withdraws the request. */}
+          {b.anlasma_kurus == null && otoparkD !== 'YOK' && (
+            <>
+              <HizmetAnahtari
+                ad="Otopark"
+                acik={otoparkD === 'ACIK' || otoparkD === 'KILITLI'}
+                deger={
+                  otoparkKapali
+                    ? 'Ücretsiz'
+                    : misafir
+                      ? formatTL(b.misafir_kurus || 0)
+                      : otopark === null
+                        ? '—'
+                        : formatTL(otopark)
+                }
+                rozet={otoparkD === 'BEKLIYOR' ? <Cip metin="Onay bekliyor" ton="uyari" /> : null}
+                devreDisi={mesgul || otoparkD === 'KILITLI'}
+                onBas={() => {
+                  setOverride(null)
+                  is(() => G.otopark(s, b.id, otoparkD !== 'ACIK'))
+                }}
+              />
+              {otoparkD === 'KILITLI' && <p class="kucuk hizmet-not">Oto yıkama ekleyince kaldırılabilir.</p>}
+            </>
+          )}
+          {b.anlasma_kurus == null && otoparkD === 'YOK' && (
+            <Satir
+              k="Otopark"
+              v={
+                b.abonman_id
+                  ? 'Ücretsiz (abonman)'
+                  : b.misafir_kurus === 0
+                    ? 'Ücretsiz (misafir)'
+                    : misafir
+                      ? `${formatTL(b.misafir_kurus || 0)} (sabit ücretli)`
+                      : otopark === null
+                        ? '—'
+                        : formatTL(otopark)
+              }
+            />
+          )}
+          {!otoparkKapali && asimD === 'BEKLIYOR' && asim && (
+            <div class="ton-uyari" style={{ margin: '10px 0', padding: '10px 12px', borderRadius: '10px' }}>
+              <p style={{ margin: '0 0 8px' }}>
+                Süre aşımı: ilk kademe {formatTL(asim.ilk_kurus)}, tam {formatTL(asim.tam_kurus)}.
+              </p>
+              <div class="dugme-cifti">
+                <Dugme metin="Tam ücret" mesgul={mesgul} onBas={() => is(() => G.asimKarar(s, b.id, true))} />
+                <Dugme metin="İlk kademe" ikincil mesgul={mesgul} onBas={() => is(() => G.asimKarar(s, b.id, false))} />
+              </div>
+            </div>
+          )}
+          {!otoparkKapali && (asimD === 'TAM' || asimD === 'ILK') && (
+            <p class="kucuk">{asimD === 'TAM' ? 'Süre aşımı: tam ücret.' : 'Süre aşımı: ilk kademe.'}</p>
+          )}
+          {/* 02.12 (owner): on/off switches like the main app's, not text rows. */}
+          <HizmetAnahtari
+            ad="Oto yıkama"
+            acik={Boolean(b.yikama_kurus)}
+            deger={b.yikama_kurus ? `+${formatTL(b.yikama_kurus)}` : yikamaTarife ? `+${formatTL(yikamaTarife)}` : null}
+            devreDisi={mesgul}
+            onBas={() => {
               // A hand-set fee was for the old total; the wash must not leave it in place.
               setOverride(null)
               is(() => G.yikama(s, b.id, !b.yikama_kurus))
             }}
-          >
-            <span>Oto yıkama{b.yikama_kurus ? ` · ${formatTL(b.yikama_kurus)}` : yikamaTarife ? ` · +${formatTL(yikamaTarife)}` : ''}</span>
-            <strong>{b.yikama_kurus ? 'Var — kaldır' : 'Ekle'}</strong>
-          </button>
+          />
           {ticariVar && (
-            <button
-              type="button"
-              class={b.ticari_kurus ? 'anahtar acik' : 'anahtar'}
-              disabled={mesgul}
-              onClick={() => {
+            <HizmetAnahtari
+              ad="Büyük araç"
+              acik={Boolean(b.ticari_kurus)}
+              deger={b.ticari_kurus ? `+${formatTL(b.ticari_kurus)}` : ticariTarife ? `+${formatTL(ticariTarife)}` : null}
+              devreDisi={mesgul}
+              onBas={() => {
                 setOverride(null)
                 is(() => G.ticari(s, b.id, !b.ticari_kurus))
               }}
-            >
-              <span>
-                Ticari araç{b.ticari_kurus ? ` · ${formatTL(b.ticari_kurus)}` : ticariTarife ? ` · +${formatTL(ticariTarife)}` : ''}
-              </span>
-              <strong>{b.ticari_kurus ? 'Var — kaldır' : 'Ekle'}</strong>
-            </button>
+            />
           )}
         </Kart>
       )}
@@ -1040,5 +1153,38 @@ export function Bilet({
         </>
       )}
     </>,
+  )
+}
+
+/**
+ * 02.12 (owner): the main app's HizmetAnahtari on Chrome 56 — switch first,
+ * then the label (and a chip), then the price. The whole row is the target.
+ */
+function HizmetAnahtari(p: {
+  ad: string
+  acik: boolean
+  deger: string | null
+  rozet?: ComponentChildren
+  devreDisi?: boolean
+  onBas: () => void
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={p.acik}
+      class={p.acik ? 'hizmet-anahtar acik' : 'hizmet-anahtar'}
+      disabled={p.devreDisi}
+      onClick={p.onBas}
+    >
+      <span class="dugmecik" aria-hidden="true" />
+      <span class="ad">
+        <b>{p.ad}</b>
+        {/* A space, so the chip can wrap under the label. */}
+        {p.rozet ? ' ' : null}
+        {p.rozet}
+      </span>
+      {p.deger ? <span class="deger">{p.deger}</span> : null}
+    </button>
   )
 }

@@ -6546,7 +6546,7 @@ if not exists (select 1 from public.audit_log
 end if;
 if not exists (select 1 from public.notifications
                 where profile_id = u_yonetici and tur::text = 'BILET_IPTAL_TALEBI'
-                  and link = '/finans/onay') then
+                  and link = '/sorunlu') then  -- 108: Sorunlu olaylar
   raise exception 'FAIL 72a: Yöneticiye iptal isteği bildirimi gitmedi';
 end if;
 -- Gişe listesi (acik_bilet_ara) bekleyen isteği personele de gösterir.
@@ -13201,7 +13201,7 @@ begin
   raise exception 'FAIL 147c: sıfır ticari araç ücreti kabul edildi';
 exception when others then
   if sqlerrm like 'FAIL%' then raise; end if;
-  if sqlerrm not like '%Ticari araç ücreti%' then
+  if sqlerrm not like '%Büyük araç ücreti%' then                   -- 107: "Büyük araç"
     raise exception 'FAIL 147c: beklenmeyen hata (%)', sqlerrm;
   end if;
 end;
@@ -14086,7 +14086,7 @@ begin
   raise exception 'FAIL 158d: anlaşmalı bilete ticari eklendi';
 exception when others then
   if sqlerrm like 'FAIL%' then raise; end if;
-  if sqlerrm not like '%Ticari%' then raise exception 'FAIL 158d: beklenmeyen hata (%)', sqlerrm; end if;
+  if sqlerrm not like '%Büyük araç%' then raise exception 'FAIL 158d: beklenmeyen hata (%)', sqlerrm; end if;
 end;
 
 -- (e) Peşin biletinde ticari eklenir; yalnızca fark çıkışta alınır, peşin dokunulmaz.
@@ -14138,7 +14138,7 @@ begin
   raise exception 'FAIL 158g: abonmanlı bilete ticari eklendi';
 exception when others then
   if sqlerrm like 'FAIL%' then raise; end if;
-  if sqlerrm not like '%Ticari%' then raise exception 'FAIL 158g: beklenmeyen hata (%)', sqlerrm; end if;
+  if sqlerrm not like '%Büyük araç%' then raise exception 'FAIL 158g: beklenmeyen hata (%)', sqlerrm; end if;
 end;
 perform public.bilet_cikis_duzelt(v_bilet, true, false, 'NAKIT', 'Deneme 158g');
 perform pg_temp.logout();
@@ -14191,14 +14191,14 @@ begin
   raise exception 'FAIL 160: önizleme anlaşmalı bilete ticari ekledi';
 exception when others then
   if sqlerrm like 'FAIL%' then raise; end if;
-  if sqlerrm not like '%Ticari%' then raise exception 'FAIL 160: beklenmeyen hata (%)', sqlerrm; end if;
+  if sqlerrm not like '%Büyük araç%' then raise exception 'FAIL 160: beklenmeyen hata (%)', sqlerrm; end if;
 end;
 begin
   perform public.bilet_cikis_duzelt(v_bilet, true, true, 'NAKIT', 'Deneme 160');
   raise exception 'FAIL 160: anlaşmalı bilete yıkamayla birlikte ticari eklendi';
 exception when others then
   if sqlerrm like 'FAIL%' then raise; end if;
-  if sqlerrm not like '%Ticari%' then raise exception 'FAIL 160: beklenmeyen hata (%)', sqlerrm; end if;
+  if sqlerrm not like '%Büyük araç%' then raise exception 'FAIL 160: beklenmeyen hata (%)', sqlerrm; end if;
 end;
 perform pg_temp.logout();
 if (select ticari_kurus from public.biletler where id = v_bilet) is not null then
@@ -15906,6 +15906,701 @@ if v_txt is not null then
 end if;
 
 raise notice 'PASS 185: kartın Çıkış''ı kartın fotoğrafını ve yakın planını biletin çıkışına yazar (ödemeli, Ücretsiz, Sadece çıkış); fotoğrafsız kart hata vermez; kapanmış bilet sonra yine değişmez; eski karttan çıkışlar dolduruldu (106)';
+
+-- =====================================================================
+-- 186  Gişe listelerinin sırası: liste_sirasi (107)
+--     Sahip 02.12: İçeride ve Çıkanlar'da önce normal ve Sabit ücretli
+--     (birlikte, tarihe göre), sonra Misafir, en sonda Abonman. Çıkanlar
+--     sunucuda sayfalandığı için sıra sunucudan gelir: PostgREST hesaplı
+--     alanı `liste_sirasi(biletler)` ile `order=liste_sirasi.asc,...`.
+--     1 normal / Sabit ücretli (misafir_kurus > 0), 2 Misafir (0), 3 Abonman.
+--     Yalnızca authenticated çalıştırır (anon / service_role değil).
+-- =====================================================================
+if public.liste_sirasi(jsonb_populate_record(null::public.biletler, '{}'::jsonb)) <> 1 then
+  raise exception 'FAIL 186a: normal bilet 1 değil';
+end if;
+if public.liste_sirasi(jsonb_populate_record(null::public.biletler, '{"misafir_kurus": 5000}'::jsonb)) <> 1 then
+  raise exception 'FAIL 186b: Sabit ücretli bilet 1 değil (normalle birlikte olmalı)';
+end if;
+if public.liste_sirasi(jsonb_populate_record(null::public.biletler, '{"misafir_kurus": 0}'::jsonb)) <> 2 then
+  raise exception 'FAIL 186c: Misafir bilet 2 değil';
+end if;
+if public.liste_sirasi(jsonb_populate_record(null::public.biletler,
+     jsonb_build_object('abonman_id', gen_random_uuid()))) <> 3 then
+  raise exception 'FAIL 186d: Abonman bilet 3 değil';
+end if;
+if not has_function_privilege('authenticated', 'public.liste_sirasi(public.biletler)', 'execute')
+   or has_function_privilege('anon', 'public.liste_sirasi(public.biletler)', 'execute')
+   or has_function_privilege('service_role', 'public.liste_sirasi(public.biletler)', 'execute') then
+  raise exception 'FAIL 186e: liste_sirasi yalnızca authenticated''a açık olmalı';
+end if;
+-- (f) Personel'in kendi sorgusunda sıralamaya girer (PostgREST'in yaptığı).
+perform pg_temp.login(u_personel);
+perform b.id from public.biletler b order by public.liste_sirasi(b), b.cikis_at desc nulls last limit 1;
+perform pg_temp.logout();
+
+raise notice 'PASS 186: liste_sirasi — normal ve Sabit ücretli 1, Misafir 2, Abonman 3; yalnızca authenticated (107)';
+
+-- =====================================================================
+-- 187  "Ticari araç" artık "Büyük araç" (107)
+--     Sahip 02.12: her yerde Büyük araç. Kullanıcıya dönen sunucu
+--     mesajlarında da eski söz kalmaz (kolon/fonksiyon adları ticari kalır).
+-- =====================================================================
+select string_agg(p.proname, ', ') into v_txt
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+ where n.nspname = 'public' and p.prosrc ilike '%ticari araç%';
+if v_txt is not null then
+  raise exception 'FAIL 187: sunucu mesajında hâlâ "ticari araç" var: %', v_txt;
+end if;
+
+raise notice 'PASS 187: sunucu mesajlarında "ticari araç" kalmadı — Büyük araç (107)';
+
+-- =====================================================================
+-- 188  Otopark ücreti açılır / kapanır (108)
+--     Sahip 02.12: otopark ücreti yalnızca oto yıkama varken kaldırılır;
+--     Yönetici hemen kaldırır, Personel'inki Yönetici onayına gider (onay
+--     gelene kadar tam ücret). Kaldırılınca Büyük araç da gider, yalnızca
+--     yıkama ödenir. Yalnızca normal ve Sabit ücretli bilette.
+--     Bu blok kendi tarifesini kurar (yıkama 150, büyük araç 100) ve
+--     PASS 190'ın sonunda eskisine döner.
+-- =====================================================================
+perform pg_temp.login(u_yonetici);
+perform public.tarife_guncelle(0, 20000, 10000, 0, 50000, 'SURELI', 0, null, 15000, 10000);
+perform pg_temp.logout();
+
+-- (a) Yıkama yokken kaldırılamaz.
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ188OT1', gen_random_uuid());
+begin
+  perform public.bilet_otopark(v_bilet, false);
+  raise exception 'FAIL 188a: yıkamasız bilette otopark ücreti kaldırıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%oto yıkama%' then raise exception 'FAIL 188a: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+
+-- (b) Personel kaldırınca istek olur; ücret değişmez; iz ve Yöneticiye bildirim.
+perform public.bilet_yikama(v_bilet, true);
+v_txt := public.bilet_otopark(v_bilet, false);
+v_ucret := public.bilet_ucret_onizle(v_bilet);
+perform pg_temp.logout();
+select public.ucret_hesapla(giris_at, now(), tarife_id) into v_ucret2 from public.biletler where id = v_bilet;
+if v_txt is distinct from 'BEKLIYOR'
+   or not exists (select 1 from public.biletler
+                   where id = v_bilet and otopark_talebi_at is not null and otopark_talebi_by = u_personel
+                     and otopark_kapali_at is null and otopark_kapali_by is null) then
+  raise exception 'FAIL 188b: personelin kaldırması istek olarak yazılmadı (%)', v_txt;
+end if;
+if v_ucret is distinct from v_ucret2 + 15000 then
+  raise exception 'FAIL 188b: onay gelmeden ücret değişti (% / %)', v_ucret, v_ucret2 + 15000;
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'bilet_otopark_talebi' and row_id = v_bilet and actor = u_personel) then
+  raise exception 'FAIL 188b: istek audit_log''a yazılmadı';
+end if;
+if not exists (select 1 from public.notifications
+                where profile_id = u_yonetici and tur::text = 'OTOPARK_TALEBI' and link = '/sorunlu') then
+  raise exception 'FAIL 188b: Yöneticiye otopark isteği bildirimi gitmedi';
+end if;
+
+-- (c) Bekleyen isteğin üstüne ikinci istek yazılmaz; (d) kararı Personel veremez.
+perform pg_temp.login(u_personel);
+begin
+  perform public.bilet_otopark(v_bilet, false);
+  raise exception 'FAIL 188c: bekleyen isteğin üstüne ikinci istek yazıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%onay bekliyor%' then raise exception 'FAIL 188c: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+begin
+  perform public.bilet_otopark_onayla(v_bilet);
+  raise exception 'FAIL 188d: personel otopark isteğini onayladı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Yalnızca Yönetici%' then raise exception 'FAIL 188d: beklenmeyen hata (onayla): %', sqlerrm; end if;
+end;
+begin
+  perform public.bilet_otopark_reddet(v_bilet, null);
+  raise exception 'FAIL 188d: personel otopark isteğini reddetti';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Yalnızca Yönetici%' then raise exception 'FAIL 188d: beklenmeyen hata (reddet): %', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+-- (e) Ret: istek silinir, ücret yerinde; iz ve isteyene bildirim.
+perform pg_temp.login(u_yonetici);
+perform public.bilet_otopark_reddet(v_bilet, '  Yıkama yok  ');
+perform pg_temp.logout();
+if not exists (select 1 from public.biletler
+                where id = v_bilet and otopark_talebi_at is null and otopark_talebi_by is null
+                  and otopark_kapali_at is null) then
+  raise exception 'FAIL 188e: ret sonrası istek silinmedi ya da ücret kalktı';
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'bilet_otopark_ret' and row_id = v_bilet and actor = u_yonetici
+                  and detay->>'talep_eden' = u_personel::text and detay->>'ret_sebep' = 'Yıkama yok') then
+  raise exception 'FAIL 188e: ret audit_log''a doğru yazılmadı';
+end if;
+if not exists (select 1 from public.notifications
+                where profile_id = u_personel and tur::text = 'OTOPARK_KARAR') then
+  raise exception 'FAIL 188e: isteyene ret bildirimi gitmedi';
+end if;
+
+-- (f) Personel isteğini geri çeker: açmak isteği siler.
+perform pg_temp.login(u_personel);
+perform public.bilet_otopark(v_bilet, false);
+v_txt := public.bilet_otopark(v_bilet, true);
+perform pg_temp.logout();
+if v_txt is distinct from 'ACIK'
+   or exists (select 1 from public.biletler where id = v_bilet and (otopark_talebi_at is not null or otopark_kapali_at is not null)) then
+  raise exception 'FAIL 188f: geri çekilen istek silinmedi (%)', v_txt;
+end if;
+
+-- (g) Onay: ücret yalnızca yıkama; iz ve isteyene bildirim.
+perform pg_temp.login(u_personel);
+perform public.bilet_otopark(v_bilet, false);
+perform pg_temp.logout();
+perform pg_temp.login(u_yonetici);
+perform public.bilet_otopark_onayla(v_bilet);
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+v_ucret := public.bilet_ucret_onizle(v_bilet);
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.otopark_kapali_at is null or v_bt.otopark_kapali_by is distinct from u_yonetici
+   or v_bt.otopark_talebi_at is not null or v_ucret is distinct from 15000 then
+  raise exception 'FAIL 188g: onay sonrası otopark ücreti kalkmadı (ücret %)', v_ucret;
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'bilet_otopark_onay' and row_id = v_bilet and actor = u_yonetici
+                  and detay->>'talep_eden' = u_personel::text) then
+  raise exception 'FAIL 188g: onay audit_log''a yazılmadı';
+end if;
+if (select count(*) from public.notifications where profile_id = u_personel and tur::text = 'OTOPARK_KARAR') < 2 then
+  raise exception 'FAIL 188g: isteyene onay bildirimi gitmedi';
+end if;
+
+-- (h) Ücretsiz otoparkta süre aşımı kararı beklenmez.
+if public.bilet_asim_bekliyor(v_bt, now() + interval '30 hours') then
+  raise exception 'FAIL 188h: otopark ücreti kalkmış bilet süre aşımı kararı bekliyor';
+end if;
+
+-- (i) Çıkış yalnızca yıkamayı alır.
+perform pg_temp.login(u_personel);
+perform public.bilet_kapat(v_bilet, 'NAKIT');
+perform pg_temp.logout();
+if (select ucret_kurus from public.biletler where id = v_bilet) is distinct from 15000 then
+  raise exception 'FAIL 188i: otopark ücreti kalkmış bilet yalnızca yıkamayla kapanmadı (%)',
+    (select ucret_kurus from public.biletler where id = v_bilet);
+end if;
+
+-- (j) Yönetici hemen kaldırır; Büyük araç da gider.
+perform pg_temp.login(u_personel);
+v_bilet2 := public.bilet_ac('ZZ188OT2', gen_random_uuid());
+perform public.bilet_yikama(v_bilet2, true);
+perform public.bilet_ticari(v_bilet2, true);
+perform pg_temp.logout();
+perform pg_temp.login(u_yonetici);
+v_txt := public.bilet_otopark(v_bilet2, false);
+v_ucret := public.bilet_ucret_onizle(v_bilet2);
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet2;
+if v_txt is distinct from 'KAPALI' or v_bt.otopark_kapali_at is null or v_bt.ticari_kurus is not null
+   or v_ucret is distinct from 15000 then
+  raise exception 'FAIL 188j: Yönetici otopark ücretini kaldıramadı ya da Büyük araç kaldı (% / %)', v_txt, v_ucret;
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'bilet_otopark' and row_id = v_bilet2 and actor = u_yonetici) then
+  raise exception 'FAIL 188j: Yöneticinin kaldırması audit_log''a yazılmadı';
+end if;
+
+raise notice 'PASS 188: otopark ücreti yalnızca yıkamayla kalkar; Personel''inki istek (ücret değişmez), Yönetici onaylar ya da reddeder, isteyen geri çeker; Yöneticininki hemen, Büyük araç da gider; süre aşımı beklenmez (108)';
+
+-- =====================================================================
+-- 189  Otopark ücreti kurallarının bekçisi (108 biletler_otopark_guard)
+-- =====================================================================
+-- (a) Yıkama kalkınca otopark ücreti kendiliğinden geri gelir.
+perform pg_temp.login(u_personel);
+perform public.bilet_yikama(v_bilet2, false);
+v_ucret := public.bilet_ucret_onizle(v_bilet2);
+perform pg_temp.logout();
+select public.ucret_hesapla(giris_at, now(), tarife_id) into v_ucret2 from public.biletler where id = v_bilet2;
+if exists (select 1 from public.biletler where id = v_bilet2 and otopark_kapali_at is not null)
+   or v_ucret is distinct from v_ucret2 then
+  raise exception 'FAIL 189a: yıkama kalkınca otopark ücreti geri gelmedi (% / %)', v_ucret, v_ucret2;
+end if;
+
+-- (b) Ücret kalkmışken Büyük araç ve anlaşma reddedilir.
+perform pg_temp.login(u_personel);
+perform public.bilet_yikama(v_bilet2, true);
+perform pg_temp.logout();
+perform pg_temp.login(u_yonetici);
+perform public.bilet_otopark(v_bilet2, false);
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+begin
+  perform public.bilet_ticari(v_bilet2, true);
+  raise exception 'FAIL 189b: otopark ücreti kalkmışken Büyük araç eklendi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Otopark ücreti kaldırılmış%' then raise exception 'FAIL 189b: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+begin
+  perform public.bilet_anlasma(v_bilet2, 50000, 24);
+  raise exception 'FAIL 189b: otopark ücreti kalkmışken anlaşma yazıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Otopark ücreti kaldırılmış%' then raise exception 'FAIL 189b: beklenmeyen hata (anlaşma): %', sqlerrm; end if;
+end;
+
+-- (c) Bekleyen istekle çıkan bilet: istek düşer, tam ücret alınır.
+v_bilet := public.bilet_ac('ZZ189OT3', gen_random_uuid());
+perform public.bilet_yikama(v_bilet, true);
+perform public.bilet_otopark(v_bilet, false);
+perform public.bilet_kapat(v_bilet, 'NAKIT');
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.otopark_talebi_at is not null or v_bt.otopark_talebi_by is not null or v_bt.otopark_kapali_at is not null
+   or v_bt.ucret_kurus is distinct from public.ucret_hesapla(v_bt.giris_at, v_bt.cikis_at, v_bt.tarife_id) + 15000 then
+  raise exception 'FAIL 189c: çıkışta istek düşmedi ya da tam ücret alınmadı (%)', v_bt.ucret_kurus;
+end if;
+if not exists (select 1 from public.audit_log where action = 'bilet_otopark_talebi_dustu' and row_id = v_bilet) then
+  raise exception 'FAIL 189c: düşen istek audit_log''a yazılmadı';
+end if;
+
+-- (d) Misafir (0 TL) ve anlaşmalı bilette otopark anahtarı yok.
+perform pg_temp.login(u_yonetici);
+insert into public.misafirler (plaka, ucret_kurus) values ('ZZ189MS0', 0), ('ZZ189MS5', 3000);
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+v_bilet2 := public.bilet_ac('ZZ189MS0', gen_random_uuid());
+perform public.bilet_yikama(v_bilet2, true);
+begin
+  perform public.bilet_otopark(v_bilet2, false);
+  raise exception 'FAIL 189d: misafir biletinde otopark ücreti kaldırıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%otopark ücreti kaldırılamaz%' then raise exception 'FAIL 189d: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+v_bilet2 := public.bilet_ac('ZZ189AN1', gen_random_uuid());
+perform public.bilet_anlasma(v_bilet2, 50000, 24);
+perform public.bilet_yikama(v_bilet2, true);
+begin
+  perform public.bilet_otopark(v_bilet2, false);
+  raise exception 'FAIL 189d: anlaşmalı bilette otopark ücreti kaldırıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%otopark ücreti kaldırılamaz%' then raise exception 'FAIL 189d: beklenmeyen hata (anlaşma): %', sqlerrm; end if;
+end;
+
+-- (e) Sabit ücretli bilette kalkar: yalnızca yıkama.
+v_bilet2 := public.bilet_ac('ZZ189MS5', gen_random_uuid());
+perform public.bilet_yikama(v_bilet2, true);
+perform pg_temp.logout();
+perform pg_temp.login(u_yonetici);
+perform public.bilet_otopark(v_bilet2, false);
+v_ucret := public.bilet_ucret_onizle(v_bilet2);
+perform pg_temp.logout();
+if v_ucret is distinct from 15000 then
+  raise exception 'FAIL 189e: Sabit ücretli bilette otopark ücreti kalkmadı (%)', v_ucret;
+end if;
+
+-- (f) Puan kullanılmış bilette kaldırılamaz.
+perform pg_temp.login(u_personel);
+v_bilet2 := public.bilet_ac('ZZ189PN1', gen_random_uuid());
+perform public.bilet_yikama(v_bilet2, true);
+perform pg_temp.logout();
+update public.biletler set indirim_kurus = 1000 where id = v_bilet2;
+perform pg_temp.login(u_yonetici);
+begin
+  perform public.bilet_otopark(v_bilet2, false);
+  raise exception 'FAIL 189f: puanlı bilette otopark ücreti kaldırıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%puan%' then raise exception 'FAIL 189f: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+-- (g) Kapanmış, otopark ücreti kalkmış bilette Çıkışı düzelt yıkamayı çıkaramaz, Büyük araç ekleyemez.
+perform pg_temp.login(u_personel);
+v_bilet2 := public.bilet_ac('ZZ189DZ1', gen_random_uuid());
+perform public.bilet_yikama(v_bilet2, true);
+perform pg_temp.logout();
+perform pg_temp.login(u_yonetici);
+perform public.bilet_otopark(v_bilet2, false);
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+perform public.bilet_kapat(v_bilet2, 'NAKIT');
+begin
+  perform public.bilet_cikis_duzelt(v_bilet2, false, false, 'NAKIT', 'Deneme 189g');
+  raise exception 'FAIL 189g: kapanmış bilette yıkama çıkarıldı, otopark ücreti kayboldu';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Otopark ücreti kaldırılmış%' then raise exception 'FAIL 189g: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+begin
+  perform public.bilet_cikis_duzelt(v_bilet2, true, true, 'NAKIT', 'Deneme 189g');
+  raise exception 'FAIL 189g: kapanmış, otopark ücreti kalkmış bilete Büyük araç eklendi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Otopark ücreti kaldırılmış%' then raise exception 'FAIL 189g: beklenmeyen hata (büyük araç): %', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+-- (h) Onaysız kullanıcı hiçbir şey yapamaz.
+perform pg_temp.login(u_pending);
+begin
+  perform public.bilet_otopark(v_bilet2, true);
+  raise exception 'FAIL 189h: PENDING kullanıcı bilet_otopark çağırdı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+perform pg_temp.logout();
+
+raise notice 'PASS 189: yıkama kalkınca otopark ücreti geri gelir; ücret kalkmışken Büyük araç ve anlaşma reddedilir; çıkışta bekleyen istek düşer; Misafir ve anlaşmalıda yok, Sabit ücretlide var; puanlıda yok; kapanmış bilette düzeltme ücreti kaybettiremez (108)';
+
+-- =====================================================================
+-- 190  Otopark ücreti fonksiyonlarının yetkileri (108)
+-- =====================================================================
+foreach v_txt in array array['public.bilet_otopark(uuid, boolean)',
+                             'public.bilet_otopark_onayla(uuid)',
+                             'public.bilet_otopark_reddet(uuid, text)'] loop
+  if not has_function_privilege('authenticated', v_txt, 'execute')
+     or has_function_privilege('anon', v_txt, 'execute')
+     or has_function_privilege('service_role', v_txt, 'execute') then
+    raise exception 'FAIL 190: % yalnızca authenticated''a açık olmalı', v_txt;
+  end if;
+end loop;
+foreach v_txt in array array['public.biletler_otopark_guard()', 'public.bilet_otopark_talebi_temizle()'] loop
+  if has_function_privilege('authenticated', v_txt, 'execute')
+     or has_function_privilege('anon', v_txt, 'execute')
+     or has_function_privilege('service_role', v_txt, 'execute') then
+    raise exception 'FAIL 190: % kimseye açık olmamalı', v_txt;
+  end if;
+end loop;
+
+perform pg_temp.login(u_yonetici);
+perform public.tarife_guncelle(v_tr.ucretsiz_dakika, v_tr.ilk_saat_kurus, v_tr.sonraki_saat_kurus,
+  v_tr.gunluk_tavan_kurus, v_tr.kayip_bilet_kurus, v_tr.tur, v_tr.sabit_kurus, v_tr.kademeler,
+  v_tr.yikama_kurus, v_tr.ticari_kurus);
+perform pg_temp.logout();
+
+raise notice 'PASS 190: bilet_otopark, onayla, reddet yalnızca authenticated; bekçi fonksiyonları kimseye açık değil (108)';
+
+-- =====================================================================
+-- 191  "Sabit fiyatlı veya misafir" isteği (109)
+--     Sahip 02.12: Tahsilat'tan bir araç Sabit fiyatlı (ücret + sebep) ya
+--     da Misafir (sebep) yapılır. Personel'inki Yönetici onayına gider
+--     (onay gelene kadar tam ücret); onaylanınca bilet o fiyata geçer ve
+--     plaka Misafirler listesine eklenir. Anlaşma, Büyük araç ve otopark
+--     anahtarı gider, oto yıkama kalır. Peşin ödenmiş ya da puanlı bilet
+--     isteyemez. Bu blok kendi tarifesini kurar (yıkama 150, büyük araç
+--     100) ve PASS 193'ün sonunda eskisine döner.
+-- =====================================================================
+perform pg_temp.login(u_yonetici);
+perform public.tarife_guncelle(0, 20000, 10000, 0, 50000, 'SURELI', 0, null, 15000, 10000);
+perform pg_temp.logout();
+insert into public.misafirler (plaka, ucret_kurus) values ('ZZ191MS0', 0);
+insert into public.abonmanlar (plaka, musteri_ad, baslangic, bitis, ucret_kurus)
+values ('ZZ191AB1', 'Smoke 191', (now() at time zone 'Europe/Istanbul')::date - 1,
+        (now() at time zone 'Europe/Istanbul')::date + 30, 0);
+
+-- (a) Personel isteği: bilet değişmez, istek yazılır, iz ve Yöneticiye bildirim.
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ191MS1', gen_random_uuid());
+perform public.bilet_yikama(v_bilet, true);
+perform public.bilet_ticari(v_bilet, true);
+v_ucret := public.bilet_ucret_onizle(v_bilet);
+v_txt := public.bilet_misafir_iste(v_bilet, 5000, '  Komşu esnaf  ');
+v_ucret2 := public.bilet_ucret_onizle(v_bilet);
+perform pg_temp.logout();
+if v_txt is distinct from 'BEKLIYOR'
+   or not exists (select 1 from public.biletler
+                   where id = v_bilet and misafir_kurus is null
+                     and misafir_talebi_at is not null and misafir_talebi_by = u_personel
+                     and misafir_talebi_kurus = 5000 and misafir_talebi_sebep = 'Komşu esnaf') then
+  raise exception 'FAIL 191a: personelin isteği yazılmadı ya da bilet değişti (%)', v_txt;
+end if;
+if v_ucret2 is distinct from v_ucret then
+  raise exception 'FAIL 191a: onay gelmeden ücret değişti (% / %)', v_ucret, v_ucret2;
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'bilet_misafir_talebi' and row_id = v_bilet and actor = u_personel) then
+  raise exception 'FAIL 191a: istek audit_log''a yazılmadı';
+end if;
+if not exists (select 1 from public.notifications
+                where profile_id = u_yonetici and tur::text = 'MISAFIR_TALEBI' and link = '/sorunlu') then
+  raise exception 'FAIL 191a: Yöneticiye misafir isteği bildirimi gitmedi';
+end if;
+
+-- (b) İkinci istek reddedilir.
+perform pg_temp.login(u_personel);
+begin
+  perform public.bilet_misafir_iste(v_bilet, 0, 'tekrar');
+  raise exception 'FAIL 191b: ikinci istek kabul edildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%onay bekliyor%' then raise exception 'FAIL 191b: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+
+-- (c) Geçersiz istekler.
+v_bilet2 := public.bilet_ac('ZZ191NR1', gen_random_uuid());
+begin
+  perform public.bilet_misafir_iste(v_bilet2, 5000, '   ');
+  raise exception 'FAIL 191c: sebepsiz istek kabul edildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Sebep%' then raise exception 'FAIL 191c: beklenmeyen hata (sebep): %', sqlerrm; end if;
+end;
+begin
+  perform public.bilet_misafir_iste(v_bilet2, -1, 'eksi');
+  raise exception 'FAIL 191c: eksi ücret kabul edildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%ücret%' then raise exception 'FAIL 191c: beklenmeyen hata (eksi): %', sqlerrm; end if;
+end;
+v_bilet2 := public.bilet_ac('ZZ191AB1', gen_random_uuid());
+begin
+  perform public.bilet_misafir_iste(v_bilet2, 0, 'abonman');
+  raise exception 'FAIL 191c: abonman araç misafir yapıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Abonman%' then raise exception 'FAIL 191c: beklenmeyen hata (abonman): %', sqlerrm; end if;
+end;
+v_bilet2 := public.bilet_ac('ZZ191MS0', gen_random_uuid());
+begin
+  perform public.bilet_misafir_iste(v_bilet2, 5000, 'zaten');
+  raise exception 'FAIL 191c: zaten misafir olan bilette istek kabul edildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%zaten%' then raise exception 'FAIL 191c: beklenmeyen hata (misafir): %', sqlerrm; end if;
+end;
+v_bilet2 := public.bilet_ac('ZZ191PS1', gen_random_uuid());
+perform public.giris_fisi_bas(v_bilet2, 'PESIN', 240, null, null, false, false, true, 'NAKIT');
+begin
+  perform public.bilet_misafir_iste(v_bilet2, 0, 'peşin');
+  raise exception 'FAIL 191c: peşin ödenmiş bilette istek kabul edildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Peşin%' then raise exception 'FAIL 191c: beklenmeyen hata (peşin): %', sqlerrm; end if;
+end;
+v_bilet2 := public.bilet_ac('ZZ191PN1', gen_random_uuid());
+perform pg_temp.logout();
+update public.biletler set indirim_kurus = 1000 where id = v_bilet2;
+perform pg_temp.login(u_personel);
+begin
+  perform public.bilet_misafir_iste(v_bilet2, 0, 'puan');
+  raise exception 'FAIL 191c: puanlı bilette istek kabul edildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%puan%' then raise exception 'FAIL 191c: beklenmeyen hata (puan): %', sqlerrm; end if;
+end;
+
+-- (d) Personel karar veremez.
+begin
+  perform public.bilet_misafir_onayla(v_bilet);
+  raise exception 'FAIL 191d: Personel misafir isteğini onayladı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Yalnızca Yönetici%' then raise exception 'FAIL 191d: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+begin
+  perform public.bilet_misafir_reddet(v_bilet, null);
+  raise exception 'FAIL 191d: Personel misafir isteğini reddetti';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Yalnızca Yönetici%' then raise exception 'FAIL 191d: beklenmeyen hata (ret): %', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+raise notice 'PASS 191: Personel''in Sabit fiyatlı / Misafir isteği bileti değiştirmez, iz ve bildirim bırakır; ikinci istek, sebepsiz, eksi ücret, abonman, zaten misafir, peşin ve puanlı bilet reddedilir; Personel karar veremez (109)';
+
+-- =====================================================================
+-- 192  Misafir isteğinin kararı ve uygulanışı (109)
+-- =====================================================================
+-- (a) Ret: istek kalkar, bilet aynı kalır, listeye eklenmez; iz ve bildirim.
+perform pg_temp.login(u_yonetici);
+perform public.bilet_misafir_reddet(v_bilet, ' Tanımıyoruz ');
+perform pg_temp.logout();
+if not exists (select 1 from public.biletler
+                where id = v_bilet and misafir_kurus is null and misafir_talebi_at is null
+                  and misafir_talebi_by is null and misafir_talebi_kurus is null and misafir_talebi_sebep is null)
+   or exists (select 1 from public.misafirler where plaka = 'ZZ191MS1') then
+  raise exception 'FAIL 192a: ret isteği temizlemedi ya da bileti değiştirdi';
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'bilet_misafir_ret' and row_id = v_bilet and actor = u_yonetici
+                  and detay->>'ret_sebep' = 'Tanımıyoruz' and (detay->>'kurus')::integer = 5000) then
+  raise exception 'FAIL 192a: ret audit_log''a yazılmadı';
+end if;
+if not exists (select 1 from public.notifications where profile_id = u_personel and tur::text = 'MISAFIR_KARAR') then
+  raise exception 'FAIL 192a: isteyene ret bildirimi gitmedi';
+end if;
+
+-- (b) Personel isteğini geri çeker.
+perform pg_temp.login(u_personel);
+perform public.bilet_misafir_iste(v_bilet, 0, 'geri çekilecek');
+perform public.bilet_misafir_geri_al(v_bilet);
+perform pg_temp.logout();
+if exists (select 1 from public.biletler where id = v_bilet and misafir_talebi_at is not null) then
+  raise exception 'FAIL 192b: geri çekilen istek durdu';
+end if;
+if not exists (select 1 from public.audit_log where action = 'bilet_misafir_talebi_geri' and row_id = v_bilet) then
+  raise exception 'FAIL 192b: geri çekme audit_log''a yazılmadı';
+end if;
+
+-- (c) Onay: bilet 50 TL Sabit fiyatlı olur, Büyük araç gider, yıkama kalır;
+--     plaka Misafirler listesine girer.
+perform pg_temp.login(u_personel);
+perform public.bilet_misafir_iste(v_bilet, 5000, 'Komşu esnaf');
+perform pg_temp.logout();
+perform pg_temp.login(u_yonetici);
+perform public.bilet_misafir_onayla(v_bilet);
+v_ucret := public.bilet_ucret_onizle(v_bilet);
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.misafir_kurus is distinct from 5000 or v_bt.ticari_kurus is not null
+   or v_bt.yikama_kurus is distinct from 15000 or v_bt.misafir_talebi_at is not null then
+  raise exception 'FAIL 192c: onay bileti doğru değiştirmedi (misafir %, ticari %, yıkama %)',
+    v_bt.misafir_kurus, v_bt.ticari_kurus, v_bt.yikama_kurus;
+end if;
+if v_ucret is distinct from 20000 then
+  raise exception 'FAIL 192c: onaydan sonra ücret sabit + yıkama değil (%)', v_ucret;
+end if;
+if not exists (select 1 from public.misafirler
+                where plaka = 'ZZ191MS1' and ucret_kurus = 5000 and notlar = 'Komşu esnaf') then
+  raise exception 'FAIL 192c: plaka Misafirler listesine eklenmedi';
+end if;
+if not exists (select 1 from public.audit_log
+                where action = 'bilet_misafir_onay' and row_id = v_bilet and actor = u_yonetici
+                  and (detay->>'talep_eden')::uuid = u_personel and (detay->>'kurus')::integer = 5000) then
+  raise exception 'FAIL 192c: onay audit_log''a yazılmadı';
+end if;
+if (select count(*) from public.notifications where profile_id = u_personel and tur::text = 'MISAFIR_KARAR') < 2 then
+  raise exception 'FAIL 192c: isteyene onay bildirimi gitmedi';
+end if;
+-- Misafir olduktan sonra Büyük araç eklenemez (097 bekçisi).
+perform pg_temp.login(u_personel);
+begin
+  perform public.bilet_ticari(v_bilet, true);
+  raise exception 'FAIL 192c: misafir bilete Büyük araç eklendi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+perform pg_temp.logout();
+
+-- (d) Yönetici hemen uygular: anlaşmalı bilet Misafir (0) olur, anlaşma gider.
+perform pg_temp.login(u_yonetici);
+v_bilet2 := public.bilet_ac('ZZ192AN1', gen_random_uuid());
+perform public.bilet_anlasma(v_bilet2, 50000, 24);
+perform public.bilet_yikama(v_bilet2, true);
+v_txt := public.bilet_misafir_iste(v_bilet2, 0, 'Belediye aracı');
+v_ucret := public.bilet_ucret_onizle(v_bilet2);
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet2;
+if v_txt is distinct from 'UYGULANDI' or v_bt.misafir_kurus is distinct from 0
+   or v_bt.anlasma_kurus is not null or v_bt.anlasma_bitis is not null or v_bt.giris_modu is not null
+   or v_ucret is distinct from 15000 then
+  raise exception 'FAIL 192d: Yöneticinin uygulaması yanlış (%, misafir %, anlaşma %, ücret %)',
+    v_txt, v_bt.misafir_kurus, v_bt.anlasma_kurus, v_ucret;
+end if;
+if not exists (select 1 from public.misafirler where plaka = 'ZZ192AN1' and ucret_kurus = 0)
+   or not exists (select 1 from public.audit_log where action = 'bilet_misafir' and row_id = v_bilet2) then
+  raise exception 'FAIL 192d: Yöneticinin uygulaması listeye ya da audit_log''a yazılmadı';
+end if;
+
+-- (e) Otopark ücreti kalkmış bilet: anahtar gider, sabit fiyat + yıkama.
+perform pg_temp.login(u_yonetici);
+v_bilet2 := public.bilet_ac('ZZ192OT1', gen_random_uuid());
+perform public.bilet_yikama(v_bilet2, true);
+perform public.bilet_otopark(v_bilet2, false);
+perform public.bilet_misafir_iste(v_bilet2, 3000, 'Komşu');
+v_ucret := public.bilet_ucret_onizle(v_bilet2);
+perform pg_temp.logout();
+if exists (select 1 from public.biletler where id = v_bilet2 and (otopark_kapali_at is not null or misafir_kurus is distinct from 3000))
+   or v_ucret is distinct from 18000 then
+  raise exception 'FAIL 192e: otopark ücreti kalkmış bilet yanlış (%)', v_ucret;
+end if;
+
+-- (f) Listede zaten olan plaka: ücret ve not güncellenir, ad korunur.
+perform pg_temp.login(u_personel);
+v_bilet2 := public.bilet_ac('ZZ192UP1', gen_random_uuid());
+perform pg_temp.logout();
+insert into public.misafirler (plaka, musteri_ad, ucret_kurus, notlar) values ('ZZ192UP1', 'Eski Ad', 9000, 'eski not');
+perform pg_temp.login(u_yonetici);
+perform public.bilet_misafir_iste(v_bilet2, 4000, 'yeni not');
+perform pg_temp.logout();
+if not exists (select 1 from public.misafirler
+                where plaka = 'ZZ192UP1' and ucret_kurus = 4000 and notlar = 'yeni not' and musteri_ad = 'Eski Ad') then
+  raise exception 'FAIL 192f: listedeki misafir doğru güncellenmedi';
+end if;
+
+-- (g) Bekleyen istekle çıkan bilet: istek düşer, tam ücret alınır.
+perform pg_temp.login(u_personel);
+v_bilet2 := public.bilet_ac('ZZ192CK1', gen_random_uuid());
+perform public.bilet_misafir_iste(v_bilet2, 0, 'çıkacak');
+perform public.bilet_kapat(v_bilet2, 'NAKIT');
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet2;
+if v_bt.misafir_talebi_at is not null or v_bt.misafir_talebi_by is not null or v_bt.misafir_kurus is not null
+   or v_bt.ucret_kurus is distinct from public.ucret_hesapla(v_bt.giris_at, v_bt.cikis_at, v_bt.tarife_id) then
+  raise exception 'FAIL 192g: çıkışta istek düşmedi ya da tam ücret alınmadı (%)', v_bt.ucret_kurus;
+end if;
+if not exists (select 1 from public.audit_log where action = 'bilet_misafir_talebi_dustu' and row_id = v_bilet2) then
+  raise exception 'FAIL 192g: düşen istek audit_log''a yazılmadı';
+end if;
+
+-- (h) Misafir ücreti başka hiçbir yoldan bilete yazılamaz.
+v_islem := (select id from public.biletler where plaka = 'ZZ191NR1' and durum = 'ACIK');
+begin
+  update public.biletler set misafir_kurus = 100 where id = v_islem;
+  raise exception 'FAIL 192h: misafir ücreti doğrudan yazıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%değiştirilemez%' then raise exception 'FAIL 192h: beklenmeyen hata (%)', sqlerrm; end if;
+end;
+
+raise notice 'PASS 192: ret, geri çekme, onay (sabit fiyat + yıkama, Büyük araç gider, plaka listeye girer); Yönetici hemen uygular (anlaşma ve otopark anahtarı gider); listedeki plaka güncellenir; çıkışta istek düşer; misafir ücreti başka yoldan yazılamaz (109)';
+
+-- =====================================================================
+-- 193  Misafir isteği yetkileri (109)
+-- =====================================================================
+foreach v_txt in array array['public.bilet_misafir_iste(uuid, integer, text)',
+                             'public.bilet_misafir_geri_al(uuid)',
+                             'public.bilet_misafir_onayla(uuid)',
+                             'public.bilet_misafir_reddet(uuid, text)'] loop
+  if not has_function_privilege('authenticated', v_txt, 'execute')
+     or has_function_privilege('anon', v_txt, 'execute')
+     or has_function_privilege('service_role', v_txt, 'execute') then
+    raise exception 'FAIL 193: % yalnızca authenticated''a açık olmalı', v_txt;
+  end if;
+end loop;
+foreach v_txt in array array['public.bilet_misafir_uygula(uuid, integer, text, uuid)',
+                             'public.bilet_misafir_talebi_temizle()'] loop
+  if has_function_privilege('authenticated', v_txt, 'execute')
+     or has_function_privilege('anon', v_txt, 'execute')
+     or has_function_privilege('service_role', v_txt, 'execute') then
+    raise exception 'FAIL 193: % kimseye açık olmamalı', v_txt;
+  end if;
+end loop;
+
+perform pg_temp.login(u_pending);
+begin
+  perform public.bilet_misafir_iste(v_bilet, 0, 'pending');
+  raise exception 'FAIL 193: PENDING kullanıcı misafir isteği gönderdi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+perform pg_temp.logout();
+
+perform pg_temp.login(u_yonetici);
+perform public.tarife_guncelle(v_tr.ucretsiz_dakika, v_tr.ilk_saat_kurus, v_tr.sonraki_saat_kurus,
+  v_tr.gunluk_tavan_kurus, v_tr.kayip_bilet_kurus, v_tr.tur, v_tr.sabit_kurus, v_tr.kademeler,
+  v_tr.yikama_kurus, v_tr.ticari_kurus);
+perform pg_temp.logout();
+
+raise notice 'PASS 193: misafir isteği fonksiyonları yalnızca authenticated, iç fonksiyonlar kimseye açık değil; PENDING gönderemez (109)';
 
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';

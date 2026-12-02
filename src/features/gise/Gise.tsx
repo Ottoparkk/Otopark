@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useEkranDurumu } from '../../lib/useEkranDurumu'
 import { useLocation, useNavigate } from 'react-router'
 import { BrandPanel, OranCubugu, ScreenHeader } from '../../components/ui/primitives'
@@ -12,6 +12,8 @@ import { isYonetici } from '../../lib/rbac'
 import { DonemSecici, MenuKart, useDonem } from '../yonetim/components'
 import { useDonemAralik, useRaporOzet } from '../finans/api'
 import { useAcikIstisnaSayisi } from '../istisna/api'
+import { useIptalTalepleri } from '../finans/api'
+import { useMisafirTalepleri, useOtoparkTalepleri } from '../sorunlu/api'
 import { cikisAramasi } from './cikisLink'
 import { formatTL } from '../../lib/money'
 import {
@@ -383,7 +385,10 @@ export default function Gise() {
         />
       </div>
 
-      <GirisFab onClick={() => navigate('/gise/giris')} />
+      <AltDugmeler
+        sorunlu={yonetici ? <SorunluDugmesi onClick={() => navigate('/sorunlu')} /> : null}
+        onGiris={() => navigate('/gise/giris')}
+      />
     </div>
   )
 }
@@ -470,14 +475,31 @@ function ParkYerleriBolumu() {
 }
 
 /**
+ * The floating buttons: "Sorunlu olaylar" (Yönetici only, owner 02.12)
+ * bottom left, the entry button bottom right.
+ *
+ * They clear the bottom nav (65 px, AppShell.tsx — FloatingBar uses the same
+ * figure) by 19 px plus the home indicator, and drop to a normal margin from
+ * `md` up where the nav moves to the top of the screen. Both fit at 360 px.
+ */
+function AltDugmeler({ sorunlu, onGiris }: { sorunlu: ReactNode; onGiris: () => void }) {
+  return (
+    <>
+      {sorunlu && (
+        <div className="fixed left-5 bottom-[calc(84px+env(safe-area-inset-bottom))] z-30 md:bottom-8">{sorunlu}</div>
+      )}
+      <div className="fixed right-5 bottom-[calc(84px+env(safe-area-inset-bottom))] z-30 md:bottom-8">
+        <GirisFab onClick={onGiris} />
+      </div>
+    </>
+  )
+}
+
+/**
  * The floating entry button.
  *
  * Labelled, not a bare "+": an operator at a barrier should not have to
  * remember what the plus does, and there is room for one word.
- *
- * It clears the bottom nav (65 px, AppShell.tsx — FloatingBar uses the same
- * figure) by 19 px plus the home indicator, and drops to a
- * normal margin from `md` up where the nav moves to the top of the screen.
  */
 function GirisFab({ onClick }: { onClick: () => void }) {
   return (
@@ -485,7 +507,6 @@ function GirisFab({ onClick }: { onClick: () => void }) {
       type="button"
       onClick={onClick}
       className={[
-        'fixed right-5 bottom-[calc(84px+env(safe-area-inset-bottom))] z-30 md:bottom-8',
         'flex min-h-[56px] items-center gap-2 rounded-chip px-5',
         'bg-accent text-lead font-semibold text-accent-ink shadow-raised',
         'transition-transform duration-100 active:scale-[0.97]',
@@ -493,6 +514,37 @@ function GirisFab({ onClick }: { onClick: () => void }) {
     >
       <IconArti size={22} />
       Giriş
+    </button>
+  )
+}
+
+/**
+ * Sorunlu olaylar (108, 109): what waits for the Yönetici — Bilet iptali,
+ * Otopark ücreti and Misafir / Sabit fiyatlı requests — with how many. Mounted only for the Yönetici, so
+ * a Personel's screen never runs these queries.
+ */
+function SorunluDugmesi({ onClick }: { onClick: () => void }) {
+  const iptal = useIptalTalepleri()
+  const otopark = useOtoparkTalepleri()
+  const misafir = useMisafirTalepleri()
+  const adet = (iptal.data?.length ?? 0) + (otopark.data?.length ?? 0) + (misafir.data?.length ?? 0)
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={adet > 0 ? `Sorunlu olaylar, ${adet} bekliyor` : 'Sorunlu olaylar'}
+      className={[
+        'flex min-h-[56px] items-center gap-2 rounded-chip border border-border bg-surface px-4',
+        'text-body font-semibold text-ink shadow-raised',
+        'transition-transform duration-100 active:scale-[0.97]',
+      ].join(' ')}
+    >
+      Sorunlu olaylar
+      {adet > 0 && (
+        <span className="min-w-6 rounded-chip bg-danger-soft px-2 py-0.5 text-center text-label font-semibold text-danger tnum">
+          {adet}
+        </span>
+      )}
     </button>
   )
 }

@@ -88,7 +88,9 @@ export function cikanlar(s: Sunucu, f: { gte: string; lt: string; odeme: OdemeFi
   if (f.odeme === 'ALINDI') sorgu += '&tahsil_kurus=gt.0'
   if (f.odeme === 'ALINMADI') sorgu += '&tahsil_kurus=eq.0'
   if (f.q) sorgu += `&plaka=ilike.*${encodeURIComponent(f.q)}*`
-  sorgu += `&order=cikis_at.desc,id.desc&limit=${CIKAN_SAYFA}&offset=${f.sayfa * CIKAN_SAYFA}`
+  // 107 (owner 02.12): normal and Sabit ücretli first, then Misafir, then
+  // Abonman — the main app's order, from the server since the list is paged.
+  sorgu += `&order=liste_sirasi.asc,cikis_at.desc,id.desc&limit=${CIKAN_SAYFA}&offset=${f.sayfa * CIKAN_SAYFA}`
   return s.sec<CikanBilet>('biletler', sorgu)
 }
 
@@ -243,6 +245,30 @@ export async function yikama(s: Sunucu, id: string, acik: boolean): Promise<void
 /** 093: the server refuses it on an abonman or an anlaşma (owner 29.11). */
 export async function ticari(s: Sunucu, id: string, acik: boolean): Promise<void> {
   await s.rpc('bilet_ticari', { p_bilet_id: id, p_acik: acik })
+}
+
+/**
+ * 108: the Otopark switch (owner 02.12). Off only with a wash; a Yönetici's
+ * off applies at once, a Personel's waits for approval. The server returns
+ * KAPALI / BEKLIYOR / ACIK.
+ */
+export async function otopark(s: Sunucu, id: string, acik: boolean): Promise<string | null> {
+  return s.rpc<string | null>('bilet_otopark', { p_bilet_id: id, p_acik: acik })
+}
+
+/**
+ * 109: "Sabit fiyatlı veya misafir" (owner 02.12). kurus 0 = Misafir, > 0 =
+ * Sabit fiyatlı; a reason is required. A Yönetici's applies at once
+ * (UYGULANDI), a Personel's waits in Sorunlu olaylar (BEKLIYOR).
+ */
+export async function misafirIste(s: Sunucu, id: string, kurus: number, sebep: string): Promise<string | null> {
+  if (!Number.isInteger(kurus) || kurus < 0) throw new Error('Geçerli bir ücret yazın.')
+  if (!sebep.trim()) throw new Error('Sebep yazın.')
+  return s.rpc<string | null>('bilet_misafir_iste', { p_bilet_id: id, p_kurus: kurus, p_sebep: sebep.trim() })
+}
+
+export async function misafirGeriAl(s: Sunucu, id: string): Promise<void> {
+  await s.rpc('bilet_misafir_geri_al', { p_bilet_id: id })
 }
 
 export async function anlasma(s: Sunucu, id: string, kurus: number, saat: number): Promise<void> {

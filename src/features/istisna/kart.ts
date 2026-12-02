@@ -2,7 +2,7 @@
 // what-to-do line, the plate the field starts with, which buttons show, which
 // tab the card is in and who did what. Type-only imports, so
 // `node tests/istisna.check.mjs` can run this file directly.
-import type { Istisna, IstisnaTur } from '../../lib/types'
+import type { Istisna, IstisnaTur, KameraYon } from '../../lib/types'
 import type { KimSatiri } from '../../lib/kimYapti'
 
 /**
@@ -218,4 +218,13 @@ export function kimSatirlari(i: Istisna, ad: string | null): KimSatiri[] {
 export function kapatSebebi(metin: string): string | null {
   const s = metin.trim()
   return s === '' ? null : s
+}
+
+/**
+ * 109 (owner 02.12): the lane in a card's top line. A single-gate camera
+ * (ORTAK) says nothing — "Tek kapı" confused staff; a two-lane site still
+ * says Giriş / Çıkış. Yönetim › Kameralar keeps the setting's own name.
+ */
+export function kartYonEtiketi(yon: KameraYon): string | null {
+  return yon === 'GIRIS' ? 'Giriş' : yon === 'CIKIS' ? 'Çıkış' : null
 }

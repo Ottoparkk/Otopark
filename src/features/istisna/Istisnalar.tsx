@@ -38,12 +38,13 @@ import { formatGoreceli } from '../../lib/dates'
 import { formatSure, dakikaFarki } from '../../lib/sure'
 import { rpcErrorText } from '../../lib/errors'
 import { IconCop, IconTik } from '../../components/ui/icons'
-import { KAMERA_YON_ETIKET, type Istisna } from '../../lib/types'
+import type { Istisna } from '../../lib/types'
 import {
   aciklama,
   baslangicPlakasi,
   eylemler,
   kapatSebebi,
+  kartYonEtiketi,
   kimSatirlari,
   kisaDurum,
   sekme as sekmesi,
@@ -390,7 +391,7 @@ function IstisnaKart({
         // Wraps rather than truncates: a long delay ("· 14 sa 50 dk
         // gecikmeli") is the billing signal and must not be cut off.
         <p className="text-label leading-snug text-faint">
-          {KAMERA_YON_ETIKET[i.yon]} · {formatGoreceli(i.kaynak_zaman ?? i.alindi_zaman)}
+          {[kartYonEtiketi(i.yon), formatGoreceli(i.kaynak_zaman ?? i.alindi_zaman)].filter(Boolean).join(' · ')}
           {gecikmeDk >= 2 ? ` · ${formatSure(gecikmeDk)} gecikmeli` : ''}
         </p>
       }

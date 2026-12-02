@@ -6,6 +6,7 @@
 // Gerçek dosyayı içe aktarır; dosya yalnızca `import type` kullanır ki Node
 // onu doğrudan çalıştırabilsin.
 import * as kart from '../src/features/istisna/kart.ts'
+import { readFileSync } from 'node:fs'
 import {
   okumaBilgisi,
   kisaDurum,
@@ -269,6 +270,16 @@ esit('reddedildi: plaka alanı okunan plakayla', baslangicPlakasi(RED()), '34ABC
 esit('kapat sebebi: boş', kart.kapatSebebi(''), null)
 esit('kapat sebebi: yalnızca boşluk', kart.kapatSebebi('   \n '), null)
 esit('kapat sebebi: kırpılır', kart.kapatSebebi('  Polis aracı, park etmedi  '), 'Polis aracı, park etmedi')
+
+// 109 (owner 02.12): no "Tek kapı" on the cards — a single-gate card shows
+// only its time; a two-lane site still says which lane.
+esit('yön: tek kapı → yok', kart.kartYonEtiketi('ORTAK'), null)
+esit('yön: giriş', kart.kartYonEtiketi('GIRIS'), 'Giriş')
+esit('yön: çıkış', kart.kartYonEtiketi('CIKIS'), 'Çıkış')
+for (const f of ['src/features/istisna/Istisnalar.tsx', 'terminal/src/ekranlar/Istisnalar.tsx']) {
+  const kod = readFileSync(new URL('../' + f, import.meta.url), 'utf8')
+  esit(f + ': KAMERA_YON_ETIKET yok', /KAMERA_YON_ETIKET/.test(kod), false)
+}
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

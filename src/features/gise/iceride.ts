@@ -36,6 +36,37 @@ export function icerideGorunen<T>(
 }
 
 /**
+ * The Gişe lists' groups (owner 02.12): 1 = normal and Sabit ücretli
+ * together, always on top; 2 = Misafir (a guest with a 0 ₺ price); 3 =
+ * Abonman. The server's `liste_sirasi` (107) is the same rule, for the paged
+ * Çıkanlar list.
+ */
+export function listeGrubu(b: { abonman_id?: string | null; misafir_kurus?: number | null }): 1 | 2 | 3 {
+  if (b.abonman_id) return 3
+  return b.misafir_kurus === 0 ? 2 : 1
+}
+
+/**
+ * A copy sorted by group, then by `tarih` newest first (a missing date last
+ * in its group), then by id descending, like the server's `id desc` tie-break.
+ */
+export function grupluSirala<T extends { id: string; abonman_id?: string | null; misafir_kurus?: number | null }>(
+  liste: readonly T[],
+  tarih: (b: T) => string | null | undefined,
+): T[] {
+  const zaman = (b: T) => {
+    const t = tarih(b)
+    return t ? Date.parse(t) : Number.NEGATIVE_INFINITY
+  }
+  return [...liste].sort(
+    (x, y) =>
+      listeGrubu(x) - listeGrubu(y) ||
+      zaman(y) - zaman(x) ||
+      (x.id < y.id ? 1 : x.id > y.id ? -1 : 0),
+  )
+}
+
+/**
  * 077 H: "İçeride görüldü 14:35" — the single-gate bridge last saw this
  * open-ticket car moving inside the yard (`iceride_goruldu_at`). Null when it
  * never did, or before 077 ran (the field is then absent). The clock format

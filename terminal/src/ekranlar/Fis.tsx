@@ -15,7 +15,7 @@ import {
 } from '../../../src/features/fis/girisModu'
 import { anlasmaSaat, type AnlasmaBirim } from '../../../src/features/gise/anlasma'
 import { kademeAraliklari } from '../../../src/features/finans/kademe'
-import { formatTL, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
+import { formatTL, formatTLFis, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
 import { formatSaat, formatTam } from '../../../src/lib/dates'
 import { ucretsizEtiket } from '../../../src/lib/ucretsiz'
 import { formatPlaka } from '../../../src/lib/plaka'
@@ -27,7 +27,7 @@ import { yeniBiletNotuAl } from '../istisnaIslem'
 import type { EkranOzellik } from '../main'
 
 const Y: FisYardimcilari = {
-  fis: { tl: formatTL, saat: formatSaat, tam: formatTam, ucretsizEtiket, plaka: formatPlaka },
+  fis: { tl: formatTLFis, saat: formatSaat, tam: formatTam, ucretsizEtiket, plaka: formatPlaka },
   girisFisi,
   cikisFisi,
   sureMetni,
@@ -312,7 +312,7 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
             {ticariVar && (
               <label class="kart anahtar-satir">
                 <span class="esnek">
-                  <b>Ticari araç</b>
+                  <b>Büyük araç</b>
                   {ticariFiyat ? <span class="kucuk-not">{formatTL(ticariFiyat)}</span> : null}
                 </span>
                 <input type="checkbox" class="anahtar-kutu" checked={sec.ticari} onChange={(e) => degis({ ticari: e.currentTarget.checked })} />
@@ -323,7 +323,7 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
               <label class="kart anahtar-satir alt-anahtar">
                 <span class="esnek">
                   <b>Fişte göster</b>
-                  <span class="kucuk-not">Kapalıysa ticari ücret fişte ayrı satır olmaz; tutar değişmez.</span>
+                  <span class="kucuk-not">Kapalıysa büyük araç ücreti fişte ayrı satır olmaz; tutar değişmez.</span>
                 </span>
                 <input
                   type="checkbox"

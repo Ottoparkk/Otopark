@@ -23,6 +23,7 @@ import {
   useAsimKarar,
   useAsimOnizleme,
   useBiletAnlasma,
+  useBiletOtopark,
   useBiletTicari,
   useBiletYikama,
   useFazlaOnizleme,
@@ -56,7 +57,7 @@ import {
   kalanMetni,
   type AnlasmaBirim,
 } from './anlasma'
-import { biletBorcu, odemeAlindi, uzunKalan } from '../../lib/bilet'
+import { biletBorcu, odemeAlindi, odemeCipiGoster, otoparkDurumu, uzunKalan } from '../../lib/bilet'
 import { asimBitis, asimDurumu, asimKararMetni, type AsimDurumu, type AsimOnizleme } from './asim'
 import {
   ODEME_CHIP,
@@ -84,6 +85,7 @@ import {
   IconYikama,
 } from '../../components/ui/icons'
 import { listeUcretMetni, otoparkKurus, ticariUygulanan } from './yikama'
+import { misafirEtiketi } from '../misafir/liste'
 import { useVardiyaOzetim } from '../vardiya/api'
 import { olusturanAdi } from '../../lib/olusturan'
 import { ucretsizEtiket } from '../../lib/ucretsiz'
@@ -125,8 +127,10 @@ export function BiletKart({
   // The tile colour carries the row's state, so a scanning eye sorts the list
   // before reading a single word. (052: the camera's "Kapıda" stamp is no
   // longer shown — the owner keeps only its push notification.)
-  // 098 (owner 29.11): a guest's tile is yellow, like its Misafir chip.
-  const tone = bilet.abonman_id ? 'success' : bilet.misafir_kurus != null ? 'sari' : 'neutral'
+  // 098 (owner 29.11): a guest's tile is yellow, like its Misafir chip;
+  // 02.12: a Sabit ücretli's is red, like its chip.
+  const misafirE = misafirEtiketi(bilet.misafir_kurus)
+  const tone = bilet.abonman_id ? 'success' : (misafirE?.ton ?? 'neutral')
   // Points already redeemed come off the fee in listeUcretMetni, the same
   // subtraction the collect screen makes, so the row never quotes more than
   // will be asked for. 078: an abonman with a wash reads "Ücretsiz + 150 ₺".
@@ -255,9 +259,9 @@ export function BiletKart({
               Abonman
             </Chip>
           )}
-          {bilet.misafir_kurus != null && (
-            <Chip size="sm" tone="sari" className="shrink-0">
-              Misafir
+          {misafirE && (
+            <Chip size="sm" tone={misafirE.ton} className="shrink-0">
+              {misafirE.ad}
             </Chip>
           )}
           {/* Marker only. The note itself is not in this list on purpose — see
@@ -385,6 +389,7 @@ export function CikanKart({
   // so before a word is read: the till icon in amber, and the chip names the
   // action ("Ödeme topla") rather than the state.
   const toplanacak = !bedava && !alindi && islem
+  const misafirE = misafirEtiketi(bilet.misafir_kurus)
 
   return (
     <button
@@ -392,9 +397,10 @@ export function CikanKart({
       onClick={onClick}
       className="flex w-full items-center gap-3.5 rounded-card border border-border bg-surface p-3.5 text-left shadow-card transition-[filter,transform] duration-100 [contain-intrinsic-size:auto_100px] [content-visibility:auto] active:scale-[0.99] active:brightness-[0.97]"
     >
-      {/* 098 (owner 29.11): a guest's box is yellow, owed or not — the
-          "Ödeme topla" chip still flags the money; the till icon stays. */}
-      <IconTile tone={bilet.misafir_kurus != null ? 'sari' : toplanacak ? 'warn' : 'neutral'}>
+      {/* 098 (owner 29.11): a guest's box is yellow (02.12: a Sabit
+          ücretli's red), owed or not — the "Ödeme topla" chip still flags
+          the money; the till icon stays. */}
+      <IconTile tone={misafirE ? misafirE.ton : toplanacak ? 'warn' : 'neutral'}>
         {toplanacak ? <IconKasa size={21} /> : <IconCikis size={21} />}
       </IconTile>
 
@@ -428,21 +434,24 @@ export function CikanKart({
         {/* The chips (up to four: ödeme, abonman, onay, yöntem) wrap on
             their own row; the time no longer shares it. */}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <Chip
-            size="sm"
-            tone={alindi ? 'success' : bedava ? 'neutral' : 'warn'}
-            className="shrink-0"
-          >
-            {toplanacak ? 'Ödeme topla' : ODEME_DURUM_ETIKET[alindi ? 'ALINDI' : 'ALINMADI']}
-          </Chip>
+          {/* Owner 02.12: none on an Abonman / Misafir that owes nothing. */}
+          {odemeCipiGoster(bilet) && (
+            <Chip
+              size="sm"
+              tone={alindi ? 'success' : bedava ? 'neutral' : 'warn'}
+              className="shrink-0"
+            >
+              {toplanacak ? 'Ödeme topla' : ODEME_DURUM_ETIKET[alindi ? 'ALINDI' : 'ALINMADI']}
+            </Chip>
+          )}
           {bilet.abonman_id && (
             <Chip size="sm" tone="success" className="shrink-0">
               Abonman
             </Chip>
           )}
-          {bilet.misafir_kurus != null && (
-            <Chip size="sm" tone="sari" className="shrink-0">
-              Misafir
+          {misafirE && (
+            <Chip size="sm" tone={misafirE.ton} className="shrink-0">
+              {misafirE.ad}
             </Chip>
           )}
           {/* Whether this money counts is a bigger fact about the exit than
@@ -585,7 +594,7 @@ export function BiletBilgileri({ bilet, yerKod }: { bilet: Bilet; yerKod?: strin
       ) : null}
       {/* 093: only when it was charged (not on an abonman or anlaşma). */}
       {bilet.durum !== 'ACIK' && ticariUygulanan({ ...bilet, ticari_kurus: bilet.ticari_kurus ?? null, anlasma_kurus: bilet.anlasma_kurus ?? null }) ? (
-        <Satir k="Ticari araç" v={formatTL(bilet.ticari_kurus ?? 0)} />
+        <Satir k="Büyük araç" v={formatTL(bilet.ticari_kurus ?? 0)} />
       ) : null}
       {/* 094: paid on the entry fiş (the car may still be inside). */}
       {bilet.pesin_kurus ? (
@@ -645,11 +654,12 @@ export function BiletBilgileri({ bilet, yerKod }: { bilet: Bilet; yerKod?: strin
         />
       )}
       {bilet.abonman_id && <Satir k="Abonman" v="Ücretsiz giriş" />}
-      {/* 097: the guest's fixed price, locked at entry. */}
+      {/* 097: the guest's fixed price, locked at entry (02.12: Misafir or
+          Sabit ücretli, by that price). */}
       {bilet.misafir_kurus != null && (
         <Satir
-          k="Misafir"
-          v={bilet.misafir_kurus === 0 ? 'Ücret alınmaz' : `Sabit ${formatTL(bilet.misafir_kurus)}`}
+          k={bilet.misafir_kurus === 0 ? 'Misafir' : 'Sabit ücretli'}
+          v={bilet.misafir_kurus === 0 ? 'Ücret alınmaz' : formatTL(bilet.misafir_kurus)}
         />
       )}
       {bilet.kayip_bilet && <Satir k="Kayıp bilet" v="Evet" />}
@@ -854,13 +864,31 @@ interface HizmetAnahtariProps {
   zemin?: 'field' | 'surface'
 }
 
+/** 108: what the Otopark row adds to the shared switch row. */
+interface HizmetEki {
+  /** Right-hand text instead of "+price" (the parking fee is not an add-on). */
+  deger?: string
+  /** A chip after the label ("Onay bekliyor"). */
+  rozet?: ReactNode
+  /** On and not tappable (no wash yet). */
+  kilitli?: boolean
+}
+
 export function YikamaAnahtari(p: HizmetAnahtariProps) {
   return <HizmetAnahtari {...p} etiket="Oto yıkama" ikon={<IconYikama size={22} className="shrink-0 text-accent" />} />
 }
 
 /** 093: Ticari araç (owner 29.11) — the same row, right under Oto yıkama. */
 export function TicariAnahtari(p: HizmetAnahtariProps) {
-  return <HizmetAnahtari {...p} etiket="Ticari araç" ikon={<IconKamyon size={22} className="shrink-0 text-accent" />} />
+  return <HizmetAnahtari {...p} etiket="Büyük araç" ikon={<IconKamyon size={22} className="shrink-0 text-accent" />} />
+}
+
+/**
+ * 108 (owner 02.12): Otopark is a switch too — on Normal and Sabit ücretli
+ * tickets, and it turns off only while a wash is on.
+ */
+export function OtoparkAnahtari(p: HizmetAnahtariProps & HizmetEki) {
+  return <HizmetAnahtari {...p} etiket="Otopark" ikon={<IconAraba size={22} className="shrink-0 text-accent" />} />
 }
 
 function HizmetAnahtari({
@@ -871,14 +899,17 @@ function HizmetAnahtari({
   zemin = 'field',
   etiket,
   ikon,
-}: HizmetAnahtariProps & { etiket: string; ikon: ReactNode }) {
+  deger,
+  rozet,
+  kilitli = false,
+}: HizmetAnahtariProps & HizmetEki & { etiket: string; ikon: ReactNode }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={acik}
       aria-label={kurus ? `${etiket} ${formatTL(kurus)}` : etiket}
-      disabled={bekliyor}
+      disabled={bekliyor || kilitli}
       onClick={() => onDegis(!acik)}
       className={`flex min-h-14 w-full items-center gap-3 rounded-card px-4 py-2.5 text-left disabled:opacity-60 ${
         zemin === 'field' ? 'bg-field' : 'border border-border bg-surface shadow-card'
@@ -899,8 +930,13 @@ function HizmetAnahtari({
         />
       </span>
       {ikon}
-      <span className="min-w-0 flex-1 text-body font-medium text-ink">{etiket}</span>
-      {kurus ? (
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-body font-medium text-ink">{etiket}</span>
+        {rozet}
+      </span>
+      {deger !== undefined ? (
+        <span className="shrink-0 text-body font-semibold text-ink tnum">{deger}</span>
+      ) : kurus ? (
         <span className="shrink-0 text-body font-semibold text-ink tnum">+{formatTL(kurus)}</span>
       ) : null}
     </button>
@@ -934,8 +970,12 @@ export function HizmetlerKarti({
 }) {
   const yikama = useBiletYikama()
   const ticari = useBiletTicari()
+  const otopark = useBiletOtopark()
   const [hata, setHata] = useState<string | null>(null)
   const acik = Boolean(bilet.yikama_kurus)
+  // 108: the Otopark switch — YOK on Abonman / Misafir (0 ₺) / anlaşma.
+  const otoparkD = otoparkDurumu(bilet)
+  const otoparkKapali = otoparkD === 'KAPALI'
   // 080: with a deal, the deal block says what the parking costs; the
   // "Otopark" row would only repeat it.
   const anlasmaVar = Boolean(bilet.anlasma_kurus)
@@ -947,7 +987,11 @@ export function HizmetlerKarti({
   // only the wash (biletler_misafir_guard refuses the rest too).
   const misafir = bilet.misafir_kurus != null
   const ticariGoster =
-    !bilet.abonman_id && !misafir && (!anlasmaVar || pesinModu) && (ticariAcik || ticariTarifeKurus !== null)
+    !bilet.abonman_id &&
+    !misafir &&
+    !otoparkKapali &&
+    (!anlasmaVar || pesinModu) &&
+    (ticariAcik || ticariTarifeKurus !== null)
   const ticariKurus = ticariUygulanan({
     abonman_id: bilet.abonman_id,
     misafir_kurus: bilet.misafir_kurus ?? null,
@@ -955,10 +999,52 @@ export function HizmetlerKarti({
     ticari_kurus: bilet.ticari_kurus ?? null,
     giris_modu: bilet.giris_modu ?? null,
   })
+  const otoparkUcreti =
+    toplamKurus === undefined
+      ? '—'
+      : otoparkKapali
+        ? 'Ücretsiz'
+        : misafir
+          ? formatTL(bilet.misafir_kurus ?? 0)
+          : formatTL(otoparkKurus(toplamKurus, bilet.yikama_kurus ?? null, ticariKurus))
   return (
     <Card>
       <BolumBasligi guclu>Hizmetler</BolumBasligi>
-      {!anlasmaVar && (
+      {/* 080: no deal for an abonman car (the server refuses it too).
+          02.12 (owner): first in the card. 108: none while the parking fee
+          is dropped. */}
+      {!bilet.abonman_id && !misafir && !otoparkKapali && (
+        <div className="mt-1">
+          <AnlasmaBlogu bilet={bilet} onDegisti={onDegisti} />
+        </div>
+      )}
+      {!anlasmaVar && otoparkD !== 'YOK' && (
+        <div className="mt-3">
+          <OtoparkAnahtari
+            acik={otoparkD === 'ACIK' || otoparkD === 'KILITLI'}
+            kilitli={otoparkD === 'KILITLI'}
+            kurus={null}
+            deger={otoparkUcreti}
+            rozet={otoparkD === 'BEKLIYOR' ? <Chip tone="warn" size="sm">Onay bekliyor</Chip> : undefined}
+            bekliyor={otopark.isPending}
+            onDegis={(v) => {
+              setHata(null)
+              // A waiting request shows "off"; tapping it withdraws it (on).
+              otopark.mutate(
+                { bilet_id: bilet.id, acik: otoparkD === 'BEKLIYOR' ? true : v },
+                {
+                  onSuccess: () => onDegisti?.(),
+                  onError: (e) => setHata(rpcErrorText(e, 'Otopark ücreti değiştirilemedi.')),
+                },
+              )
+            }}
+          />
+          {otoparkD === 'KILITLI' && (
+            <p className="mt-1.5 text-label text-faint">Oto yıkama ekleyince kaldırılabilir.</p>
+          )}
+        </div>
+      )}
+      {!anlasmaVar && otoparkD === 'YOK' && (
         <dl className="mt-1 space-y-2.5">
           <Satir
             k="Otopark"
@@ -970,21 +1056,15 @@ export function HizmetlerKarti({
                   : bilet.misafir_kurus === 0
                     ? 'Ücretsiz (misafir)'
                     : misafir
-                      ? `${formatTL(bilet.misafir_kurus ?? 0)} (misafir)`
+                      ? `${formatTL(bilet.misafir_kurus ?? 0)} (sabit ücretli)`
                       : formatTL(otoparkKurus(toplamKurus, bilet.yikama_kurus ?? null, ticariKurus))
             }
           />
         </dl>
       )}
       {/* 082: past the first tier — the report and the decision. */}
-      {!anlasmaVar && !bilet.abonman_id && !misafir && (
+      {!anlasmaVar && !bilet.abonman_id && !misafir && !otoparkKapali && (
         <AsimBlogu bilet={bilet} onDegisti={onDegisti} cikis={asimCikis} className="mt-3" />
-      )}
-      {/* 080: no deal for an abonman car (the server refuses it too). */}
-      {!bilet.abonman_id && !misafir && (
-        <div className={anlasmaVar ? 'mt-1' : 'mt-3'}>
-          <AnlasmaBlogu bilet={bilet} onDegisti={onDegisti} />
-        </div>
       )}
       <div className="mt-3">
         <YikamaAnahtari
@@ -1015,7 +1095,7 @@ export function HizmetlerKarti({
                 { bilet_id: bilet.id, acik: v },
                 {
                   onSuccess: () => onDegisti?.(),
-                  onError: (e) => setHata(rpcErrorText(e, 'Ticari araç ücreti değiştirilemedi.')),
+                  onError: (e) => setHata(rpcErrorText(e, 'Büyük araç ücreti değiştirilemedi.')),
                 },
               )
             }}

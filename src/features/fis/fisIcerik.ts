@@ -7,7 +7,8 @@ import type { Bilet, OdemeYontemi, OtoparkAyarlari, UcretsizSebep } from '../../
  * `node tests/fis.check.mjs`); formatters are passed in as `araclar`.
  *
  * Rules the owner set:
- *  - no "Mali değeri yoktur." line (owner 28.11) — the legal receipt is still the till's;
+ *  - "Mali değeri yoktur" is the last line of every fiş (owner 02.12, 109 —
+ *    reverses 28.11); amounts are written "150 TL" (formatTLFis), not ₺;
  *  - no grace or "leave within N minutes" text, ever ("No grace on the fiş");
  *  - no QR — nothing scans it yet, and it took a third of the paper (owner 28.11);
  *  - no "Fiş no" — no screen looks a ticket up by it; staff search by plate (owner 29.11);
@@ -32,7 +33,7 @@ export type FisSatiri =
   | { t: 'not'; metin: string }
 
 export interface FisAraclari {
-  /** Integer kuruş → "150 ₺" (lib/money formatTL). */
+  /** Integer kuruş → "150 TL" (lib/money formatTLFis, 109). */
   tl: (kurus: number) => string
   /** Istanbul "14:05" (lib/dates formatSaat). */
   saat: (iso: string) => string
@@ -68,6 +69,7 @@ export type FisBileti = Pick<
   | 'ticari_fiste'
   | 'pesin_kurus'
   | 'pesin_yontem'
+  | 'otopark_kapali_at'
 >
 
 export interface GirisFisiGirdisi {
@@ -127,6 +129,7 @@ function son(basimAt: string, a: FisAraclari): FisSatiri[] {
   return [
     { t: 'cizgi' },
     { t: 'alt', metin: `Basım ${a.tam(basimAt)}` },
+    { t: 'alt', metin: 'Mali değeri yoktur' },
   ]
 }
 
@@ -145,8 +148,9 @@ export function girisFisi(g: GirisFisiGirdisi, a: FisAraclari): FisSatiri[] {
   const yikama = b.yikama_kurus ?? 0
 
   // 097: a guest pays one fixed price per visit (0 = nothing), wash on top.
+  // 02.12: a paid one is a "Sabit ücretli", so its line is "Sabit ücret".
   if (b.misafir_kurus != null) {
-    if (b.misafir_kurus > 0) s.push({ t: 'satir', sol: 'Misafir ücreti', sag: a.tl(b.misafir_kurus) })
+    if (b.misafir_kurus > 0) s.push({ t: 'satir', sol: 'Sabit ücret', sag: a.tl(b.misafir_kurus) })
     else s.push({ t: 'satir', sol: 'Misafir', sag: 'Ücret alınmaz' })
     if (yikama) {
       s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
@@ -168,7 +172,7 @@ export function girisFisi(g: GirisFisiGirdisi, a: FisAraclari): FisSatiri[] {
       const ad = dk !== null ? `Park ücreti (${sureMetni(dk)})` : 'Park ücreti'
       s.push({ t: 'satir', sol: ad, sag: a.tl(b.anlasma_kurus + (ticariGoster ? 0 : ticari)) })
     }
-    if (ticari && ticariGoster) s.push({ t: 'satir', sol: 'Ticari araç', sag: a.tl(ticari) })
+    if (ticari && ticariGoster) s.push({ t: 'satir', sol: 'Büyük araç', sag: a.tl(ticari) })
     if (yikama) s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
     if (b.anlasma_bitis) s.push({ t: 'satir', sol: 'Süre bitişi', sag: bitisMetni(b.anlasma_bitis, b.giris_at, a) })
     if (b.anlasma_kurus != null) {
@@ -195,7 +199,7 @@ export function girisFisi(g: GirisFisiGirdisi, a: FisAraclari): FisSatiri[] {
 
   // Belirsiz: no time, no parking price — only what was switched on.
   if (yikama) s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
-  if (b.ticari_kurus && ticariGoster) s.push({ t: 'satir', sol: 'Ticari araç', sag: a.tl(b.ticari_kurus) })
+  if (b.ticari_kurus && ticariGoster) s.push({ t: 'satir', sol: 'Büyük araç', sag: a.tl(b.ticari_kurus) })
   return [...s, ...son(g.basimAt, a)]
 }
 
@@ -232,11 +236,14 @@ export function cikisFisi(g: CikisFisiGirdisi, a: FisAraclari): FisSatiri[] {
     const t = ticariUcrette(b)
     const ticari = t && t <= b.ucret_kurus - yikama ? t : 0
     const goster = ticari && b.ticari_fiste !== false ? ticari : 0
-    // 097: a guest's fixed price is named as such (0 TL guest + wash: no line).
+    // 097: a Sabit ücretli's price is named as such (0 TL Misafir + wash: no line).
     const otopark = b.ucret_kurus - yikama - goster
-    if (b.misafir_kurus == null) s.push({ t: 'satir', sol: 'Park ücreti', sag: a.tl(otopark) })
-    else if (otopark > 0) s.push({ t: 'satir', sol: 'Misafir ücreti', sag: a.tl(otopark) })
-    if (goster) s.push({ t: 'satir', sol: 'Ticari araç', sag: a.tl(goster) })
+    // 108: a dropped parking fee prints no line — only the wash was paid.
+    if (b.misafir_kurus == null) {
+      if (!b.otopark_kapali_at) s.push({ t: 'satir', sol: 'Park ücreti', sag: a.tl(otopark) })
+    }
+    else if (otopark > 0) s.push({ t: 'satir', sol: 'Sabit ücret', sag: a.tl(otopark) })
+    if (goster) s.push({ t: 'satir', sol: 'Büyük araç', sag: a.tl(goster) })
     if (yikama) s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
     if (b.indirim_kurus > 0) s.push({ t: 'satir', sol: 'Puan indirimi', sag: a.tl(-b.indirim_kurus) })
   }

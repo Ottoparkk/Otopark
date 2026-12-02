@@ -86,6 +86,14 @@ export type BildirimTur =
   // 085: the worker's shift ended 15 min ago and nobody took over. To that
   // worker only.
   | 'VARDIYA_DEGISIM'
+  // 108: a Personel asks to drop the parking fee (wash only). Yönetici-only.
+  | 'OTOPARK_TALEBI'
+  // 108: the Yönetici's answer, to the Personel who asked.
+  | 'OTOPARK_KARAR'
+  // 109: a Personel asks for Sabit fiyatlı / Misafir. Yönetici-only.
+  | 'MISAFIR_TALEBI'
+  // 109: the Yönetici's answer, to the Personel who asked.
+  | 'MISAFIR_KARAR'
 
 /** 065: why a car left free. Labels: src/lib/ucretsiz.ts. */
 export type UcretsizSebep = 'FIYAT_SORDU' | 'POLIS' | 'ACIL' | 'PERSONEL' | 'DIGER'
@@ -234,6 +242,12 @@ export const BILDIRIM_ETIKET: Record<BildirimTur, string> = {
   PIN_KILIT: 'PIN kilidi',
   // 085: your shift ended — hand over if the next worker is here.
   VARDIYA_DEGISIM: 'Vardiya değişimi',
+  // 108: drop the parking fee (wash only) — the request and its answer.
+  OTOPARK_TALEBI: 'Otopark ücreti isteği',
+  OTOPARK_KARAR: 'Otopark ücreti kararı',
+  // 109: Sabit fiyatlı / Misafir — the request and its answer.
+  MISAFIR_TALEBI: 'Misafir isteği',
+  MISAFIR_KARAR: 'Misafir kararı',
 }
 
 /* ------------------------------------------------------------------- rows */
@@ -539,6 +553,20 @@ export interface Bilet {
   iptal_talebi_at?: string | null
   iptal_talebi_by?: string | null
   iptal_talebi_sebep?: string | null
+  /** 108: the parking fee was dropped (a wash is on); only the wash is paid. */
+  otopark_kapali_at?: string | null
+  otopark_kapali_by?: string | null
+  /** 108: a Personel's request to drop the parking fee, waiting for the Yönetici. */
+  otopark_talebi_at?: string | null
+  otopark_talebi_by?: string | null
+  /**
+   * 109: a Personel's Sabit fiyatlı (kurus > 0) / Misafir (0) request with
+   * its reason, waiting for the Yönetici. The full fee stands until then.
+   */
+  misafir_talebi_at?: string | null
+  misafir_talebi_by?: string | null
+  misafir_talebi_kurus?: number | null
+  misafir_talebi_sebep?: string | null
   created_at: string
 }
 

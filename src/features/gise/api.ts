@@ -276,6 +276,10 @@ export function useCikanBiletler({
         .from('biletler')
         .select(`*, ${embed}`)
         .eq('durum', 'KAPALI')
+        // 107 (owner 02.12): normal and Sabit ücretli first, then Misafir,
+        // then Abonman — from the server, since the list is paged. A computed
+        // field (`liste_sirasi(biletler)`): run 107 before this ships.
+        .order('liste_sirasi', { ascending: true })
         .order('cikis_at', { ascending: false })
         // id breaks ties, so two exits in the same instant cannot swap places
         // between pages and appear twice or not at all.
@@ -844,6 +848,81 @@ export function useBiletYikama() {
       invalidate()
       void qc.invalidateQueries({ queryKey: ['bilet', girdi.bilet_id] })
       void qc.invalidateQueries({ queryKey: ['ucret', girdi.bilet_id] })
+    },
+  })
+}
+
+/**
+ * 108: the Otopark switch. Off: a Yönetici drops the parking fee at once
+ * ('KAPALI'); a Personel's off is a request ('BEKLIYOR') the Yönetici decides
+ * in Sorunlu olaylar. On: the fee is back, or a waiting request withdrawn.
+ * Only with a wash — the server refuses the rest (`bilet_otopark`).
+ */
+export function useBiletOtopark() {
+  const invalidate = useGiseInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (girdi: { bilet_id: string; acik: boolean }): Promise<string> => {
+      const { data, error } = await supabase.rpc('bilet_otopark', {
+        p_bilet_id: girdi.bilet_id,
+        p_acik: girdi.acik,
+      })
+      if (error) throw error
+      return data as string
+    },
+    onSuccess: (_d, girdi) => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['bilet', girdi.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['ucret', girdi.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['sorunlu'] })
+    },
+  })
+}
+
+/**
+ * 109: "Sabit fiyatlı veya misafir" (owner 02.12). kurus 0 = Misafir, > 0 =
+ * Sabit fiyatlı. A Yönetici's applies at once (UYGULANDI); a Personel's waits
+ * in Sorunlu olaylar (BEKLIYOR). The server checks everything again.
+ */
+export function useMisafirIste() {
+  const invalidate = useGiseInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (girdi: { bilet_id: string; kurus: number; sebep: string }): Promise<string> => {
+      const { data, error } = await supabase.rpc('bilet_misafir_iste', {
+        p_bilet_id: girdi.bilet_id,
+        p_kurus: girdi.kurus,
+        p_sebep: girdi.sebep.trim(),
+      })
+      if (error) throw error
+      return data as string
+    },
+    onSuccess: (_d, girdi) => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['bilet', girdi.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['ucret', girdi.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['sorunlu'] })
+      void qc.invalidateQueries({ queryKey: ['misafirler'] })
+    },
+  })
+}
+
+/** 109: withdraw a pending Sabit fiyatlı / Misafir request. */
+export function useMisafirGeriAl() {
+  const invalidate = useGiseInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (biletId: string): Promise<void> => {
+      const { error } = await supabase.rpc('bilet_misafir_geri_al', { p_bilet_id: biletId })
+      if (error) throw error
+    },
+    onSuccess: (_d, biletId) => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['bilet', biletId] })
+      void qc.invalidateQueries({ queryKey: ['sorunlu'] })
     },
   })
 }

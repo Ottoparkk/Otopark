@@ -162,7 +162,7 @@ export default function Tarifeler() {
                     v={t.kayip_bilet_kurus > 0 ? formatTL(t.kayip_bilet_kurus) : 'tanımsız'}
                   />
                   <Satir k="Oto yıkama" v={t.yikama_kurus ? formatTL(t.yikama_kurus) : 'yok'} />
-                  <Satir k="Ticari araç" v={t.ticari_kurus ? formatTL(t.ticari_kurus) : 'yok'} />
+                  <Satir k="Büyük araç" v={t.ticari_kurus ? formatTL(t.ticari_kurus) : 'yok'} />
                 </dl>
               </button>
             </Card>
@@ -268,7 +268,7 @@ export default function Tarifeler() {
           // 093: the same rule for Ticari araç.
           const ticK = ticari.trim() === '' ? null : parseTLToKurus(ticari)
           if (ticK !== null && ticK <= 0) {
-            setHata('Ticari araç ücreti sıfırdan büyük olmalı ya da boş bırakılmalı.')
+            setHata('Büyük araç ücreti sıfırdan büyük olmalı ya da boş bırakılmalı.')
             return
           }
           if (ticari.trim() !== '' && ticK === null) {
@@ -478,11 +478,11 @@ export default function Tarifeler() {
           hint="Boş bırakılırsa yıkama düğmesi görünmez."
         />
         <Input
-          label="Ticari araç ücreti (₺)"
+          label="Büyük araç ücreti (₺)"
           value={ticari}
           onChange={(e) => setTicari(e.target.value)}
           inputMode="decimal"
-          hint="Boş bırakılırsa ticari araç düğmesi görünmez."
+          hint="Boş bırakılırsa büyük araç düğmesi görünmez."
         />
       </FormModal>
     </div>
