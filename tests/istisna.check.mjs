@@ -98,11 +98,11 @@ esit('başka türde plaka', baslangicPlakasi(kayit({ tur: 'ACIK_BILET_YOK', yon:
 
 // --- eylemler -------------------------------------------------------------------
 // Giriş aç: yalnızca açık OKUNAMADI (sunucu da yalnızca onu kabul eder, 044).
-esit('okunamadı giriş', eylemler(kayit()), { girisAc: true, cikis: false, kapat: true, girisAcSaatli: false, bileteGit: null })
-esit('okunamadı tek kapı', eylemler(kayit({ yon: 'ORTAK' })), { girisAc: true, cikis: true, kapat: true, girisAcSaatli: false, bileteGit: null })
-esit('çözülmüş: hiçbir düğme', eylemler(kayit(COZULDU)), { girisAc: false, cikis: false, kapat: false, girisAcSaatli: false, bileteGit: null })
+esit('okunamadı giriş', eylemler(kayit()), { girisAc: true, cikis: false, kapat: true, girisSaati: false, bileteGit: null })
+esit('okunamadı tek kapı', eylemler(kayit({ yon: 'ORTAK' })), { girisAc: true, cikis: true, kapat: true, girisSaati: false, bileteGit: null })
+esit('çözülmüş: hiçbir düğme', eylemler(kayit(COZULDU)), { girisAc: false, cikis: false, kapat: false, girisSaati: false, bileteGit: null })
 esit('çözülmüş tek kapı: hiçbir düğme', eylemler(kayit({ yon: 'ORTAK', ...COZULDU })),
-  { girisAc: false, cikis: false, kapat: false, girisAcSaatli: false, bileteGit: null })
+  { girisAc: false, cikis: false, kapat: false, girisSaati: false, bileteGit: null })
 // Çıkış: bugünkü kuralın birebir aynısı (Istisnalar.tsx eski 313–315).
 for (const tur of TURLER) {
   for (const yon of YONLER) {
@@ -134,7 +134,7 @@ for (const tur of TUM_TURLER) {
       esit(`açıklama kısa ${tur}/${yon}/${kaynak}`, typeof s === 'string' && s.length >= 10 && s.length <= 100 && !s.includes('\n'), true)
       // Metin yalnızca kartta OLAN düğmeyi söyler.
       const e = eylemler(i)
-      if (s.includes('Giriş aç')) esit(`"Giriş aç" düğmesi var ${tur}/${yon}/${kaynak}`, e.girisAc || e.girisAcSaatli, true)
+      if (s.includes('Giriş aç')) esit(`"Giriş aç" düğmesi var ${tur}/${yon}/${kaynak}`, e.girisAc, true)
       if (s.includes('Bilete git')) esit(`"Bilete git" düğmesi var ${tur}/${yon}/${kaynak}`, e.bileteGit !== null, true)
     }
   }
@@ -149,7 +149,7 @@ esit('tek kapı okunamadı: çıktıysa Çıkış', aciklama(kayit({ yon: 'ORTAK
   "Araç girdi mi çıktı mı belli değil. Girdiyse Giriş aç'a, çıktıysa Çıkış'a basın.")
 esit('çıkış şeridi okunamadı: Çıkış', aciklama(kayit({ yon: 'CIKIS' })), "Çıkan aracın plakasını yazıp Çıkış'a basın.")
 esit('tek kapı açık bilet yok: çıktıysa Çıkış', aciklama(kayit({ tur: 'ACIK_BILET_YOK', yon: 'ORTAK', plaka: '34ABC123' })),
-  "Girdiyse giriş saatini yazıp Giriş aç'a basın. Çıktıysa Çıkış'a basın.")
+  "Bileti yoksa giriş saatini yazıp Çıkış'a basın.")
 for (const tur of TUM_TURLER) {
   for (const yon of YONLER) {
     for (const kaynak of ['KAMERA', 'MOBIL']) {
@@ -199,8 +199,8 @@ esit('ad çözülemezse yanlış ad değil "Bilinmiyor"', kart.kimSatirlari(kayi
 // İkisinde de bir insan karar vermeli.
 const GIRISTE = kayit({ tur: 'GIRISTE_ACIK_BILET', yon: 'ORTAK', plaka: '34ABC123' })
 const ICERIDE = kayit({ tur: 'ICERIDE_BILETSIZ', yon: 'ORTAK', plaka: '34ABC123' })
-esit('girişte eski bilet: düğmeler', eylemler(GIRISTE), { girisAc: false, cikis: true, kapat: true, girisAcSaatli: false, bileteGit: null })
-esit('içeride biletsiz: düğmeler', eylemler(ICERIDE), { girisAc: true, cikis: false, kapat: true, girisAcSaatli: false, bileteGit: null })
+esit('girişte eski bilet: düğmeler', eylemler(GIRISTE), { girisAc: false, cikis: true, kapat: true, girisSaati: false, bileteGit: null })
+esit('içeride biletsiz: düğmeler', eylemler(ICERIDE), { girisAc: true, cikis: false, kapat: true, girisSaati: false, bileteGit: null })
 esit('girişte eski bilet: kısa durum', kisaDurum(GIRISTE), 'Giren aracın eski bileti açık')
 esit('içeride biletsiz: kısa durum', kisaDurum(ICERIDE), 'İçerideki aracın bileti yok')
 // 104 (sahip 01.12): Çıkış eski bileti kartın saatinde kapatır, yenisini açar.
@@ -214,21 +214,22 @@ esit(
 esit('içeride biletsiz: yanlış çıkışta "Araç çıkmadı" söylenir', aciklama(ICERIDE).includes('Araç çıkmadı'), true)
 esit('içeride biletsiz: plaka alanı okunan plakayla başlar', baslangicPlakasi(ICERIDE), '34ABC123')
 esit('çözülmüş içeride biletsiz: düğme yok', eylemler(kayit({ tur: 'ICERIDE_BILETSIZ', yon: 'ORTAK', ...COZULDU })),
-  { girisAc: false, cikis: false, kapat: false, girisAcSaatli: false, bileteGit: null })
-// Tek kapıda "çıkan araç, bileti yok" (ACIK_BILET_YOK): araç aslında girmiş
-// olabilir (sahip 2026-11-17/18). Kamera kartında "Giriş aç" — giriş saatini
-// personel yazar (kart saati ücreti yanlış hesaplar), sebep zorunlu (072).
+  { girisAc: false, cikis: false, kapat: false, girisSaati: false, bileteGit: null })
+// Tek kapıda "çıkan araç, bileti yok" (ACIK_BILET_YOK). Sahip 02.12: kamera
+// çıktığını gördü — yalnızca Çıkış; "Giriş aç" yok (kafa karıştırıyordu).
+// Bileti yoksa giriş saati + sebep yazılır, bilet o saatten açılıp kartın
+// saatinde çıkar (105).
 esit('tek kapı açık bilet yok: düğmeler', eylemler(kayit({ tur: 'ACIK_BILET_YOK', yon: 'ORTAK', plaka: '34ABC123' })),
-  { girisAc: false, cikis: true, kapat: true, girisAcSaatli: true, bileteGit: null })
+  { girisAc: false, cikis: true, kapat: true, girisSaati: true, bileteGit: null })
 esit('çıkış şeridinde açık bilet yok: saatli giriş yok',
-  eylemler(kayit({ tur: 'ACIK_BILET_YOK', yon: 'CIKIS', plaka: '34ABC123' })).girisAcSaatli, false)
+  eylemler(kayit({ tur: 'ACIK_BILET_YOK', yon: 'CIKIS', plaka: '34ABC123' })).girisSaati, false)
 esit('elle yazılmış (kamera değil) açık bilet yok: saatli giriş yok',
-  eylemler(kayit({ tur: 'ACIK_BILET_YOK', yon: 'ORTAK', kaynak: 'MOBIL' })).girisAcSaatli, false)
+  eylemler(kayit({ tur: 'ACIK_BILET_YOK', yon: 'ORTAK', kaynak: 'MOBIL' })).girisSaati, false)
 esit('çözülmüş tek kapı açık bilet yok: düğme yok',
-  eylemler(kayit({ tur: 'ACIK_BILET_YOK', yon: 'ORTAK', ...COZULDU })).girisAcSaatli, false)
+  eylemler(kayit({ tur: 'ACIK_BILET_YOK', yon: 'ORTAK', ...COZULDU })).girisSaati, false)
 for (const tur of TURLER) {
   if (tur === 'ACIK_BILET_YOK') continue
-  esit(`saatli giriş yalnız ACIK_BILET_YOK ${tur}`, eylemler(kayit({ tur, yon: 'ORTAK' })).girisAcSaatli, false)
+  esit(`saatli giriş yalnız ACIK_BILET_YOK ${tur}`, eylemler(kayit({ tur, yon: 'ORTAK' })).girisSaati, false)
 }
 
 // 072 (sahip 2026-11-18): kameranın çıkış diye kapattığı bilet, birkaç dakika
@@ -237,10 +238,10 @@ for (const tur of TURLER) {
 const CIKMAMIS = (o = {}) => kayit({ tur: 'CIKMAMIS_OLABILIR', yon: 'ORTAK', plaka: '34ABC123',
   aday_bilet_ids: ['b-1'], ...o })
 esit('çıkmamış olabilir: düğmeler', eylemler(CIKMAMIS()),
-  { girisAc: false, cikis: false, kapat: true, girisAcSaatli: false, bileteGit: 'b-1' })
+  { girisAc: false, cikis: false, kapat: true, girisSaati: false, bileteGit: 'b-1' })
 esit('çıkmamış olabilir: bilet yoksa bilete git yok', eylemler(CIKMAMIS({ aday_bilet_ids: null })).bileteGit, null)
 esit('çıkmamış olabilir: çözülmüş', eylemler(CIKMAMIS(COZULDU)),
-  { girisAc: false, cikis: false, kapat: false, girisAcSaatli: false, bileteGit: null })
+  { girisAc: false, cikis: false, kapat: false, girisSaati: false, bileteGit: null })
 esit('başka türde aday bilet: bilete git yok',
   eylemler(kayit({ tur: 'YON_BELIRSIZ', yon: 'ORTAK', aday_bilet_ids: ['b-1'] })).bileteGit, null)
 esit('çıkmamış olabilir: kısa durum', kisaDurum(CIKMAMIS()), 'Çıktı sayıldı, içeride görüldü')
@@ -255,9 +256,9 @@ const RED = (o = {}) => kayit({ tur: 'REDDEDILDI', plaka: '34ABC123',
 esit('reddedildi: kısa durum ret cümlesiyle', kisaDurum(RED()), 'Sistem almadı: Bu plakanın zaten açık bir bileti var.')
 esit('reddedildi: cümle yoksa', kisaDurum(RED({ ham_yanit: null })), 'Sistem kaydı almadı')
 esit('reddedildi: uzun cümle kısalır', kisaDurum(RED({ ham_yanit: { ret_sebebi: 'x'.repeat(200) } })).length <= 100, true)
-esit('reddedildi giriş: düğmeler', eylemler(RED()), { girisAc: false, cikis: false, kapat: true, girisAcSaatli: false, bileteGit: null })
-esit('reddedildi çıkış: düğmeler', eylemler(RED({ yon: 'CIKIS' })), { girisAc: false, cikis: true, kapat: true, girisAcSaatli: false, bileteGit: null })
-esit('reddedildi tek kapı: düğmeler', eylemler(RED({ yon: 'ORTAK' })), { girisAc: false, cikis: true, kapat: true, girisAcSaatli: false, bileteGit: null })
+esit('reddedildi giriş: düğmeler', eylemler(RED()), { girisAc: false, cikis: false, kapat: true, girisSaati: false, bileteGit: null })
+esit('reddedildi çıkış: düğmeler', eylemler(RED({ yon: 'CIKIS' })), { girisAc: false, cikis: true, kapat: true, girisSaati: false, bileteGit: null })
+esit('reddedildi tek kapı: düğmeler', eylemler(RED({ yon: 'ORTAK' })), { girisAc: false, cikis: true, kapat: true, girisSaati: false, bileteGit: null })
 // Ret cümlesi durum satırında (kisaDurum); açıklama yalnızca ne yapılacağını söyler.
 esit('reddedildi giriş: açıklama', aciklama(RED()), 'Araç içerideyse ve bileti yoksa girişini Gişe\'den açın. Değilse Kapat\'a basın.')
 esit('reddedildi tek kapı: açıklama Çıkış der', aciklama(RED({ yon: 'ORTAK' })).includes('Çıkış'), true)

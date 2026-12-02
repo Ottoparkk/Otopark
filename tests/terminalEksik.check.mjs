@@ -287,11 +287,12 @@ const form = (o = {}) => ({ plaka: '34 ab 1234', ad: ' Kemal ', tel: '0532 111 2
 
 // --- Çözülmemiş "Giriş aç" with a typed time (bug: the terminal's regex had lost its
 // backslashes, /^d{2}:d{2}$/, so every typed time was refused). The terminal now uses
-// the main app's own check, kartGirisSaati, behind the same datetime field. -------------
+// the main app's own check behind the same datetime field — since 02.12 for Çıkış
+// (kartGirissizCikis, which runs kartGirisSaati), Giriş aç there is gone. ----------
 {
   const kaynak = readFileSync(new URL('../terminal/src/ekranlar/Istisnalar.tsx', import.meta.url), 'utf8')
   esit('bozuk saat kalıbı yok', kaynak.includes('/^d{2}:d{2}$/'), false)
-  esit('ana uygulamanın kartGirisSaati', kaynak.includes('kartGirisSaati('), true)
+  esit('ana uygulamanın saat denetimi', kaynak.includes('kartGirissizCikis('), true)
   esit('tarih ve saat alanı', kaynak.includes('type="datetime-local"'), true)
   esit('onay sayfası', kaynak.includes('Giriş açılsın mı?'), true)
 }

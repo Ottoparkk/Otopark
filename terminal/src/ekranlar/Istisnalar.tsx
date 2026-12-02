@@ -1,11 +1,11 @@
 import { useState } from 'preact/hooks'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
-import { formatGoreceli, formatTam } from '../../../src/lib/dates'
-import { kartGirisSaati, kartGirissizCikis } from '../../../src/features/gise/degistir'
+import { formatGoreceli } from '../../../src/lib/dates'
+import { kartGirissizCikis } from '../../../src/features/gise/degistir'
 import { aciklama, baslangicPlakasi, eylemler, kapatSebebi, kisaDurum, tahminNotu } from '../../../src/features/istisna/kart'
 import { KAMERA_YON_ETIKET, type Istisna } from '../../../src/lib/types'
 import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Kart, Onay, useTekSefer, useYukle } from '../parcalar'
-import { bekleyenIstisnalar, istisnaBiletAc, istisnaBiletAcSaatli, istisnaGirissizBiletAc, istisnaKapat, kartCikisOnizle } from '../istisnaIslem'
+import { bekleyenIstisnalar, istisnaBiletAc, istisnaGirissizBiletAc, istisnaKapat, kartCikisOnizle } from '../istisnaIslem'
 import { kartCikisBiletYok, kartCikisSonucu, type KartCikisi } from '../../../src/features/istisna/cikisSaati'
 import { Bilet } from './Bilet'
 import type { EkranOzellik } from '../main'
@@ -97,7 +97,7 @@ function IstisnaKarti({
   const [sebep, setSebep] = useState('')
   const [saatHata, setSaatHata] = useState<{ alan: 'giris' | 'sebep'; metin: string } | null>(null)
   // The button only ASKS; the ticket opens from the sheet (owner 2026-10-31).
-  const [onay, setOnay] = useState<{ iso: string | null; sebep: string } | null>(null)
+  const [onay, setOnay] = useState(false)
   const [metin, setMetin] = useState('')
   const [hata, setHata] = useState<string | null>(null)
   const [mesgul, calistir] = useTekSefer()
@@ -111,10 +111,7 @@ function IstisnaKarti({
   function girisSor() {
     if (!plakaGecerli(plaka) || mesgul) return
     setHata(null)
-    if (!e.girisAcSaatli) return setOnay({ iso: null, sebep: '' })
-    const k = kartGirisSaati(saatYerel, sebep, new Date())
-    if (k.hata !== null) return setSaatHata({ alan: k.alan, metin: k.hata })
-    setOnay({ iso: k.girisISO, sebep: k.sebep })
+    setOnay(true)
   }
   // 100: Çıkış looks the typed plate up at once; a miss is said under it.
   // 105: on the tek kapı "no open ticket" card a miss with a typed entry
@@ -137,7 +134,7 @@ function IstisnaKarti({
     calistir(
       () =>
         ara().then((ilk) => {
-          const adim = kartCikisBiletYok(ilk, e.girisAcSaatli, saatYerel !== '')
+          const adim = kartCikisBiletYok(ilk, e.girisSaati, saatYerel !== '')
           if (adim.tur === 'BITTI') return
           if (adim.tur === 'UYARI') {
             uyari = adim.metin
@@ -160,21 +157,20 @@ function IstisnaKarti({
   }
   function girisAc() {
     if (!onay) return
-    const o = onay
     let sonuc: { bilet_id: string; plaka: string } | null = null
     calistir(
       () =>
-        (o.iso ? istisnaBiletAcSaatli(s, i.id, plaka, o.iso, o.sebep, PLAKA) : istisnaBiletAc(s, i.id, plaka, PLAKA)).then((r) => {
+        istisnaBiletAc(s, i.id, plaka, PLAKA).then((r) => {
           sonuc = r
         }),
       () => {
-        setOnay(null)
+        setOnay(false)
         bitti(sonuc ? { plaka: sonuc.plaka, biletId: sonuc.bilet_id } : null)
       },
       // Closed, and the reason goes under the plate: the likeliest refusal
       // ("plate already inside") is fixed in the field, not in the sheet.
       (m) => {
-        setOnay(null)
+        setOnay(false)
         setHata(m || 'Giriş açılamadı.')
       },
     )
@@ -233,7 +229,7 @@ function IstisnaKarti({
       ) : (
         <>
           {/* 100: an exit card gets the field too — the plate is checked at once. */}
-          {e.girisAc || e.girisAcSaatli || e.cikis ? (
+          {e.girisAc || e.cikis ? (
             <input
               class="alan-girdi plaka-girdi"
               placeholder="Plakayı yazın"
@@ -252,7 +248,7 @@ function IstisnaKarti({
               {i.plaka ? formatPlaka(i.plaka) : '—'}
             </p>
           )}
-          {e.girisAcSaatli && (
+          {e.girisSaati && (
             <>
               {/* Araç Girişi's field, as in the main app: no min/max. */}
               <label class="alan">
@@ -285,9 +281,9 @@ function IstisnaKarti({
             </>
           )}
           <Hata metin={hata} />
-          {(e.girisAc || e.girisAcSaatli || e.bileteGit || e.cikis) && (
+          {(e.girisAc || e.bileteGit || e.cikis) && (
             <div class="dugme-cifti">
-              {(e.girisAc || e.girisAcSaatli) && (
+              {e.girisAc && (
                 <Dugme metin="Giriş aç" mesgul={mesgul} devreDisi={!plakaGecerli(plaka)} onBas={girisSor} />
               )}
               {e.bileteGit && <Dugme metin="Bilete git" onBas={() => git({ ekran: 'bilet', biletId: e.bileteGit as string })} />}
@@ -308,10 +304,8 @@ function IstisnaKarti({
         </>
       )}
       {onay && (
-        <Onay baslik="Giriş açılsın mı?" onayMetni="Giriş aç" mesgul={mesgul} onVazgec={() => setOnay(null)} onOnay={girisAc}>
-          <p>
-            {formatPlaka(plaka)} için giriş bileti açılacak.{onay.iso ? ` Giriş saati: ${formatTam(onay.iso)}.` : ''}
-          </p>
+        <Onay baslik="Giriş açılsın mı?" onayMetni="Giriş aç" mesgul={mesgul} onVazgec={() => setOnay(false)} onOnay={girisAc}>
+          <p>{formatPlaka(plaka)} için giriş bileti açılacak.</p>
         </Onay>
       )}
     </Kart>

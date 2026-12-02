@@ -38,24 +38,6 @@ export async function istisnaBiletAc(s: Sunucu, id: string, plaka: string, a: Pl
   return s.rpc<IstisnaBiletSonuc>('istisna_bilet_ac', { p_id: id, p_plaka: p })
 }
 
-export async function istisnaBiletAcSaatli(
-  s: Sunucu,
-  id: string,
-  plaka: string,
-  girisIso: string,
-  sebep: string,
-  a: PlakaAraclari,
-): Promise<IstisnaBiletSonuc> {
-  const p = plakaHazirla(plaka, a)
-  if (!sebep.trim()) throw new Error('Sebep yazın.')
-  return s.rpc<IstisnaBiletSonuc>('istisna_bilet_ac_saatli', {
-    p_id: id,
-    p_plaka: p,
-    p_giris_at: girisIso,
-    p_sebep: sebep.trim(),
-  })
-}
-
 /**
  * 105: Çıkış on the tek kapı "no open ticket" card with an entry time — the
  * ticket opens from then, the card stays open (src/features/istisna/api.ts).

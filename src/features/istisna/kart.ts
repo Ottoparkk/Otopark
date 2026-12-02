@@ -38,19 +38,18 @@ const OKUNAMADI_TEK_KAPI =
   'Araç girdi mi çıktı mı belli değil. Girdiyse Giriş aç\'a, çıktıysa Çıkış\'a basın.'
 // The exit lane's unreadable plate: the car was leaving.
 const OKUNAMADI_CIKIS = 'Çıkan aracın plakasını yazıp Çıkış\'a basın.'
-// 072: a camera "exit, no open ticket" on the single gate may have been a car
-// coming in; Giriş aç then asks for the entry time and a reason. If it did
-// leave, Çıkış finds the right plate's ticket (100) or, with no ticket and a
-// typed entry time, opens one from then and exits at the card's time (105).
-const ACIK_BILET_YOK_TEK_KAPI =
-  'Girdiyse giriş saatini yazıp Giriş aç\'a basın. Çıktıysa Çıkış\'a basın.'
+// A camera "exit, no open ticket" on the single gate: the car left (owner
+// 02.12 — only Çıkış, Giriş aç was confusing). Çıkış finds the right plate's
+// ticket (100) or, with no ticket and a typed entry time, opens one from then
+// and exits at the card's time (105).
+const ACIK_BILET_YOK_TEK_KAPI = 'Bileti yoksa giriş saatini yazıp Çıkış\'a basın.'
 // 071: on the exit lane and the single gate the refused car may have been leaving.
 const REDDEDILDI_CIKIS = 'Araç içerideyse girişini Gişe\'den açın. Çıkıyorsa Çıkış\'a basın.'
 
 export function aciklama(i: Istisna): string {
   if (i.tur === 'OKUNAMADI' && i.yon === 'ORTAK') return OKUNAMADI_TEK_KAPI
   if (i.tur === 'OKUNAMADI' && i.yon === 'CIKIS') return OKUNAMADI_CIKIS
-  if (eylemler(i).girisAcSaatli) return ACIK_BILET_YOK_TEK_KAPI
+  if (eylemler(i).girisSaati) return ACIK_BILET_YOK_TEK_KAPI
   if (i.tur === 'REDDEDILDI' && i.yon !== 'GIRIS') return REDDEDILDI_CIKIS
   return TUR_ACIKLAMA[i.tur]
 }
@@ -135,8 +134,11 @@ export type Eylemler = {
   girisAc: boolean
   cikis: boolean
   kapat: boolean
-  /** 072: Giriş aç with a typed entry time and a reason (tek kapı ACIK_BILET_YOK). */
-  girisAcSaatli: boolean
+  /**
+   * 105: the entry time + reason fields for Çıkış when the plate has no ticket
+   * (tek kapı camera ACIK_BILET_YOK). No Giriş aç there (owner 02.12).
+   */
+  girisSaati: boolean
   /** 072: the ticket to open ("Araç çıkmadı" lives there), or null. */
   bileteGit: string | null
 }
@@ -149,14 +151,14 @@ export type Eylemler = {
  * have been leaving) — plus, since 056, a car seen entering whose OLD ticket
  * is still open (close that one from the exit screen). A resolved row has none.
  *
- * 072 (owner 2026-11-18): on the single gate a camera "exit with no open
- * ticket" may really have been a car coming in — "Giriş aç" there asks for
- * the entry time (typed, never the card's time) and a reason
- * (istisna_bilet_ac_saatli). A CIKMAMIS_OLABILIR card leads to its ticket.
+ * On the single gate a camera "exit with no open ticket" gets only Çıkış
+ * (owner 02.12; 072's Giriş aç there is gone) with the entry time fields
+ * for a car whose entry was never counted (105). A CIKMAMIS_OLABILIR card
+ * leads to its ticket.
  */
 export function eylemler(i: Istisna): Eylemler {
   if (i.cozuldu_at !== null) {
-    return { girisAc: false, cikis: false, kapat: false, girisAcSaatli: false, bileteGit: null }
+    return { girisAc: false, cikis: false, kapat: false, girisSaati: false, bileteGit: null }
   }
   return {
     girisAc: i.tur === 'OKUNAMADI' || i.tur === 'ICERIDE_BILETSIZ',
@@ -171,7 +173,7 @@ export function eylemler(i: Istisna): Eylemler {
       // the right plate finds the ticket. istisna_cikis_denetle mirrors this.
       (i.tur === 'ACIK_BILET_YOK' && i.yon === 'ORTAK'),
     kapat: true,
-    girisAcSaatli: i.tur === 'ACIK_BILET_YOK' && i.yon === 'ORTAK' && i.kaynak === 'KAMERA',
+    girisSaati: i.tur === 'ACIK_BILET_YOK' && i.yon === 'ORTAK' && i.kaynak === 'KAMERA',
     bileteGit: i.tur === 'CIKMAMIS_OLABILIR' ? (i.aday_bilet_ids?.[0] ?? null) : null,
   }
 }

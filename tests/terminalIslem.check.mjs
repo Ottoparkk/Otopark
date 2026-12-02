@@ -216,7 +216,7 @@ const PLAKA = { normalizePlaka, plakaGecerli }
 
 // --- Çözülmemiş kayıtlar ---------------------------------------------------------------
 {
-  const s = sahte({ 'sec:istisnalar': [], 'rpc:istisna_bilet_ac': { bilet_id: 'b1' }, 'rpc:istisna_bilet_ac_saatli': { bilet_id: 'b3' } })
+  const s = sahte({ 'sec:istisnalar': [], 'rpc:istisna_bilet_ac': { bilet_id: 'b1' } })
   await I.bekleyenIstisnalar(s)
   esit('bekleyen sorgusu', s.kayit[0][1], 'select=*&cozuldu_at=is.null&order=created_at.desc&limit=200')
   // 103 (owner 01.12): Kapat needs a reason — an empty one never reaches the server.
@@ -227,9 +227,8 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   esit('giriş aç', await I.istisnaBiletAc(s, 'i3', '34 abc 1', PLAKA), { bilet_id: 'b1' })
   esit('giriş aç gövdesi', s.kayit[2], ['rpc:istisna_bilet_ac', { p_id: 'i3', p_plaka: '34ABC1' }])
   esit('giriş aç geçersiz', await hata(I.istisnaBiletAc(s, 'i3', 'x', PLAKA)), 'Plakayı kontrol edin.')
-  await I.istisnaBiletAcSaatli(s, 'i4', '34abc1', '2026-11-28T08:00:00.000Z', ' çıkmıyordu ', PLAKA)
-  esit('saatli gövdesi', s.kayit[3], ['rpc:istisna_bilet_ac_saatli', { p_id: 'i4', p_plaka: '34ABC1', p_giris_at: '2026-11-28T08:00:00.000Z', p_sebep: 'çıkmıyordu' }])
-  esit('saatli sebepsiz', await hata(I.istisnaBiletAcSaatli(s, 'i4', '34abc1', '2026-11-28T08:00:00.000Z', ' ', PLAKA)), 'Sebep yazın.')
+  // Sahip 02.12: "açık bilet yok" kartında Giriş aç yok — saatli giriş istemcide kalmadı.
+  esit('saatli giriş kalktı', 'istisnaBiletAcSaatli' in I, false)
 }
 {
   // 105 (owner 02.12): Çıkış with an entry time, the ticket's id back.

@@ -17,7 +17,6 @@ import { AltSayfa } from '../../components/ui/AltSayfa'
 import {
   kartCikisHazirla,
   useIstisnaBiletAc,
-  useIstisnaBiletAcSaatli,
   useIstisnaGirissizBiletAc,
   useIstisnaCoz,
   useIstisnalar,
@@ -30,12 +29,12 @@ import { useKayitSil } from '../cop/api'
 import { useFotoUrl } from '../gise/api'
 import type { AcikBilet } from '../../lib/types'
 import { useAdlar } from '../yonetim/api'
-import { kartGirisSaati, kartGirissizCikis } from '../gise/degistir'
+import { kartGirissizCikis } from '../gise/degistir'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
 import { adCoz } from '../../lib/kimYapti'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
-import { formatGoreceli, formatTam } from '../../lib/dates'
+import { formatGoreceli } from '../../lib/dates'
 import { formatSure, dakikaFarki } from '../../lib/sure'
 import { rpcErrorText } from '../../lib/errors'
 import { IconCop, IconTik } from '../../components/ui/icons'
@@ -303,9 +302,8 @@ function IstisnaKart({
   const yakin = useFotoUrl(i.yakin_path ?? null)
   const yakinBekliyor = Boolean(i.yakin_path) && yakin.isPending
   const ac = useIstisnaBiletAc()
-  const acSaatli = useIstisnaBiletAcSaatli()
   const girissiz = useIstisnaGirissizBiletAc()
-  const mesgul = ac.isPending || acSaatli.isPending || girissiz.isPending
+  const mesgul = ac.isPending || girissiz.isPending
   const sekme = sekmesi(i)
   const bekliyor = sekme === 'BEKLEYEN'
   const e = eylemler(i)
@@ -315,12 +313,11 @@ function IstisnaKart({
   const [hata, setHata] = useState<string | null>(null)
   const [cikisAraniyor, setCikisAraniyor] = useState(false)
   const [onay, setOnay] = useState(false)
-  // 072: tek kapı "no open ticket at exit" — the entry time starts EMPTY and
-  // must be typed (owner 2026-11-18), with a reason.
+  // 105: tek kapı "no open ticket at exit" — for Çıkış with no ticket the
+  // entry time starts EMPTY and must be typed, with a reason.
   const [saatYerel, setSaatYerel] = useState('')
   const [sebep, setSebep] = useState('')
   const [saatHata, setSaatHata] = useState<{ alan: 'giris' | 'sebep'; metin: string } | null>(null)
-  const [saatOnay, setSaatOnay] = useState<{ iso: string; sebep: string } | null>(null)
 
   // Both timestamps are kept precisely so this lag is visible. A camera that
   // buffered through an outage shows up here as hours, and a camera whose
@@ -336,36 +333,11 @@ function IstisnaKart({
     setOnay(true)
   }
 
-  function saatliSor() {
-    if (!plakaGecerli(plaka) || mesgul) return
-    setHata(null)
-    const s = kartGirisSaati(saatYerel, sebep, new Date())
-    if (s.hata !== null) {
-      setSaatHata({ alan: s.alan, metin: s.hata })
-      return
-    }
-    setSaatOnay({ iso: s.girisISO, sebep: s.sebep })
-  }
-
-  function saatliAc() {
-    if (!saatOnay) return
-    void acSaatli
-      .mutateAsync({ id: i.id, plaka, girisISO: saatOnay.iso, sebep: saatOnay.sebep })
-      .then((s) => {
-        setSaatOnay(null)
-        onAcildi(s)
-      })
-      .catch((err) => {
-        setSaatOnay(null)
-        setHata(rpcErrorText(err, 'Giriş açılamadı.'))
-      })
-  }
-
   // 100: Çıkış looks the typed plate up at once; a miss is said under it.
   // 105: on the tek kapı "no open ticket" card a miss with a typed entry
   // time opens the ticket from that time, then the exit at the card's time.
   async function cikisAdimlari() {
-    const adim = kartCikisBiletYok(await onCikis(plaka), e.girisAcSaatli, saatYerel !== '')
+    const adim = kartCikisBiletYok(await onCikis(plaka), e.girisSaati, saatYerel !== '')
     if (adim.tur === 'BITTI') return
     if (adim.tur === 'UYARI') {
       setHata(adim.metin)
@@ -435,7 +407,7 @@ function IstisnaKart({
 
       {/* 100: an exit card gets the field too — the plate is checked at once,
           so a wrong one must be fixable right here. */}
-      {e.girisAc || e.girisAcSaatli || e.cikis ? (
+      {e.girisAc || e.cikis ? (
         <PlakaInput
           value={plaka}
           onChange={(v) => {
@@ -445,7 +417,7 @@ function IstisnaKart({
           hideLabel
           placeholder="Plakayı yazın"
           error={hata}
-          onEnter={e.girisAc ? girisSor : e.girisAcSaatli ? saatliSor : cikisSor}
+          onEnter={e.girisAc ? girisSor : cikisSor}
         />
       ) : bekliyor || i.plaka ? (
         <p className="text-center text-title font-semibold tracking-[0.08em] text-ink tnum">
@@ -453,7 +425,7 @@ function IstisnaKart({
         </p>
       ) : null}
 
-      {e.girisAcSaatli && (
+      {e.girisSaati && (
         <section className="space-y-3">
           {/* Araç Girişi's field, as is (Giris.tsx): no min/max, dark picker. */}
           <Input
@@ -481,7 +453,7 @@ function IstisnaKart({
         </section>
       )}
 
-      {(e.girisAc || e.girisAcSaatli || e.cikis || e.bileteGit) && (
+      {(e.girisAc || e.cikis || e.bileteGit) && (
         <div className="flex items-center gap-2">
           {e.girisAc && (
             <Button
@@ -489,16 +461,6 @@ function IstisnaKart({
               loading={ac.isPending}
               disabled={!plakaGecerli(plaka)}
               onClick={girisSor}
-            >
-              Giriş aç
-            </Button>
-          )}
-          {e.girisAcSaatli && (
-            <Button
-              className="flex-1"
-              loading={acSaatli.isPending}
-              disabled={!plakaGecerli(plaka)}
-              onClick={saatliSor}
             >
               Giriş aç
             </Button>
@@ -556,22 +518,6 @@ function IstisnaKart({
         confirmLabel="Giriş aç"
         loading={ac.isPending}
         onConfirm={girisAc}
-      />
-
-      <ConfirmDialog
-        open={saatOnay !== null}
-        onOpenChange={(o) => {
-          if (!o) setSaatOnay(null)
-        }}
-        title="Giriş açılsın mı?"
-        description={
-          saatOnay
-            ? `${formatPlaka(plaka)} için giriş bileti açılacak. Giriş saati: ${formatTam(saatOnay.iso)}.`
-            : ''
-        }
-        confirmLabel="Giriş aç"
-        loading={acSaatli.isPending}
-        onConfirm={saatliAc}
       />
     </PlakaKontrol>
   )
