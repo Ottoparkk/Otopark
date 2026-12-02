@@ -31,13 +31,24 @@ Deno.serve(async (req: Request) => {
     return json({ hata: 'Yetkisiz.' }, 401)
   }
 
-  const publicKey = Deno.env.get('VAPID_PUBLIC_KEY') ?? ''
-  const privateKey = Deno.env.get('VAPID_PRIVATE_KEY') ?? ''
+  // 02.12: the saved public key was standard Base64 / padded, which web-push
+  // refuses ("URL safe Base 64 without ="). Same key, URL-safe spelling.
+  const urlGuvenli = (k: string) =>
+    k.trim().replace(/^["']|["']$/g, '').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const publicKey = urlGuvenli(Deno.env.get('VAPID_PUBLIC_KEY') ?? '')
+  const privateKey = urlGuvenli(Deno.env.get('VAPID_PRIVATE_KEY') ?? '')
   const subject = Deno.env.get('VAPID_SUBJECT') ?? 'mailto:destek@example.com'
   if (!publicKey || !privateKey) {
     return json({ hata: 'VAPID anahtarları eksik.' }, 500)
   }
-  webpush.setVapidDetails(subject, publicKey, privateKey)
+  // setVapidDetails throws on a bad subject or key; uncaught that is a bare
+  // 500 with an empty log (02.12), so say which part is wrong.
+  try {
+    webpush.setVapidDetails(subject, publicKey, privateKey)
+  } catch (err) {
+    console.error('send-push VAPID hatası:', (err as Error).message)
+    return json({ hata: 'VAPID ayarı geçersiz.' }, 500)
+  }
 
   try {
     const payload = await req.json()
