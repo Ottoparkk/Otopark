@@ -402,7 +402,6 @@ function IcerideSatir({
           {fisIste && <span class="kucuk-cip ton-marka">Fiş ver</span>}
           {uzunKalan(b, esik) && <span class="kucuk-cip ton-uyari">Uzun kalış</span>}
           {anlasmaBittiUyarisi(b, Date.now()) && <span class="kucuk-cip ton-uyari">Anlaşma bitti</span>}
-          {b.asim_bekliyor && <span class="kucuk-cip ton-uyari">Süre aşımı</span>}
           {b.iptal_talebi && <span class="kucuk-cip ton-uyari">İptal bekliyor</span>}
           {b.abonman_id && <span class="kucuk-cip ton-basari">Abonman</span>}
           {mr && <span class={`kucuk-cip ton-${mr.ton}`}>{mr.ad}</span>}

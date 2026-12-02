@@ -5,7 +5,6 @@
  * come in as `a` (tests/terminalIslem.check.mjs).
  */
 import type { AcikBilet, Bilet, BiletKapatSonuc, GunlukOzet, OdemeYontemi, UcretsizSebep } from '../../src/lib/types'
-import type { AsimOnizleme } from '../../src/features/gise/asim'
 import type { DuzeltOnizleme, DuzeltSecimi } from '../../src/features/gise/duzelt'
 import type { normalizePlaka, plakaGecerli } from '../../src/lib/plaka'
 import type { Sunucu } from './sunucu'
@@ -273,19 +272,6 @@ export async function misafirGeriAl(s: Sunucu, id: string): Promise<void> {
 
 export async function anlasma(s: Sunucu, id: string, kurus: number, saat: number): Promise<void> {
   await s.rpc('bilet_anlasma', { p_bilet_id: id, p_kurus: kurus, p_saat: saat })
-}
-
-/** 104: `cikis` prices an open ticket at a card's time instead of now (owner 01.12). */
-export async function asimOnizle(s: Sunucu, id: string, cikis?: string | null): Promise<AsimOnizleme | null> {
-  const r = await s.rpc<AsimOnizleme[] | null>(
-    'bilet_asim_onizle',
-    cikis ? { p_bilet_id: id, p_cikis: cikis } : { p_bilet_id: id },
-  )
-  return (r && r[0]) || null
-}
-
-export async function asimKarar(s: Sunucu, id: string, tam: boolean): Promise<void> {
-  await s.rpc('bilet_asim_karar', { p_bilet_id: id, p_tam: tam })
 }
 
 function plakaHazirla(plaka: string, a: PlakaAraclari): string {

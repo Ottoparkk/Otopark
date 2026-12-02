@@ -146,7 +146,6 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   await G.misafirIste(s, ID, 5000, '  Komşu esnaf ')
   await G.misafirGeriAl(s, ID)
   await G.anlasma(s, ID, 20000, 24)
-  await G.asimKarar(s, ID, false)
   esit('tek çağrılar', s.kayit, [
     ['rpc:bilet_tahsil', { p_bilet_id: ID, p_odeme_yontemi: 'KREDI_KARTI' }],
     ['rpc:bilet_ucretsiz_cikis', { p_bilet_id: ID, p_sebep: 'POLIS', p_not: 'ekip aracı' }],
@@ -161,7 +160,6 @@ const PLAKA = { normalizePlaka, plakaGecerli }
     ['rpc:bilet_misafir_iste', { p_bilet_id: ID, p_kurus: 5000, p_sebep: 'Komşu esnaf' }],
     ['rpc:bilet_misafir_geri_al', { p_bilet_id: ID }],
     ['rpc:bilet_anlasma', { p_bilet_id: ID, p_kurus: 20000, p_saat: 24 }],
-    ['rpc:bilet_asim_karar', { p_bilet_id: ID, p_tam: false }],
   ])
 }
 {
@@ -173,23 +171,10 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   esit('sabit fiyat eksi', await hata(G.misafirIste(s, ID, -100, 'x')), 'Geçerli bir ücret yazın.')
   esit('sebepsiz çağrı yok', s.kayit.length, 0)
 }
-{
-  const s = sahte({ 'rpc:bilet_asim_onizle': [{ ilk_kurus: 100, tam_kurus: 300 }] })
-  esit('aşım önizle', await G.asimOnizle(s, ID), { ilk_kurus: 100, tam_kurus: 300 })
-  esit('aşım yok', await G.asimOnizle(sahte({ 'rpc:bilet_asim_onizle': [] }), ID), null)
-  // Ana uygulama gibi: saat yoksa yalnızca bilet; varsa p_cikis (104, kartın saati).
-  esit('aşım önizle argümanı', s.kayit[0], ['rpc:bilet_asim_onizle', { p_bilet_id: ID }])
-  const s2 = sahte({ 'rpc:bilet_asim_onizle': [{ ilk_kurus: 100, tam_kurus: 300, bitis_at: '2026-12-01T05:10:00Z' }] })
-  esit('aşım önizle kartın saatiyle', await G.asimOnizle(s2, ID, '2026-12-01T05:10:00Z'), {
-    ilk_kurus: 100,
-    tam_kurus: 300,
-    bitis_at: '2026-12-01T05:10:00Z',
-  })
-  esit('aşım önizle kartın saati argümanı', s2.kayit[0], [
-    'rpc:bilet_asim_onizle',
-    { p_bilet_id: ID, p_cikis: '2026-12-01T05:10:00Z' },
-  ])
-}
+// 110 (owner 02.12): süre aşımı kalktı — the terminal neither previews nor
+// decides it (the server no longer lets anyone call those RPCs).
+esit('aşım önizle yok', typeof G.asimOnizle, 'undefined')
+esit('aşım kararı yok', typeof G.asimKarar, 'undefined')
 {
   // 095 Çıkışı düzelt: önizleme tek satır; düzeltme sebepsiz gitmez, çıkışta
   // para yoksa yöntem gönderilmez (sunucu yok sayar ama ekran da göndermez).

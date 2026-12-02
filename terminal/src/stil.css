@@ -68,6 +68,14 @@
 
 * {
   box-sizing: border-box;
+  /* Owner 02.12: no yellow box on a tapped button or field. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Chrome 56's focus ring stayed on every tapped button; the P2 has no
+   keyboard, so there is no focus to show (owner 02.12). */
+:focus {
+  outline: none;
 }
 
 html,

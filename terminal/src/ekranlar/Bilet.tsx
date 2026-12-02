@@ -16,7 +16,6 @@ import {
   sureBitisi,
 } from '../../../src/lib/bilet'
 import { UCRETSIZ_SEBEPLER, sonradanUcretsizMi, ucretsizEtiket, ucretsizHatasi } from '../../../src/lib/ucretsiz'
-import { asimDurumu, asimEngeli, sadeceAsimNotu, type AsimOnizleme } from '../../../src/features/gise/asim'
 import { otoparkKurus, ticariUygulanan } from '../../../src/features/gise/yikama'
 import {
   baslangicDuzeltme,
@@ -70,7 +69,6 @@ const DEGISTIR_ARACLARI = { normalizePlaka, plakaGecerli, parseTLToKurus, kurusT
 interface Yuk {
   bilet: BiletTipi
   ucret: number | null
-  asim: AsimOnizleme | null
   yikamaTarife: number | null
   ticariTarife: number | null
   vardiyam: string | null
@@ -98,10 +96,8 @@ async function yukle(s: EkranOzellik['s'], id: string, kart: KartCikisi | null):
           r.length === 1 && r[0] && r[0].bilet_id === id ? r[0] : null,
         )
       : null
-  const [ucret, asim, yikamaTarife, ticariTarife, vardiyam, fisler, adlar] = await Promise.all([
+  const [ucret, yikamaTarife, ticariTarife, vardiyam, fisler, adlar] = await Promise.all([
     acik ? (kart ? Promise.resolve(kartSatir ? kartSatir.ucret_kurus : null) : G.ucretOnizle(s, id)) : Promise.resolve(null),
-    // 104: in the card's sheet, priced at the card's time (owner 01.12).
-    acik ? G.asimOnizle(s, id, kartSatir ? kartSatir.cikis_at : null) : Promise.resolve(null),
     acik ? G.yikamaUcreti(s) : Promise.resolve(null),
     // 093: a failed lookup only hides the Ticari button.
     acik ? sessiz(G.ticariUcreti(s), null) : Promise.resolve(null),
@@ -109,13 +105,13 @@ async function yukle(s: EkranOzellik['s'], id: string, kart: KartCikisi | null):
     sessiz(G.fisBasimlari(s, id), []),
     sessiz(G.adlar(s), new Map<string, string>()),
   ])
-  return { bilet, ucret, asim, yikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir }
+  return { bilet, ucret, yikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir }
 }
 
 type Acik = null | 'tahsil' | 'sadece' | 'ucretsiz' | 'iptal' | 'anlasma' | 'geriAl' | 'degistir' | 'musteri' | 'duzelt' | 'misafir'
 
 /**
- * One ticket. Open: the main app's Tahsilat page (fee, Süre aşımı, Hizmetler,
+ * One ticket. Open: the main app's Tahsilat page (fee, Hizmetler,
  * Bilet + Müşteri, entry fiş, Değiştir, İptal İste; Tahsil Et and Ücretsiz in
  * the bar). Closed: Ödeme topla, Ücretsiz çıkış, Araç çıkmadı and the exit
  * fiş — own shift only (067); the server re-checks every one.
@@ -140,13 +136,6 @@ export function Bilet({
   const [acik, setAcik] = useState<Acik>(null)
   const [mesgul, calistir] = useTekSefer()
   const [hata, setHata] = useState<string | null>(null)
-  // 104 (owner 01.12): a refused exit scrolls to its message, so the operator
-  // sees why nothing happened; bumped on each refusal (same text twice too).
-  const [hataIsaret, setHataIsaret] = useState(0)
-  useEffect(() => {
-    const h = hataIsaret ? document.querySelector('.hata') : null
-    if (h) h.scrollIntoView(true)
-  }, [hataIsaret])
   const [yontem, setYontem] = useState<OdemeYontemi | null>(null)
   const [sebep, setSebep] = useState<UcretsizSebep | null>(null)
   const [metin, setMetin] = useState('')
@@ -216,7 +205,7 @@ export function Bilet({
       </>,
     )
   }
-  const { bilet: b, ucret, asim, yikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir } = y.veri
+  const { bilet: b, ucret, yikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir } = y.veri
   const kartUyari = kartSatir
     ? kartCikisUyarisi(kartSatir, {
         saat: formatSaat,
@@ -232,7 +221,6 @@ export function Bilet({
     return kartSatir ? yeniBiletNotu(r.yeni_bilet_id, formatPlaka(b.plaka), kartSatir.cikis_at, formatGunSaat) : null
   }
   const acikBilet = b.durum === 'ACIK'
-  const asimD = asimDurumu(b, asim)
   const brut = override ? override.kurus : ucret || 0
   const toplam = acikBilet ? (b.abonman_id ? b.yikama_kurus || 0 : Math.max(0, brut - b.indirim_kurus)) : biletBorcu(b)
   // 094: money taken on the entry fiş; only the rest is collected (bilet_kapat / bilet_tahsil).
@@ -399,7 +387,6 @@ export function Bilet({
           <b class="koyu">{formatTL(net)}</b> borç kalır.
         </p>
         {kartSatir && <p>Çıkış: {formatGunSaat(kartSatir.cikis_at)}</p>}
-        {sadeceNotu && <p>{sadeceNotu}</p>}
       </Onay>
     )
   }
@@ -822,7 +809,7 @@ export function Bilet({
             <Dugme
               metin={`${formatTL(kalan)} Ödeme topla`}
               buyuk
-              onBas={() => (asimDurumu(b, null) === 'BEKLIYOR' ? setHata('Önce süre aşımı için karar verin.') : ac('tahsil'))}
+              onBas={() => ac('tahsil')}
             />
             {!pesin && sonradanUcretsizMi(b, borc) && <Dugme metin="Ücretsiz çıkış" ikincil buyuk onBas={() => ac('ucretsiz')} />}
           </Kart>
@@ -862,21 +849,10 @@ export function Bilet({
   const otopark = ucret === null ? null : otoparkKurus(ucret, b.yikama_kurus, ticariUygulanan(b))
   const panelAcik = acik !== null && acik !== 'tahsil'
   const iptalBekliyor = Boolean(b.iptal_talebi_at)
-  // 082: in the sheet the cap is judged at the card's time (istisna_cikis_onizle).
-  const asimBekliyor = kart ? Boolean(kartSatir && kartSatir.asim) : asimD === 'BEKLIYOR'
   const kartGecersiz = kart !== null && !kartSatir
-  // 104: "Sadece çıkış ver"'s box says the first tier stays owed.
-  const sadeceNotu = override === null ? sadeceAsimNotu(asimBekliyor) : null
   function cikisSor(sadece: boolean) {
     if (kartGecersiz) return setHata('Bu kayıttan çıkış artık verilemiyor. Sayfayı kapatıp kartı yeniden açın.')
-    // 104 (owner 01.12): only the paid exit waits; "Sadece çıkış ver" leaves
-    // the first tier owed and the decision is made when collecting.
-    const engel = asimEngeli({ sadece, override: override !== null, bekliyor: asimBekliyor })
-    if (engel) {
-      setHata(engel)
-      setHataIsaret(hataIsaret + 1)
-      return
-    }
+    // 110 (owner 02.12): no over-time decision — the fee is the full tariff.
     ac(sadece ? 'sadece' : 'tahsil')
   }
   return kabuk(
@@ -1073,20 +1049,6 @@ export function Bilet({
                         : formatTL(otopark)
               }
             />
-          )}
-          {!otoparkKapali && asimD === 'BEKLIYOR' && asim && (
-            <div class="ton-uyari" style={{ margin: '10px 0', padding: '10px 12px', borderRadius: '10px' }}>
-              <p style={{ margin: '0 0 8px' }}>
-                Süre aşımı: ilk kademe {formatTL(asim.ilk_kurus)}, tam {formatTL(asim.tam_kurus)}.
-              </p>
-              <div class="dugme-cifti">
-                <Dugme metin="Tam ücret" mesgul={mesgul} onBas={() => is(() => G.asimKarar(s, b.id, true))} />
-                <Dugme metin="İlk kademe" ikincil mesgul={mesgul} onBas={() => is(() => G.asimKarar(s, b.id, false))} />
-              </div>
-            </div>
-          )}
-          {!otoparkKapali && (asimD === 'TAM' || asimD === 'ILK') && (
-            <p class="kucuk">{asimD === 'TAM' ? 'Süre aşımı: tam ücret.' : 'Süre aşımı: ilk kademe.'}</p>
           )}
           {/* 02.12 (owner): on/off switches like the main app's, not text rows. */}
           <HizmetAnahtari

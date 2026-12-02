@@ -107,12 +107,11 @@ bridge is Python, in `tools/kamera-koprusu/`.
 - "Büyük araç" (owner 02.12, 107) is the word the user sees: screens, fiş and
   server messages. Code and DB keep `ticari` (`ticari_kurus`,
   `bilet_ticari`, …).
-- Süre aşımı (082): the decision is asked only before money is taken. 104
-  (owner 01.12): an unpaid exit ("Sadece çıkış ver", Gişe or card) closes at
-  the first tier with `asim_karar` null, like a camera close;
-  `bilet_tahsil` refuses until someone decides. The over-time preview takes
-  the exit time (`bilet_asim_onizle(bilet, çıkış)`), so a card's sheet
-  prices at the card's time.
+- No süre aşımı (110, owner 02.12): the fee is always the full tariff for
+  the time stayed (`bilet_ucreti`), with no first-tier cap and no decision.
+  `bilet_asim_bekliyor` always returns false; `bilet_asim_karar` and
+  `bilet_asim_onizle` are open to nobody. The `asim_karar*` columns and the
+  `SURE_ASIMI` notification type stay only as history.
 - Single gate, 090 (owner 28.11): an exit **guess** closes nothing
   (`kamera_tahmin_cikis` returns null). 104 (owner 01.12): only an
   **Abonman or Misafir** ticket is ever closed by the camera this way

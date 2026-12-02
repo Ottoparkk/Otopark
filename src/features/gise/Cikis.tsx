@@ -21,7 +21,6 @@ import {
   BiletDegistirModal,
   BiletDetayKarti,
   HizmetlerKarti,
-  useAsim,
   BiletFoto,
   BiletKart,
   CikanKart,
@@ -81,7 +80,6 @@ import { FiltreChip } from '../../components/ui/FiltreChip'
 import { UcretsizCikisPencereleri, type UcretsizGonderim } from './UcretsizCikis'
 import { useKartCikis, useKartCikisOnizleme } from '../istisna/api'
 import { kartCikisUyarisi, yeniBiletNotu, type KartCikisi, type KartCikisOnizleme } from '../istisna/cikisSaati'
-import { asimEngeli, sadeceAsimNotu } from './asim'
 import { useGecikmeli } from '../../lib/useGecikmeli'
 import { FisSayfasi } from '../fis/FisSayfasi'
 import { MisafirIstegi } from './MisafirIstegi'
@@ -586,7 +584,6 @@ export function Tahsilat({
   const kartSorgu = useKartCikisOnizleme(kart?.istisnaId ?? null, kart?.plaka ?? '', [
     tam?.yikama_kurus ?? null,
     tam?.ticari_kurus ?? null,
-    tam?.asim_karar ?? null,
     bilet.indirim_kurus,
   ])
   // Until the re-check lands, the row that opened the sheet. No row any more
@@ -603,10 +600,6 @@ export function Tahsilat({
   const ucretHatali = kart ? kartSorgu.isError : canli.isError
   const ucretYenile = kart ? kartSorgu.refetch : canli.refetch
   const { data: puan } = usePuanDurumu(bilet.plaka, Boolean(ayarlar?.puan_aktif))
-  // 082: past the first tier, a person decides before the money is taken
-  // (the block is in the Hizmetler card; bilet_kapat refuses it too). 104:
-  // in the sheet it is priced at the card's time, not now.
-  const asim = useAsim(tam, kartSatir?.cikis_at ?? null)
   const aksiyon = useBiletAksiyonlari(tam, { onSilindi: onKapat })
 
   const kapat = useBiletKapat()
@@ -633,8 +626,6 @@ export function Tahsilat({
   // 104 (owner 01.12): a refusal under the buttons is scrolled to, so the
   // operator sees why nothing happened.
   const hataRef = useRef<HTMLParagraphElement>(null)
-  // Bumped on each refused tap: the same message twice must scroll again.
-  const [hataIsaret, setHataIsaret] = useState(0)
   const [puanGeriHata, setPuanGeriHata] = useState<string | null>(null)
   // 054: the camera closed this ticket while it was on screen.
   const [kapandi, setKapandi] = useState(false)
@@ -687,13 +678,9 @@ export function Tahsilat({
    * reads "Çıkışı Kaydet" (no fee yet), and a box saying "free exit" for a
    * car that owes money is exactly the mistake the box is there to stop.
    */
-  // 082 / 104: shared by the gate and "Sadece çıkış ver"'s box.
-  const asimBekliyor = kart ? Boolean(kartSatir?.asim) : asim.durum === 'BEKLIYOR'
-  const sadeceNotu = override === null ? sadeceAsimNotu(asimBekliyor) : null
-
   useEffect(() => {
     if (hata && !tahsilOnay && !sadeceOnay) hataRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
-  }, [hata, hataIsaret, tahsilOnay, sadeceOnay])
+  }, [hata, tahsilOnay, sadeceOnay])
 
   function tahsilSor(sadece = false) {
     if (cikisBekliyor) return
@@ -720,16 +707,7 @@ export function Tahsilat({
       setHata('Bilet yükleniyor. Bir saniye bekleyip tekrar deneyin.')
       return
     }
-    // 082: a hand-set fee is a decision of its own (the server agrees). In
-    // the sheet the cap is judged at the card's time (istisna_cikis_onizle).
-    // 104 (owner 01.12): only the paid exit waits; "Sadece çıkış ver" leaves
-    // the first tier owed and the decision is made when collecting.
-    const engel = asimEngeli({ sadece, override: override !== null, bekliyor: asimBekliyor })
-    if (engel) {
-      setHata(engel)
-      setHataIsaret((n) => n + 1)
-      return
-    }
+    // 110 (owner 02.12): no over-time decision — the fee is the full tariff.
     if (sadece) {
       setSadeceOnay(true)
       return
@@ -1027,7 +1005,6 @@ export function Tahsilat({
             toplamKurus={onizleme}
             tarifeKurus={yikamaTarife}
             ticariTarifeKurus={ticariTarife}
-            asimCikis={kartSatir?.cikis_at ?? null}
             // A hand-set fee was for the old total; switching the wash must
             // not leave it in place (it would drop or double the wash).
             onDegisti={() => {
@@ -1199,7 +1176,6 @@ export function Tahsilat({
               <strong className="font-semibold text-ink tnum">{formatTL(odenecekKurus)}</strong> borç kalır.
             </span>
             {kartSatir && <span className="mt-1 block tnum">Çıkış: {formatGunSaat(kartSatir.cikis_at)}</span>}
-            {sadeceNotu && <span className="mt-1 block tnum">{sadeceNotu}</span>}
           </>
         }
         confirmLabel="Çıkış ver"

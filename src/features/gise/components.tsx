@@ -20,8 +20,6 @@ import {
   useBiletMusteriGuncelle,
   useBiletPlakaDuzelt,
   useAnlasmaFazla,
-  useAsimKarar,
-  useAsimOnizleme,
   useBiletAnlasma,
   useBiletOtopark,
   useBiletTicari,
@@ -58,7 +56,6 @@ import {
   type AnlasmaBirim,
 } from './anlasma'
 import { biletBorcu, odemeAlindi, odemeCipiGoster, otoparkDurumu, uzunKalan } from '../../lib/bilet'
-import { asimBitis, asimDurumu, asimKararMetni, type AsimDurumu, type AsimOnizleme } from './asim'
 import {
   ODEME_CHIP,
   ODEME_DURUM_ETIKET,
@@ -238,13 +235,6 @@ export function BiletKart({
           {anlasmaBittiUyarisi(bilet, Date.now()) && (
             <Chip size="sm" tone="warn" className="shrink-0">
               Anlaşma bitti
-            </Chip>
-          )}
-          {/* 082: past the first tier and nobody has decided yet — the fee
-              shown is the first tier's until someone does. */}
-          {bilet.asim_bekliyor && (
-            <Chip size="sm" tone="warn" className="shrink-0">
-              Süre aşımı
             </Chip>
           )}
           {/* 050: a Personel asked to cancel; the ticket stays open until a
@@ -954,7 +944,6 @@ export function HizmetlerKarti({
   tarifeKurus,
   ticariTarifeKurus = null,
   onDegisti,
-  asimCikis = null,
 }: {
   bilet: Bilet
   /** The live fee (bilet_ucret_onizle): parking + wash. Undefined while loading. */
@@ -965,8 +954,6 @@ export function HizmetlerKarti({
   ticariTarifeKurus?: number | null
   /** Called after the server accepted a switch (Tahsilat clears its override). */
   onDegisti?: () => void
-  /** 104: a card's exit time — the over-time block prices to it, not now. */
-  asimCikis?: string | null
 }) {
   const yikama = useBiletYikama()
   const ticari = useBiletTicari()
@@ -1062,10 +1049,6 @@ export function HizmetlerKarti({
           />
         </dl>
       )}
-      {/* 082: past the first tier — the report and the decision. */}
-      {!anlasmaVar && !bilet.abonman_id && !misafir && !otoparkKapali && (
-        <AsimBlogu bilet={bilet} onDegisti={onDegisti} cikis={asimCikis} className="mt-3" />
-      )}
       <div className="mt-3">
         <YikamaAnahtari
           acik={acik}
@@ -1108,109 +1091,6 @@ export function HizmetlerKarti({
         </p>
       )}
     </Card>
-  )
-}
-
-/**
- * 082: where a ticket stands on the first-tier cap. One query per ticket (the
- * key is shared, so the card and the exit button ask once).
- */
-export function useAsim(
-  bilet: Bilet | null | undefined,
-  cikis: string | null = null,
-): { durum: AsimDurumu; onizle: AsimOnizleme | null } {
-  const aktif =
-    Boolean(bilet) &&
-    !bilet?.abonman_id &&
-    bilet?.misafir_kurus == null &&
-    bilet?.anlasma_kurus == null &&
-    bilet?.durum !== 'IPTAL'
-  const q = useAsimOnizleme(bilet, aktif, cikis)
-  return { durum: bilet ? asimDurumu(bilet, q.data) : 'YOK', onizle: q.data ?? null }
-}
-
-/**
- * 082 (owner, 27.11): a normal ticket stops at the first tier's price. Past
- * it, the ticket shows how long the car stayed and what the tariff says, and
- * a person decides: "Onayla" (the full price) or keep the first tier. Exit
- * and collection wait for it (the server refuses them too). After the
- * decision, one quiet line says who decided what.
- */
-export function AsimBlogu({
-  bilet,
-  onDegisti,
-  className = '',
-  cikis = null,
-}: {
-  bilet: Bilet
-  onDegisti?: () => void
-  className?: string
-  /** 104: price to this time (a card's exit), not now. */
-  cikis?: string | null
-}) {
-  const { durum, onizle } = useAsim(bilet, cikis)
-  const karar = useAsimKarar()
-  const adlar = useAdlar()
-  const [hata, setHata] = useState<string | null>(null)
-
-  if (durum === 'TAM' || durum === 'ILK') {
-    const ad = bilet.asim_karar_by ? (adlar.get(bilet.asim_karar_by) ?? null) : null
-    return <p className={`text-label text-soft ${className}`}>{asimKararMetni(durum, ad)}</p>
-  }
-  if (durum !== 'BEKLIYOR' || !onizle) return null
-
-  const ver = (tam: boolean) => {
-    setHata(null)
-    karar.mutate(
-      { bilet_id: bilet.id, tam },
-      {
-        onSuccess: () => onDegisti?.(),
-        onError: (e) => setHata(rpcErrorText(e, 'Karar kaydedilemedi.')),
-      },
-    )
-  }
-
-  return (
-    <div className={`rounded-field bg-warn-soft p-3.5 ${className}`}>
-      <p className="text-body font-semibold text-warn">İlk kademe aşıldı</p>
-      <dl className="mt-2 space-y-1.5 text-body">
-        <div className="flex justify-between gap-3">
-          <dt className="text-soft">Kaldığı süre</dt>
-          <dd className="font-medium text-ink tnum">{sureMetni(bilet.giris_at, asimBitis(onizle, bilet.cikis_at))}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-soft">İlk kademe</dt>
-          <dd className="font-medium text-ink tnum">{formatTL(onizle.ilk_kurus)}</dd>
-        </div>
-        <div className="flex justify-between gap-3">
-          <dt className="text-soft">Tarifeye göre</dt>
-          <dd className="font-bold text-ink tnum">{formatTL(onizle.tam_kurus)}</dd>
-        </div>
-      </dl>
-      <div className="mt-3 space-y-2">
-        <button
-          type="button"
-          disabled={karar.isPending}
-          onClick={() => ver(true)}
-          className="flex min-h-12 w-full items-center justify-center rounded-field bg-warn px-4 text-body font-semibold text-surface active:brightness-95 disabled:opacity-60"
-        >
-          Onayla · {formatTL(onizle.tam_kurus)}
-        </button>
-        <button
-          type="button"
-          disabled={karar.isPending}
-          onClick={() => ver(false)}
-          className="flex min-h-12 w-full items-center justify-center rounded-field bg-surface px-4 text-body font-semibold text-ink active:brightness-95 disabled:opacity-60"
-        >
-          {formatTL(onizle.ilk_kurus)} kalsın
-        </button>
-      </div>
-      {hata && (
-        <p role="alert" className="mt-2 text-label text-danger">
-          {hata}
-        </p>
-      )}
-    </div>
   )
 }
 

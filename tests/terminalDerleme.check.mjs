@@ -128,5 +128,11 @@ if (htmlVar) {
 const viteAna = readFileSync(new URL('../vite.config.ts', import.meta.url), 'utf8')
 esit('ana uygulama terminali yakalamaz', /navigateFallbackDenylist[^\]]*Otopark\\\/terminal\\\//.test(viteAna), true)
 
+// Owner 02.12: no yellow box on a tapped button (Android's tap highlight and
+// Chrome 56's focus ring). The P2 is a touch device; there is no keyboard focus to show.
+const stil = readFileSync(new URL('../terminal/src/stil.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+esit('dokunma vurgusu yok', /\*\s*\{[^}]*-webkit-tap-highlight-color:\s*transparent/.test(stil), true)
+esit('odak çerçevesi yok', /:focus\s*\{[^}]*outline:\s*(none|0)/.test(stil), true)
+
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

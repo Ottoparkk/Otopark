@@ -25,9 +25,7 @@ import {
   BiletDegistirModal,
   BiletDetayKarti,
   BiletFoto,
-  AsimBlogu,
   HizmetlerKarti,
-  useAsim,
   IptalButonu,
   IptalTalebiNotu,
   PlakaBasligi,
@@ -79,8 +77,6 @@ export default function BiletDetay() {
   // and simply get `undefined` while the ticket is loading.
   const aksiyon = useBiletAksiyonlari(bilet, { onSilindi: () => navigate('/gise') })
   const tahsil = useBiletTahsil()
-  // 082: the camera closed at the first tier's price; past it, decide first.
-  const asim = useAsim(bilet)
   // Chosen in the "Ödeme toplansın mı?" box, never preselected (owner, 2026-11-23).
   const [yontem, setYontem] = useState<OdemeYontemi | null>(null)
   const [tahsilHata, setTahsilHata] = useState<string | null>(null)
@@ -265,8 +261,6 @@ export default function BiletDetay() {
               </p>
             </div>
 
-            <AsimBlogu bilet={bilet} onDegisti={() => setTahsilHata(null)} />
-
             {tahsilHata && !tahsilOnay && (
               <p role="alert" className="rounded-field bg-danger-soft px-3.5 py-3 text-body text-danger">
                 {tahsilHata}
@@ -281,10 +275,6 @@ export default function BiletDetay() {
               loading={tahsil.isPending}
               onClick={() => {
                 setTahsilHata(null)
-                if (asim.durum === 'BEKLIYOR') {
-                  setTahsilHata('Önce süre aşımı için karar verin.')
-                  return
-                }
                 setYontem(null)
                 setTahsilOnay(true)
               }}
