@@ -15793,6 +15793,120 @@ end if;
 
 raise notice 'PASS 184: "Çıkan aracın açık bileti yok" kartında giriş saatiyle Çıkış — bilet o saatten açılır, kart açık kalır, kartın Çıkış''ı kartın saatinde kapatır; ileri saat, sebepsiz, açık bileti olan plaka ve başka kart reddedilir (105)';
 
+-- =====================================================================
+-- 185  Kartın Çıkış'ı kartın fotoğrafını bilete yazar (106)
+--     Sahip 02.12 (35CLS67, 34KPC491): karttan çıkan biletin çıkış
+--     fotoğrafı boştu — istisna_cikis (100/104) fotoğrafı geçmiyordu.
+--     Kartın fotoğrafı ve yakın planı biletin çıkışına yazılır; ödemeli,
+--     "Sadece çıkış" ve Ücretsiz aynı. Fotoğrafsız kart hata vermez.
+--     Bayrak işlemde kalmaz: kapanmış bilet sonra yine değişmez. Eski
+--     karttan çıkışlar da (106'nın doldurması) fotoğraflı.
+-- =====================================================================
+if exists (select 1 from public.biletler b,
+                  unnest(array['ZZ185FT1', 'ZZ185FT2', 'ZZ185FT3']) as p(plaka)
+            where b.durum = 'ACIK' and (b.plaka = p.plaka or public.plaka_yakin(b.plaka, p.plaka))) then
+  raise exception 'FAIL 185: fixture — ZZ185 plakalarından birine eşit ya da bir karakter yakın açık bilet var';
+end if;
+v_ts := date_trunc('minute', now()) - interval '1 hour';           -- kartların saati
+
+-- (a) Ödemeli çıkış: kartın fotoğrafı ve yakın planı biletin çıkışında.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ185FT1', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+perform pg_temp.logout();
+v_id := public.istisna_yaz('OKUNAMADI', 'ORTAK', null, 'KAMERA', gen_random_uuid(),
+                           '{"hareket":"CIKTI"}'::jsonb, 'kamera/zz185a.jpg', v_ts);
+update public.istisnalar set yakin_path = 'kamera/zz185a-yakin.jpg' where id = v_id;
+perform pg_temp.login(u_personel);
+perform public.istisna_cikis(v_id, v_bilet, 'ZZ185FT1', 'NAKIT');
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.durum <> 'KAPALI' or v_bt.cikis_at is distinct from v_ts
+   or v_bt.cikis_foto is distinct from 'kamera/zz185a.jpg'
+   or v_bt.cikis_yakin is distinct from 'kamera/zz185a-yakin.jpg' then
+  raise exception 'FAIL 185a: kartın fotoğrafı bilete yazılmadı (durum %, çıkış %, foto %, yakın %)',
+    v_bt.durum, v_bt.cikis_at, v_bt.cikis_foto, v_bt.cikis_yakin;
+end if;
+
+-- (b) Ücretsiz çıkış karttan: fotoğraf yine yazılır, ücret 0.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ185FT2', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+perform pg_temp.logout();
+v_id := public.istisna_yaz('OKUNAMADI', 'ORTAK', null, 'KAMERA', gen_random_uuid(),
+                           '{"hareket":"CIKTI"}'::jsonb, 'kamera/zz185b.jpg', v_ts);
+perform pg_temp.login(u_personel);
+perform public.istisna_cikis(v_id, v_bilet, 'ZZ185FT2', null, false, null, null, 'POLIS', 'Polis aracı');
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.durum <> 'KAPALI' or v_bt.ucret_kurus <> 0
+   or v_bt.cikis_foto is distinct from 'kamera/zz185b.jpg' or v_bt.cikis_yakin is not null then
+  raise exception 'FAIL 185b: Ücretsiz karttan çıkışta fotoğraf yok ya da ücret 0 değil (foto %, yakın %, ücret %)',
+    v_bt.cikis_foto, v_bt.cikis_yakin, v_bt.ucret_kurus;
+end if;
+
+-- (c) Fotoğrafsız kart: "Sadece çıkış" hata vermez, fotoğraf boş kalır.
+perform pg_temp.kamera();
+v_bilet := public.bilet_ac('ZZ185FT3', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+perform pg_temp.logout();
+v_id := public.istisna_yaz('OKUNAMADI', 'ORTAK', null, 'KAMERA', gen_random_uuid(),
+                           '{"hareket":"CIKTI"}'::jsonb, null, v_ts);
+perform pg_temp.login(u_personel);
+perform public.istisna_cikis(v_id, v_bilet, 'ZZ185FT3', null, false);
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.durum <> 'KAPALI' or v_bt.cikis_foto is not null or v_bt.cikis_yakin is not null then
+  raise exception 'FAIL 185c: fotoğrafsız kartla çıkış yanlış (durum %, foto %, yakın %)',
+    v_bt.durum, v_bt.cikis_foto, v_bt.cikis_yakin;
+end if;
+
+-- (d) Bayrak işlemde kalmaz: fotoğrafı boş kapanmış bilete sonradan
+--     fotoğraf yazılamaz (bayrak kalsaydı yazılırdı).
+begin
+  update public.biletler set cikis_foto = 'kamera/baska.jpg' where id = v_bilet;
+  raise exception 'FAIL 185d: kapanmış bilete sonradan çıkış fotoğrafı yazıldı (bayrak kaldı)';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Kapanmış bilet değiştirilemez%' then
+    raise exception 'FAIL 185d: beklenmeyen hata (%)', sqlerrm;
+  end if;
+end;
+
+-- (e) Canlı veri: bu koşudan ÖNCE karttan kapanmış (a.created_at < now():
+--     koşunun kendi satırları now() taşır), hâlâ kartın saatinde kapalı,
+--     kartı fotoğraflı, saklama süresi içindeki hiçbir biletin çıkış
+--     fotoğrafı boş değil (106 doldurdu). Koşunun kendi boş kalanları
+--     yalnızca not olarak yazılır (hangi test ürettiğini görmek için).
+--     Yalnızca son 1 günde açılmış biletler: PASS 65e bu koşuda gece işini
+--     saklama 1 gün ile çalıştırdı; o, 1 günden eski biletin çıkış
+--     fotoğrafını (biletin yaşına göre) siler, kartınkini (kartın yaşına
+--     göre) bırakır — canlıda boş olmayan bilet burada boş görünürdü.
+select count(*) into v_n
+  from public.audit_log a
+  join public.istisnalar i on i.id = (a.detay ->> 'istisna_id')::uuid
+  join public.biletler b on b.id = a.row_id
+ where a.action = 'istisna_cikis'
+   and a.created_at < now()
+   and b.cikis_at = (a.detay ->> 'cikis_at')::timestamptz
+   and i.foto_path is not null
+   and b.durum = 'KAPALI' and b.cikis_foto is null
+   and b.created_at >= now() - interval '1 day';
+if v_n <> 0 then
+  raise exception 'FAIL 185e: karttan kapanmış % biletin çıkış fotoğrafı boş', v_n;
+end if;
+select string_agg(b.plaka || ' (' || b.durum::text || ', kart ' || i.tur::text
+                  || case when b.cikis_at is distinct from (a.detay ->> 'cikis_at')::timestamptz
+                          then ', çıkış sonra değişti' else '' end || ')', ', ')
+  into v_txt
+  from public.audit_log a
+  join public.istisnalar i on i.id = (a.detay ->> 'istisna_id')::uuid
+  join public.biletler b on b.id = a.row_id
+ where a.action = 'istisna_cikis' and a.created_at = now()
+   and i.foto_path is not null and b.cikis_foto is null;
+if v_txt is not null then
+  raise notice '185e not: bu koşuda kartı fotoğraflı, bileti fotoğrafsız: %', v_txt;
+end if;
+
+raise notice 'PASS 185: kartın Çıkış''ı kartın fotoğrafını ve yakın planını biletin çıkışına yazar (ödemeli, Ücretsiz, Sadece çıkış); fotoğrafsız kart hata vermez; kapanmış bilet sonra yine değişmez; eski karttan çıkışlar dolduruldu (106)';
+
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';
 
