@@ -1058,7 +1058,7 @@ Left in an old config file they are simply ignored.
 ```bash
 python test_kopru.py            # yakalama döngüsü, 152 senaryo
 python test_kopru.py iki_arac   # tek senaryo
-python test_kurulum.py          # kurulum tarafı, 190 birim testi
+python test_kurulum.py          # kurulum tarafı, 191 birim testi
 python test_okuma.py            # kararlar + iki iş parçacığı + izleme karesi (okuma.py), 129 test
 python test_plaka.py            # bulucu + okuyucu + oylama + çokgen alan (plaka.py), 73 test
 python test_arac.py             # araç bulucu (arac.py), 38 test
@@ -1288,7 +1288,7 @@ dışarıda bırakır; sarı kapı alanı alt kenarda drenaj kanalında biter (1
 kalırlar, yön bilinir). 1.4.6'dan beri sarı 5 köşelidir: sol üst köşesi
 aşağıda (≈%83), araya bir köşe — sol sıraya park eden aracın kutusu, önünden
 araç geçince sarıya kayıp giriyor / çıkıyor görünüyordu (22–24.11); sokaktan
-giriş yine sarıda başlar. 1.4.6'nın önerisi 26.11 zumundadır (1.0926×, 20:15 / 20:39 anlık görüntülerinden ölçüldü): iki alan aynı dönüşümle taşındı, kare kenarında kırpıldı; 22–24.11 kutuları da taşınıp sınandı (giriş 6/6 sarıda doğar, çıkış 66/73 sarıda biter, park aracı sarıda 0). Zum yeniden değişirse öneri yalnızca başlangıçtır. **Kayıtlı alanları yükle**, Yeniden kur'da bugünkü
+giriş yine sarıda başlar. 1.4.6'nın önerisi 26.11 zumundadır (1.0926×, 20:15 / 20:39 anlık görüntülerinden ölçüldü): iki alan aynı dönüşümle taşındı, kare kenarında kırpıldı; 22–24.11 kutuları da taşınıp sınandı (giriş 6/6 sarıda doğar, çıkış 66/73 sarıda biter, park aracı sarıda 0). 1.4.8'de zum geri alındı (02.12, açıklık ve güvenlik için: 09:46 / 09:48 görüntülerinden 0.9833×, ilk zuma göre ≈ 1.074×): içteki köşeler aynı dönüşümle taşındı, kare kenarındaki köşeler kenarda kaldı. Zum yeniden değişirse öneri yalnızca başlangıçtır. **Kayıtlı alanları yükle**, Yeniden kur'da bugünkü
 `KIRPMA_ALAN` / `KAPI_ALANI`'yı çizer (yoksa düğme görünmez; bozuk metin ya da
 karenin dışına taşan köşe yüklenmez). İkisi de çizili alanın üstüne yazmadan
 önce sorar. Kaydetme değişmedi: Python (`_alan_coz`) yine esastır. Tarayıcıda

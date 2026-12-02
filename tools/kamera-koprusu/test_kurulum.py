@@ -2280,11 +2280,54 @@ _SOKAK_GIRISI = {"sol": (100, 1400), "orta": (600, 1400), "sağ": (1500, 1450)}
 # noktası ≈ (1328, 840). Yukarıdaki kanıtlar ESKİ zumdadır; sahne kareyle
 # birlikte büyür, öneri aynı dönüşümle taşınmış kanıta göre sınanır.
 _ZUM, _ZUM_DX, _ZUM_DY = 1.0926, -123.24 / 2688, -77.34 / 1520
+# 1.4.8 zum (02.12, sahibin kararı "açıklık ve güvenlik için geri"): 09:46 →
+# 09:48 anlık görüntülerinden ölçüldü — 0.9833×, kayma (+24.46, +14.00) px
+# (2744 / 3305 eşleşme, dönme 0.005°). İlk orijinal zuma göre ≈ 1.074×; sahibi
+# 1.05× yerine bunda kaldı (bir tık daha 1.03–1.06 arası rastgele düşerdi).
+_ZUM2, _ZUM2_DX, _ZUM2_DY = 0.98332, 24.459 / 2688, 14.002 / 1520
+# 1.4.6–1.4.7'nin önerisi (1.0926× zumda) — 1.4.8 önerisi bundan taşındı.
+_ONERI_146 = {
+    "alan": [(0.4534, 0.2781), (0.6655, 0.278), (0.7684, 0.4548), (1.0, 0.5575),
+             (1.0, 1.0), (0.0, 1.0), (0.0, 0.7115), (0.1977, 0.5205)],
+    "kapi": [(0.0, 0.8398), (0.2388, 0.7612), (0.7693, 0.7552), (0.729, 1.0), (0.0, 1.0)],
+}
+
+
+def _zumla2(fx: float, fy: float) -> tuple[float, float]:
+    """1.4.6 zumundaki kare oranı → 1.4.8 zumundaki kare oranı."""
+    return (_ZUM2 * fx + _ZUM2_DX, _ZUM2 * fy + _ZUM2_DY)
 
 
 def _zumla(fx: float, fy: float) -> tuple[float, float]:
-    """Eski zumdaki kare oranı → 1.4.6 zumundaki kare oranı."""
-    return (_ZUM * fx + _ZUM_DX, _ZUM * fy + _ZUM_DY)
+    """Eski (19.11) zumdaki kare oranı → bugünkü (1.4.8) zumdaki kare oranı."""
+    return _zumla2(_ZUM * fx + _ZUM_DX, _ZUM * fy + _ZUM_DY)
+
+
+def test_saha_onerisi_148_zumuna_tasindi() -> None:
+    """
+    02.12 zum geri: içteki köşe dönüşümle taşınır; kare kenarındaki köşe kenarda
+    kalır (uzaklaşınca içeri kaçmaz — kenarda boş şerit kalmasın), kenar
+    boyunca komşusundan gelen çizginin kenarı kestiği yere oturur.
+    """
+    import kirpma_sunucu as ks
+    for ad, eski in _ONERI_146.items():
+        yeni = ks.SAHA_ONERISI[ad]
+        assert len(yeni) == len(eski), (ad, yeni)
+        for i, (e, y) in enumerate(zip(eski, yeni)):
+            kenarda = [j for j in (0, 1) if e[j] in (0.0, 1.0)]
+            for j in kenarda:
+                assert y[j] == e[j], f"{ad} {i + 1}. köşe kenardan ayrıldı: {y}"
+            if not kenarda:
+                b = _zumla2(*e)
+                assert abs(y[0] - b[0]) <= 0.0006 and abs(y[1] - b[1]) <= 0.0006, \
+                    f"{ad} {i + 1}. köşe {y} ≠ taşınmış {b}"
+            elif len(kenarda) == 1:
+                # Kenar köşesi: taşınmış komşudan taşınmış kendisine giden çizgide.
+                k = next(c for c in (eski[i - 1], eski[(i + 1) % len(eski)])
+                         if c[0] not in (0.0, 1.0) and c[1] not in (0.0, 1.0))
+                (ax, ay), (bx, by) = _zumla2(*k), _zumla2(*e)
+                capraz = (bx - ax) * (y[1] - ay) - (by - ay) * (y[0] - ax)
+                assert abs(capraz) <= 0.0006, f"{ad} {i + 1}. köşe çizginin dışında: {y}"
 
 
 def _onerili_kayit(en=2560, boy=1440):

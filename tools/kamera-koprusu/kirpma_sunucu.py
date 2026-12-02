@@ -48,10 +48,15 @@ import numpy as np
 #     kutuları da taşınıp sınandı: giriş 6/6 sarıda doğar, çıkış 66/73 sarıda
 #     biter, park aracı sarıda 0, maviden taşan hareketli çapa %10,9 (eski
 #     zumda 6/6, 65/73, 0, %10,3). Bu oranlar ESKİ zuma artık uymaz.
+#   · 1.4.8 zum geri (02.12, sahibin kararı "açıklık ve güvenlik için"): kamera
+#     0.9833× uzaklaştı (09:46 / 09:48 anlık görüntülerinden ölçüldü), ilk zuma
+#     göre ≈ 1.074× — sahibi 1.05× yerine bunda kaldı. İçteki köşeler aynı
+#     dönüşümle taşındı; kare kenarındaki köşeler kenarda kaldı (uzaklaşınca
+#     içeri kaçıp kenarda boş şerit bırakmasın), çizgileri kenara uzatıldı.
 SAHA_ONERISI = {
-    "alan": [(0.4534, 0.2781), (0.6655, 0.278), (0.7684, 0.4548), (1.0, 0.5575),
-             (1.0, 1.0), (0.0, 1.0), (0.0, 0.7115), (0.1977, 0.5205)],
-    "kapi": [(0.0, 0.8398), (0.2388, 0.7612), (0.7693, 0.7552), (0.729, 1.0), (0.0, 1.0)],
+    "alan": [(0.4549, 0.2827), (0.6635, 0.2827), (0.7647, 0.4565), (1.0, 0.5609),
+             (1.0, 1.0), (0.0, 1.0), (0.0, 0.7176), (0.2035, 0.5211)],
+    "kapi": [(0.0, 0.838), (0.2439, 0.7577), (0.7655, 0.7519), (0.7247, 1.0), (0.0, 1.0)],
 }
 
 
