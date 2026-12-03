@@ -44,7 +44,8 @@ type Filtre = 'ICERIDE' | 'CIKAN'
 type Donem = 'BUGUN' | 'UC_GUN'
 const durum = {
   filtre: 'ICERIDE' as Filtre,
-  donem: 'BUGUN' as Donem,
+  // Owner 03.12: Çıkanlar opens on "3 gün", as in the main app.
+  donem: 'UC_GUN' as Donem,
   odeme: 'TUMU' as OdemeFiltre,
   icerdeAdet: ICERIDE_SAYFA,
   cikanSayfa: 1,

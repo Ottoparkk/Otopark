@@ -159,6 +159,11 @@ body {
   background: var(--accent-soft);
   color: var(--accent);
 }
+.dugme-sari {
+  border: 1px solid var(--sari);
+  background: var(--sari-soft);
+  color: var(--sari);
+}
 .dugme-buyuk {
   min-height: 64px;
   font-size: 20px;
@@ -285,6 +290,12 @@ body {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: 1px;
+}
+/* The main app's PlakaInput warning (owner 03.12). */
+.plaka-uyari {
+  margin: -6px 0 12px;
+  color: var(--warn);
+  font-size: 15px;
 }
 
 /* ---- Fiş: options, preview, paper ---------------------------------------- */
@@ -704,19 +715,28 @@ body {
   color: #fff;
   font-size: 12px;
 }
-.foto.foto-buyuk {
+.foto-tam {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 20;
-  width: auto;
-  height: auto;
-  margin: 0;
-  padding: 0;
-  border-radius: 0;
   background: rgba(0, 0, 0, 0.92);
+}
+.foto-tam img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* While a photo is full screen the page behind does not scroll, and shows
+   no scrollbar (owner 03.12). */
+.foto-acik,
+.foto-acik body {
+  overflow: hidden;
 }
 .fotolar {
   display: -webkit-flex;
@@ -769,6 +789,52 @@ textarea.alan-girdi {
 .anahtar.acik {
   border-color: var(--success);
   background: var(--success-soft);
+}
+/* 080/111: the deal block in Hizmetler — the main app's bar: green while
+   running, orange once over; tap to change. */
+.anlasma-blok {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.anlasma-blok .cubuk {
+  display: block;
+  margin: 8px 0 6px;
+  background: var(--field);
+}
+.anlasma-blok .cubuk-dolu {
+  display: block;
+  background: var(--success);
+}
+.anlasma-blok.doldu .cubuk-dolu {
+  background: var(--warn);
+}
+.anlasma-baslik,
+.anlasma-kalan {
+  display: block;
+}
+.anlasma-kalan {
+  font-size: 15px;
+  color: var(--soft);
+}
+.anlasma-blok.doldu .anlasma-kalan {
+  color: var(--warn);
+  font-weight: 600;
+}
+/* 111: a Personel's deal waiting for the Yönetici. */
+.anlasma-istek {
+  margin: 0 0 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .serit {

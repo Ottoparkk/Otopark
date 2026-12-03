@@ -87,6 +87,31 @@ bridge is Python, in `tools/kamera-koprusu/`.
   the plate to Misafirler. Personel: a request (`misafir_talebi_*`) the
   Yönetici approves in Sorunlu olaylar; the full fee stands until then.
   The terminal always sends a request.
+- Approval requests (owner 03.12), same shape as 109: Yönetici applies at
+  once, Personel's waits in Sorunlu olaylar (6 cards), the terminal always
+  sends a request.
+  - 111 Anlaşmalı fiyat (`bilet_anlasma`); removing a deal needs none.
+  - 112 Değiştir's fee (`bilet_ucret_iste`): an approved price
+    (`ucret_elle_kurus`) is the whole fee and locks the switches until
+    removed (`bilet_ucret_kaldir`, no approval). A Personel's
+    `p_ucret_override_kurus` at exit is refused.
+  - 114 Çıkışı düzelt (`bilet_cikis_duzelt`) also takes a fee and an exit
+    time; Personel's requests live in `cikis_duzeltme_talepleri`.
+- Abonman approval (115, owner 03.12): a Personel's new abonman is
+  `BEKLIYOR` (listed under Aktif as "Onay bekliyor", no benefit, no
+  Tahsilat) until the Yönetici approves it in Finans › Onay › Abone
+  (`abonman_onayla` / `abonman_reddet`); a Yönetici's is AKTIF at once.
+  Approval or a plate change (`abonman_plaka_degistir`, Yönetici only)
+  moves the plate's open ticket to Abonman (trigger `abonman_bilet_bagla`;
+  never a Peşin, discounted or collected ticket). Gişe Çıkanlar opens on
+  "3 gün" in both apps. Every typed plate uses `PlakaInput` (main app) or
+  `PlakaNotu` (terminal): soft warning only.
+- An abonman ticket pays only its car wash (`bilet_ucreti`, 078; 112 lost
+  it, 116 put it back — PASS 102c, 208).
+- Büyük oto yıkama (113, owner 03.12): its own tarife price
+  (`buyuk_yikama_kurus`), a second switch (one on turns the other off), the
+  price copied into `yikama_kurus` (`yikama_buyuk` marks it); the fiş still
+  prints "Oto yıkama".
 - Misafirler (097) holds two kinds (owner 02.12), told apart by the price
   alone, with no column of their own (`misafirTuru` in
   `src/features/misafir/liste.ts`):
@@ -158,6 +183,9 @@ bridge is Python, in `tools/kamera-koprusu/`.
   Çözülmemiş kayıtlar, Abonman, Kayıp bilet, fiş, Profil) is made in
   `terminal/src/` in the same change, then checked in the Chromium 56 bench
   (`tools/cihaz-testi/`). Never invent a terminal-only layout.
+  One owner-made exception (03.12): the terminal's "Sabit fiyatlı veya
+  misafir" button is Misafir yellow (`dugme-sari`); the main app's stays
+  grey. Leave both as they are.
 
 **Working style.**
 - Keep it simple (SOLID / DRY / KISS / YAGNI). Small, reviewable changes.

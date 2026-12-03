@@ -6,9 +6,9 @@ import { formatTam, formatTarih } from '../../../src/lib/dates'
 import { formatTel, normalizeTel, telGonderilebilir } from '../../../src/lib/telefon'
 import { girisSaatiSonucu, istanbulYerel } from '../../../src/features/gise/degistir'
 import type { AbonmanGecerlilik } from '../../../src/lib/types'
-import { AltBar, Bilgi, Ekran, Hata, Onay, useYukle } from '../parcalar'
+import { AltBar, Bilgi, Ekran, Hata, Onay, PlakaNotu, useYukle } from '../parcalar'
 import { abonmanKontrol, girisAc, misafirKontrol, plakaOku, type OkumaSonucu } from '../girisIslem'
-import { ticari, ticariUcreti, yikama, yikamaUcreti } from '../giseIslem'
+import { buyukYikama, buyukYikamaUcreti, ticari, ticariUcreti, yikama, yikamaUcreti } from '../giseIslem'
 import { fotoHazirla } from '../foto'
 import type { EkranOzellik } from '../main'
 
@@ -38,6 +38,7 @@ export function Giris({ s, git }: EkranOzellik) {
   const [sebep, setSebep] = useState('')
   const [saatHata, setSaatHata] = useState<{ alan: 'giris' | 'sebep'; metin: string } | null>(null)
   const [yikamaAcik, setYikamaAcik] = useState(false)
+  const [buyukAcik, setBuyukAcik] = useState(false) // 113: one wash at a time
   const [ticariAcik, setTicariAcik] = useState(false) // 093
   const [foto, setFoto] = useState<FotoDurum>('YOK')
   const [kanit, setKanit] = useState<Blob | null>(null)
@@ -53,6 +54,7 @@ export function Giris({ s, git }: EkranOzellik) {
 
   const yikamaTarife = useYukle(() => yikamaUcreti(s), [], 0)
   const ticariTarifeY = useYukle(() => ticariUcreti(s), [], 0)
+  const buyukTarifeY = useYukle(() => buyukYikamaUcreti(s), [], 0)
   const normalize = normalizePlaka(plaka)
   const gecerli = plakaGecerli(normalize)
 
@@ -77,6 +79,7 @@ export function Giris({ s, git }: EkranOzellik) {
   const misafir = !(ab && ab.gecerli) && misafirY && misafirY.plaka === normalize ? misafirY.m : null
 
   const tarife = yikamaTarife.veri === undefined ? null : yikamaTarife.veri
+  const buyukTarife = buyukTarifeY.veri === undefined ? null : buyukTarifeY.veri
   // 093: Ticari araç — hidden for an abonman and a guest (owner 29.11).
   const ticariTarife = ticariTarifeY.veri === undefined ? null : ticariTarifeY.veri
   const ticariGoster = ticariTarife !== null && !(ab && ab.gecerli) && misafir === null
@@ -175,6 +178,17 @@ export function Giris({ s, git }: EkranOzellik) {
         )
       })
       .then((r: { biletId: string; uyari?: string | null }) => {
+        // 113: Büyük oto yıkama the same way.
+        if (!buyukAcik || buyukTarife === null) return r
+        return buyukYikama(s, r.biletId, true).then(
+          () => r,
+          (e: Error) => ({
+            biletId: r.biletId,
+            uyari: `Giriş kaydedildi, büyük oto yıkama eklenemedi: ${e.message} Bilet detayından ekleyin.`,
+          }),
+        )
+      })
+      .then((r: { biletId: string; uyari?: string | null }) => {
         // 093: Ticari araç the same way.
         if (!ticariAcik || !ticariGoster) return r
         return ticari(s, r.biletId, true).then(
@@ -224,7 +238,7 @@ export function Giris({ s, git }: EkranOzellik) {
           if (e.key === 'Enter') girisSor()
         }}
       />
-      {plaka && gecerli && <p class="plaka-onizleme">{formatPlaka(plaka)}</p>}
+      <PlakaNotu plaka={plaka} />
 
       {ab && ab.gecerli && (
         <p class="kart kart-basari">
@@ -325,7 +339,35 @@ export function Giris({ s, git }: EkranOzellik) {
             <b>Oto yıkama</b>
             <span class="kucuk-not">{formatTL(tarife)}</span>
           </span>
-          <input type="checkbox" class="anahtar-kutu" checked={yikamaAcik} onChange={(e) => setYikamaAcik(e.currentTarget.checked)} />
+          <input
+            type="checkbox"
+            class="anahtar-kutu"
+            checked={yikamaAcik}
+            onChange={(e) => {
+              const v = e.currentTarget.checked
+              setYikamaAcik(v)
+              if (v) setBuyukAcik(false)
+            }}
+          />
+        </label>
+      )}
+
+      {buyukTarife !== null && (
+        <label class="kart anahtar-satir">
+          <span class="esnek">
+            <b>Büyük oto yıkama</b>
+            <span class="kucuk-not">{formatTL(buyukTarife)}</span>
+          </span>
+          <input
+            type="checkbox"
+            class="anahtar-kutu"
+            checked={buyukAcik}
+            onChange={(e) => {
+              const v = e.currentTarget.checked
+              setBuyukAcik(v)
+              if (v) setYikamaAcik(false)
+            }}
+          />
         </label>
       )}
 
@@ -372,6 +414,7 @@ export function Giris({ s, git }: EkranOzellik) {
             </p>
           )}
           {yikamaAcik && tarife !== null && <p class="koyu">+ Oto yıkama {formatTL(tarife)}</p>}
+          {buyukAcik && buyukTarife !== null && <p class="koyu">+ Büyük oto yıkama {formatTL(buyukTarife)}</p>}
           {ticariAcik && ticariGoster && ticariTarife !== null && <p class="koyu">+ Büyük araç {formatTL(ticariTarife)}</p>}
           {onay.saat && <p class="yazi-uyari koyu">Giriş {formatTam(onay.saat.iso)}</p>}
         </Onay>

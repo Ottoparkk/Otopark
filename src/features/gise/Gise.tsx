@@ -13,7 +13,13 @@ import { DonemSecici, MenuKart, useDonem } from '../yonetim/components'
 import { useDonemAralik, useRaporOzet } from '../finans/api'
 import { useAcikIstisnaSayisi } from '../istisna/api'
 import { useIptalTalepleri } from '../finans/api'
-import { useMisafirTalepleri, useOtoparkTalepleri } from '../sorunlu/api'
+import {
+  useAnlasmaTalepleri,
+  useCikisDuzeltTalepleri,
+  useMisafirTalepleri,
+  useOtoparkTalepleri,
+  useUcretTalepleri,
+} from '../sorunlu/api'
 import { cikisAramasi } from './cikisLink'
 import { formatTL } from '../../lib/money'
 import {
@@ -119,10 +125,12 @@ export default function Gise() {
   const { profile } = useAuth()
   const yonetici = isYonetici(profile)
   // Owner 28.11: no "30 gün" on Gişe; the calendar takes its place.
+  // Owner 03.12: "3 gün" is the default for both roles and replaces the
+  // Yönetici's "7 gün" (a remembered HAFTA falls back to it).
   const { donem, ozel, secim } = useDonem(
-    'BUGUN',
+    'UC_GUN',
     'gise',
-    yonetici ? ['TUMU', 'BUGUN', 'HAFTA', 'OZEL'] : ['BUGUN', 'UC_GUN'],
+    yonetici ? ['TUMU', 'BUGUN', 'UC_GUN', 'OZEL'] : ['BUGUN', 'UC_GUN'],
   )
   const gecmis = yonetici && donem !== 'BUGUN'
   const { bas, bit, hazir } = useDonemAralik(donem, ozel)
@@ -309,7 +317,7 @@ export default function Gise() {
             value={donem}
             ozel={ozel}
             onChange={secim}
-            secenekler={['TUMU', 'BUGUN', 'HAFTA']}
+            secenekler={['TUMU', 'BUGUN', 'UC_GUN']}
             takvimSatirda
           />
         )}
@@ -519,15 +527,25 @@ function GirisFab({ onClick }: { onClick: () => void }) {
 }
 
 /**
- * Sorunlu olaylar (108, 109): what waits for the Yönetici — Bilet iptali,
- * Otopark ücreti and Misafir / Sabit fiyatlı requests — with how many. Mounted only for the Yönetici, so
- * a Personel's screen never runs these queries.
+ * Sorunlu olaylar (108, 109, 111, 112, 114): what waits for the Yönetici —
+ * Bilet iptali, Otopark ücreti, Misafir / Sabit fiyatlı, Anlaşmalı fiyat,
+ * Ücret değişikliği and Çıkış düzenlemesi requests — with how many. Mounted
+ * only for the Yönetici, so a Personel's screen never runs these queries.
  */
 function SorunluDugmesi({ onClick }: { onClick: () => void }) {
   const iptal = useIptalTalepleri()
   const otopark = useOtoparkTalepleri()
   const misafir = useMisafirTalepleri()
-  const adet = (iptal.data?.length ?? 0) + (otopark.data?.length ?? 0) + (misafir.data?.length ?? 0)
+  const anlasma = useAnlasmaTalepleri()
+  const ucret = useUcretTalepleri()
+  const duzelt = useCikisDuzeltTalepleri()
+  const adet =
+    (iptal.data?.length ?? 0) +
+    (otopark.data?.length ?? 0) +
+    (misafir.data?.length ?? 0) +
+    (anlasma.data?.length ?? 0) +
+    (ucret.data?.length ?? 0) +
+    (duzelt.data?.length ?? 0)
   return (
     <button
       type="button"

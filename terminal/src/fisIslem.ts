@@ -8,7 +8,7 @@
  */
 import type { FisAraclari, FisBileti, FisOtopark, FisSatiri, cikisFisi, girisFisi, sureMetni } from '../../src/features/fis/fisIcerik'
 import type { FisTahminSecenegi, fisTahminSecenekleri, parcala } from '../../src/features/fis/fisSecenek'
-import type { FisAyari, GirisSecimi, rpcGirdisi } from '../../src/features/fis/girisModu'
+import type { FisAyari, GirisSecimi, rpcGirdisi, yikamaTuruCagrisi } from '../../src/features/fis/girisModu'
 import type { kademeAraliklari } from '../../src/features/finans/kademe'
 import type { Tarife } from '../../src/lib/types'
 import type { Sunucu } from './sunucu'
@@ -22,12 +22,13 @@ export interface FisYardimcilari {
   parcala: typeof parcala
   kademeAraliklari: typeof kademeAraliklari
   rpcGirdisi: typeof rpcGirdisi
+  yikamaTuruCagrisi: typeof yikamaTuruCagrisi
 }
 
 export type FisBiletSatiri = FisBileti & { tarife_id: string | null; durum: string }
 
 const BILET_SUTUNLARI =
-  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,puan_kullanilan,tahsil_kurus,odeme_yontemi,abonman_id,misafir_kurus,yikama_kurus,ticari_kurus,anlasma_kurus,anlasma_bitis,ucretsiz_sebep,giris_modu,ticari_fiste,pesin_kurus,pesin_yontem,tarife_id,durum'
+  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,puan_kullanilan,tahsil_kurus,odeme_yontemi,abonman_id,misafir_kurus,yikama_kurus,yikama_buyuk,ticari_kurus,anlasma_kurus,anlasma_bitis,ucretsiz_sebep,giris_modu,ticari_fiste,pesin_kurus,pesin_yontem,tarife_id,durum'
 
 /** giris_fisi_fiyatlari takes at most 12 minutes a call (094). */
 const FIYAT_PARCA = 12
@@ -41,7 +42,7 @@ export interface FisVerisi {
   /** The last entry fiş's settings, for the same / different warning. */
   sonAyar: FisAyari | null
   /** Today's wash and ticari prices (a price locked on the ticket wins). */
-  tarife: { yikama: number | null; ticari: number | null }
+  tarife: { yikama: number | null; ticari: number | null; buyukYikama: number | null }
 }
 
 async function biletOku(s: Sunucu, biletId: string): Promise<FisBiletSatiri> {
@@ -62,7 +63,7 @@ export async function fisVerisi(s: Sunucu, biletId: string, y: FisYardimcilari):
   const otopark = { ad: ayarlar[0] ? ayarlar[0].ad : '' }
   const sonAyar = (basimlar[0] && basimlar[0].ayar) || null
   const fiyatlar = new Map<number, number>()
-  const tarife = { yikama: null as number | null, ticari: null as number | null }
+  const tarife = { yikama: null as number | null, ticari: null as number | null, buyukYikama: null as number | null }
 
   // Only an open ticket that pays the tariff gets the modes (as FisSayfasi);
   // 097: a guest's fixed price is paid at exit.
@@ -71,14 +72,15 @@ export async function fisVerisi(s: Sunucu, biletId: string, y: FisYardimcilari):
   }
   const [tarifeler, aktif] = await Promise.all([
     s.sec<Pick<Tarife, 'id' | 'tur' | 'kademeler'>>('tarifeler', `select=id,tur,kademeler&id=eq.${bilet.tarife_id}`),
-    s.sec<{ yikama_kurus: number | null; ticari_kurus: number | null }>(
+    s.sec<{ yikama_kurus: number | null; ticari_kurus: number | null; buyuk_yikama_kurus: number | null }>(
       'tarifeler',
-      'select=yikama_kurus,ticari_kurus&gecerli_bitis=is.null&limit=1',
+      'select=yikama_kurus,ticari_kurus,buyuk_yikama_kurus&gecerli_bitis=is.null&limit=1',
     ),
   ])
   if (aktif[0]) {
     tarife.yikama = typeof aktif[0].yikama_kurus === 'number' ? aktif[0].yikama_kurus : null
     tarife.ticari = typeof aktif[0].ticari_kurus === 'number' ? aktif[0].ticari_kurus : null
+    tarife.buyukYikama = typeof aktif[0].buyuk_yikama_kurus === 'number' ? aktif[0].buyuk_yikama_kurus : null
   }
   const secenekler = y.fisTahminSecenekleri(tarifeler[0], { araliklar: y.kademeAraliklari, sure: y.sureMetni })
   for (const parca of y.parcala(
@@ -112,6 +114,9 @@ export async function girisFisiBas(
   simdi: () => string,
   y: FisYardimcilari,
 ): Promise<GirisBasimi> {
+  // 113: the wash kind first (giris_fisi_bas keeps the ticket's wash price).
+  const tur = y.yikamaTuruCagrisi(v.bilet, v.secim)
+  if (tur) await s.rpc(tur.rpc, { p_bilet_id: v.bilet.id, p_acik: tur.acik })
   const r = await s.rpc<{ basim: number; ayni: boolean; pesin_kurus: number | null }[]>(
     'giris_fisi_bas',
     y.rpcGirdisi(v.bilet.id, v.secim),

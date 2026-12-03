@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { buyukFoto, kucukFoto } from '../../src/lib/fotoYakin'
 import { misafirEtiketi } from '../../src/features/misafir/liste'
+import { formatPlaka, plakaGecerli, plakaUyarisi } from '../../src/lib/plaka'
 import type { OdemeYontemi } from '../../src/lib/types'
 import type { Sunucu } from './sunucu'
 import type { Yol } from './yol'
@@ -19,6 +20,7 @@ export function Dugme({
   yumusak = false,
   devreDisi = false,
   buyuk = false,
+  sari = false,
 }: {
   metin: string
   onBas: () => void
@@ -27,8 +29,10 @@ export function Dugme({
   yumusak?: boolean
   devreDisi?: boolean
   buyuk?: boolean
+  /** Misafir yellow (owner 03.12: the "Sabit fiyatlı veya misafir" button). */
+  sari?: boolean
 }) {
-  const sinif = ['dugme', yumusak ? 'dugme-yumusak' : ikincil ? 'dugme-ikincil' : 'dugme-ana', buyuk ? 'dugme-buyuk' : ''].join(' ')
+  const sinif = ['dugme', sari ? 'dugme-sari' : yumusak ? 'dugme-yumusak' : ikincil ? 'dugme-ikincil' : 'dugme-ana', buyuk ? 'dugme-buyuk' : ''].join(' ')
   return (
     <button type="button" class={sinif} disabled={mesgul || devreDisi} onClick={onBas}>
       {mesgul ? 'Bekleyin…' : metin}
@@ -42,6 +46,22 @@ export function Alan({ etiket, ...input }: { etiket: string } & JSX.IntrinsicEle
       <span class="alan-etiket">{etiket}</span>
       <input class="alan-girdi" {...input} />
     </label>
+  )
+}
+
+/**
+ * Under every plate field, as on Araç Girişi (owner 03.12): the plate as it
+ * will read, and the main app's soft "alışılmadık" warning
+ * (src/lib/plaka.ts `plakaUyarisi`, the same words). Never blocks.
+ */
+export function PlakaNotu({ plaka }: { plaka: string }) {
+  if (!plaka) return null
+  const uyari = plakaUyarisi(plaka)
+  return (
+    <>
+      {plakaGecerli(plaka) && <p class="plaka-onizleme">{formatPlaka(plaka)}</p>}
+      {uyari && <p class="plaka-uyari">{uyari}</p>}
+    </>
   )
 }
 
@@ -281,14 +301,36 @@ export function Foto({
       g.disconnect()
     }
   }, [yol, yakin])
+  // Owner 03.12: opening the Giriş photo showed a scrollbar. Full screen is
+  // now its own layer over a page that cannot scroll, and the thumbnail
+  // keeps its place, so the page behind neither jumps nor scrolls.
+  useEffect(() => {
+    if (!buyuk) return undefined
+    const kok = document.documentElement
+    kok.classList.add('foto-acik')
+    return () => kok.classList.remove('foto-acik')
+  }, [buyuk])
   if (!yol) return null
   // Wait for the close-up's link too, so the scene does not flash first.
-  const gosterilen =
-    yakinUrl === undefined ? null : buyuk ? buyukFoto(url, yakinUrl) : kucukFoto(url, yakinUrl)
+  const kucuk = yakinUrl === undefined ? null : kucukFoto(url, yakinUrl)
+  const tam = yakinUrl === undefined ? null : buyukFoto(url, yakinUrl)
+  const ad = etiket || 'Plaka fotoğrafı'
   return (
-    <div ref={kutu} class={buyuk ? 'foto foto-buyuk' : 'foto'} onClick={() => setBuyuk(!buyuk)}>
-      {gosterilen ? <img src={gosterilen} alt={etiket || 'Plaka fotoğrafı'} /> : <span class="foto-yer">{yok ? 'Fotoğraf açılamadı' : 'Fotoğraf'}</span>}
+    <div ref={kutu} class="foto" onClick={() => setBuyuk(true)}>
+      {kucuk ? <img src={kucuk} alt={ad} /> : <span class="foto-yer">{yok ? 'Fotoğraf açılamadı' : 'Fotoğraf'}</span>}
       {etiket && <span class="foto-etiket">{etiket}</span>}
+      {buyuk && (
+        <div
+          class="foto-tam"
+          onClick={(e) => {
+            e.stopPropagation()
+            setBuyuk(false)
+          }}
+        >
+          {tam && <img src={tam} alt={ad} />}
+          {etiket && <span class="foto-etiket">{etiket}</span>}
+        </div>
+      )}
     </div>
   )
 }

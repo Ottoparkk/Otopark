@@ -17,6 +17,7 @@ import {
   pesinDegisir,
   rpcGirdisi,
   secimEksigi,
+  yikamaTuruCagrisi,
 } from '../src/features/fis/girisModu.ts'
 
 const Y = { sure: sureMetni, tl: formatTL }
@@ -28,6 +29,7 @@ const BOS = {
   anlasmaKurus: null,
   anlasmaSaat: null,
   yikama: false,
+  buyukYikama: false,
   ticari: false,
   ticariFiste: true,
   pesin: false,
@@ -233,6 +235,42 @@ assert.equal(baslangicSecimi({ ...BILET, anlasma_kurus: 30000, anlasma_bitis: is
   // Aralık fiyatı henüz gelmediyse Peşin önizlemesi fiyatsız (null) — sahte sayı yok.
   const n = onizlemeBileti(BILET, { ...BOS, mod: 'PESIN', dakika: 240, yontem: 'NAKIT' }, { ...F, parkKurus: null })
   assert.equal(n.anlasma_kurus, null)
+}
+
+// ---------------------------------------------- 113: Büyük oto yıkama ---
+// Sahip 03.12: fişte iki yıkama anahtarı (biri açılınca öteki kapanır).
+// Fiyat biletteki kilitli fiyattır, tür değişirse tarifenin o türü.
+{
+  const F = { parkKurus: 20000, yikamaKurus: 15000, ticariKurus: 10000, buyukYikamaKurus: 25000 }
+  // Biletteki büyük yıkamadan açılır.
+  assert.equal(baslangicSecimi({ ...BILET, yikama_kurus: 25000, yikama_buyuk: true }).buyukYikama, true)
+  assert.equal(baslangicSecimi({ ...BILET, yikama_kurus: 15000, yikama_buyuk: false }).buyukYikama, false)
+  // Önizleme: büyük seçilince tarifenin büyük fiyatı; peşine sayılır.
+  const p = onizlemeBileti(BILET, { ...BOS, mod: 'PESIN', dakika: 240, yikama: true, buyukYikama: true, yontem: 'NAKIT' }, F)
+  assert.equal(p.yikama_kurus, 25000)
+  assert.equal(p.yikama_buyuk, true)
+  assert.equal(p.pesin_kurus, 45000)
+  // Bilette büyük kilitliyse o kalır; normale geçince normalin fiyatı.
+  const k = onizlemeBileti({ ...BILET, yikama_kurus: 22000, yikama_buyuk: true }, { ...BOS, yikama: true, buyukYikama: true }, F)
+  assert.equal(k.yikama_kurus, 22000)
+  const n = onizlemeBileti({ ...BILET, yikama_kurus: 22000, yikama_buyuk: true }, { ...BOS, yikama: true }, F)
+  assert.equal(n.yikama_kurus, 15000)
+  assert.equal(n.yikama_buyuk, false)
+  // Yıkama kapalıysa büyük de yok.
+  assert.equal(onizlemeBileti(BILET, { ...BOS, buyukYikama: true }, F).yikama_buyuk, false)
+  // Fişten önce yapılacak çağrı: tür değişirse ya da büyük yeni açılırsa.
+  assert.deepEqual(yikamaTuruCagrisi(BILET, { ...BOS, yikama: true, buyukYikama: true }), { rpc: 'bilet_buyuk_yikama', acik: true })
+  assert.deepEqual(
+    yikamaTuruCagrisi({ ...BILET, yikama_kurus: 15000, yikama_buyuk: false }, { ...BOS, yikama: true, buyukYikama: true }),
+    { rpc: 'bilet_buyuk_yikama', acik: true },
+  )
+  assert.deepEqual(
+    yikamaTuruCagrisi({ ...BILET, yikama_kurus: 25000, yikama_buyuk: true }, { ...BOS, yikama: true }),
+    { rpc: 'bilet_yikama', acik: true },
+  )
+  assert.equal(yikamaTuruCagrisi({ ...BILET, yikama_kurus: 25000, yikama_buyuk: true }, { ...BOS, yikama: true, buyukYikama: true }), null)
+  assert.equal(yikamaTuruCagrisi(BILET, { ...BOS, yikama: true }), null)
+  assert.equal(yikamaTuruCagrisi({ ...BILET, yikama_kurus: 25000, yikama_buyuk: true }, BOS), null)
 }
 
 console.log('girisModu.check: tamam')

@@ -298,6 +298,8 @@ export interface TarifeGirdi {
   yikama_kurus: number | null
   /** 093: Ticari araç surcharge; null = none. */
   ticari_kurus: number | null
+  /** 113: Büyük oto yıkama price; null = none. */
+  buyuk_yikama_kurus: number | null
   /** 051: the bands, only for KADEMELI ({dakika: upper bound, kurus}). */
   kademeler: { dakika: number; kurus: number }[] | null
 }
@@ -328,6 +330,8 @@ export function useTarifeGuncelle() {
         p_yikama_kurus: g.yikama_kurus,
         // 093: always sent too, or saving a tariff would drop the price.
         p_ticari_kurus: g.ticari_kurus,
+        // 113: always sent too (11-argument tarife_guncelle).
+        p_buyuk_yikama_kurus: g.buyuk_yikama_kurus,
       })
       if (error) throw error
     },

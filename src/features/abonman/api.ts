@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { Abonman, AbonmanDurum, OdemeYontemi, Tahsilat } from '../../lib/types'
+import { sekmeDurumlari } from './liste'
 
 export function useAbonmanlar(durum?: AbonmanDurum | 'TUMU') {
   return useQuery({
     queryKey: ['abonmanlar', durum ?? 'TUMU'],
     queryFn: async (): Promise<Abonman[]> => {
       let q = supabase.from('abonmanlar').select('*').order('bitis', { ascending: true })
-      if (durum && durum !== 'TUMU') q = q.eq('durum', durum)
+      // 115: the Aktif tab also lists the ones awaiting approval.
+      if (durum && durum !== 'TUMU') q = q.in('durum', sekmeDurumlari(durum))
       const { data, error } = await q
       if (error) throw error
       return data as Abonman[]
@@ -95,20 +97,46 @@ export function useAbonmanEkle() {
     onSuccess: () => {
       invalidate()
       odemeInvalidate(qc)
+      void qc.invalidateQueries({ queryKey: ['yeni_abone'] })
     },
   })
 }
+
+/** Düzenle's fields (the plate goes through `useAbonmanPlakaDegistir`). */
+export type AbonmanYama = Partial<Abonman> & { id: string }
 
 /** Direct update — Yönetici only by RLS (Düzenle, İptal). */
 export function useAbonmanGuncelle() {
   const invalidate = useAbonmanInvalidate()
   return useMutation({
     retry: false,
-    mutationFn: async ({ id, ...yama }: Partial<Abonman> & { id: string }) => {
+    mutationFn: async ({ id, ...yama }: AbonmanYama) => {
       const { error } = await supabase.from('abonmanlar').update(yama).eq('id', id)
       if (error) throw error
     },
     onSuccess: invalidate,
+  })
+}
+
+/**
+ * 115 `abonman_plaka_degistir`: Yönetici only (the server says so). The
+ * plate's open ticket moves to the abonman, the old plate's comes off.
+ */
+export function useAbonmanPlakaDegistir() {
+  const invalidate = useAbonmanInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (g: { id: string; plaka: string }) => {
+      const { error } = await supabase.rpc('abonman_plaka_degistir', { p_id: g.id, p_plaka: g.plaka })
+      if (error) throw error
+    },
+    onSuccess: () => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['acik_biletler'] })
+      void qc.invalidateQueries({ queryKey: ['bilet'] })
+      void qc.invalidateQueries({ queryKey: ['ucret'] })
+    },
   })
 }
 

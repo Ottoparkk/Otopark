@@ -16,6 +16,7 @@ import type {
   AcikBilet,
   Bilet,
   BiletKapatSonuc,
+  CikisDuzeltTalebi,
   GunlukOzet,
   OdemeYontemi,
   OtoparkAyarlari,
@@ -113,6 +114,12 @@ export function useAktifTarifeler() {
 export function useYikamaUcreti(): number | null {
   const { data } = useAktifTarifeler()
   return data?.[0]?.yikama_kurus ?? null
+}
+
+/** 113: the current Büyük oto yıkama price, or null when the tariff offers none. */
+export function useBuyukYikamaUcreti(): number | null {
+  const { data } = useAktifTarifeler()
+  return data?.[0]?.buyuk_yikama_kurus ?? null
 }
 
 /** 093: the current Ticari araç price, or null when the tariff offers none. */
@@ -389,6 +396,8 @@ export function useUcretOnizleme(bilet: AcikBilet | Bilet | null | undefined) {
       (bilet as Bilet | null | undefined)?.ticari_kurus ?? null,
       bilet?.anlasma_bitis ?? null,
       bilet?.anlasma_fazla_at ?? null,
+      // 112: an approved hand fee is the whole fee.
+      (bilet as Bilet | null | undefined)?.ucret_elle_kurus ?? null,
     ],
     enabled: Boolean(bilet),
     queryFn: async (): Promise<number> => {
@@ -721,18 +730,21 @@ export function useBiletCikisGeriAl() {
  */
 export function useCikisDuzeltOnizle(
   biletId: string | undefined,
-  yikama: boolean,
-  ticari: boolean,
+  v: { yikama: boolean; buyukYikama: boolean; ticari: boolean; ucretKurus: number | null; cikisISO: string | null },
   enabled = true,
 ) {
   return useQuery({
-    queryKey: ['cikis_duzelt_onizle', biletId, yikama, ticari],
+    queryKey: ['cikis_duzelt_onizle', biletId, v.yikama, v.buyukYikama, v.ticari, v.ucretKurus, v.cikisISO],
     enabled: enabled && Boolean(biletId),
     queryFn: async (): Promise<DuzeltOnizleme> => {
+      // 114: büyük yıkama, elle ücret (null = hesaplanan) ve çıkış saati (null = aynı).
       const { data, error } = await supabase.rpc('bilet_cikis_duzelt_onizle', {
         p_bilet_id: biletId!,
-        p_yikama: yikama,
-        p_ticari: ticari,
+        p_yikama: v.yikama,
+        p_yikama_buyuk: v.yikama && v.buyukYikama,
+        p_ticari: v.ticari,
+        p_ucret: v.ucretKurus,
+        p_cikis: v.cikisISO,
       })
       if (error) throw error
       const satir = (data ?? [])[0] as DuzeltOnizleme | undefined
@@ -746,8 +758,10 @@ export function useCikisDuzeltOnizle(
 
 /**
  * "Çıkışı düzelt" (095): payment method and Oto yıkama / Ticari of a closed,
- * paid ticket. The exit stays; the server writes counter-entries and the new
- * row (both wait in Onay). Never retried, like every money call.
+ * paid ticket; 114: also the fee and the exit time. A Yönetici's applies at
+ * once ('UYGULANDI': counter-entries + the new row, both in Onay); a
+ * Personel's is a request ('BEKLIYOR') the Yönetici decides in Sorunlu
+ * olaylar. Never retried, like every money call.
  */
 export function useCikisDuzelt() {
   const invalidate = useGiseInvalidate()
@@ -757,20 +771,30 @@ export function useCikisDuzelt() {
     mutationFn: async (girdi: {
       bilet_id: string
       yikama: boolean
+      yikama_buyuk: boolean
       ticari: boolean
       odeme_yontemi: OdemeYontemi | null
+      ucret_kurus: number | null
+      cikis_at: string | null
       sebep: string
-    }) => {
-      const { error } = await supabase.rpc('bilet_cikis_duzelt', {
+    }): Promise<'UYGULANDI' | 'BEKLIYOR'> => {
+      const { data, error } = await supabase.rpc('bilet_cikis_duzelt', {
         p_bilet_id: girdi.bilet_id,
         p_yikama: girdi.yikama,
+        p_yikama_buyuk: girdi.yikama && girdi.yikama_buyuk,
         p_ticari: girdi.ticari,
         p_odeme_yontemi: girdi.odeme_yontemi,
+        p_ucret_kurus: girdi.ucret_kurus,
+        p_cikis_at: girdi.cikis_at,
         p_sebep: girdi.sebep,
       })
       if (error) throw error
+      const r = (data as { durum: 'UYGULANDI' | 'BEKLIYOR' }[] | null)?.[0]
+      return r?.durum ?? 'UYGULANDI'
     },
     onSuccess: (_d, girdi) => {
+      void qc.invalidateQueries({ queryKey: ['cikis_duzelt_talebi', girdi.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['sorunlu'] })
       invalidate()
       void qc.invalidateQueries({ queryKey: ['bilet', girdi.bilet_id] })
       void qc.invalidateQueries({ queryKey: ['bilet_tahsilat', girdi.bilet_id] })
@@ -779,6 +803,43 @@ export function useCikisDuzelt() {
       void qc.invalidateQueries({ queryKey: ['onay'] })
       void qc.invalidateQueries({ queryKey: ['onay_ozet'] })
       void qc.invalidateQueries({ queryKey: ['kasa'] })
+    },
+  })
+}
+
+/**
+ * 114: the ticket's waiting Çıkış düzenlemesi request, if any (RLS: a
+ * Personel sees only their own; the Yönetici all).
+ */
+export function useCikisDuzeltTalebi(biletId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: ['cikis_duzelt_talebi', biletId],
+    enabled: enabled && Boolean(biletId),
+    queryFn: async (): Promise<CikisDuzeltTalebi | null> => {
+      const { data, error } = await supabase
+        .from('cikis_duzeltme_talepleri')
+        .select('*')
+        .eq('bilet_id', biletId!)
+        .eq('durum', 'BEKLIYOR')
+        .maybeSingle()
+      if (error) throw error
+      return (data as CikisDuzeltTalebi | null) ?? null
+    },
+  })
+}
+
+/** 114: the requester (or a Yönetici) withdraws a waiting request. */
+export function useCikisDuzeltGeriAl() {
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (v: { talep_id: string; bilet_id: string }) => {
+      const { error } = await supabase.rpc('cikis_duzelt_geri_al', { p_talep_id: v.talep_id })
+      if (error) throw error
+    },
+    onSuccess: (_d, v) => {
+      void qc.invalidateQueries({ queryKey: ['cikis_duzelt_talebi', v.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['sorunlu'] })
     },
   })
 }
@@ -829,12 +890,25 @@ export function useBiletUcretsizCikis() {
  * on/off. Never retried: a failure is told, not repeated.
  */
 export function useBiletYikama() {
+  return useYikamaMutasyonu('bilet_yikama')
+}
+
+/**
+ * 113 (owner 03.12): Büyük oto yıkama — its own price in the tariff; turning
+ * it on replaces a normal wash (and the other way round). Off removes only a
+ * büyük wash. The fiş still prints "Oto yıkama".
+ */
+export function useBiletBuyukYikama() {
+  return useYikamaMutasyonu('bilet_buyuk_yikama')
+}
+
+function useYikamaMutasyonu(rpc: 'bilet_yikama' | 'bilet_buyuk_yikama') {
   const invalidate = useGiseInvalidate()
   const qc = useQueryClient()
   return useMutation({
     retry: false,
     mutationFn: async (girdi: { bilet_id: string; acik: boolean }): Promise<number | null> => {
-      const { data, error } = await supabase.rpc('bilet_yikama', {
+      const { data, error } = await supabase.rpc(rpc, {
         p_bilet_id: girdi.bilet_id,
         p_acik: girdi.acik,
       })
@@ -951,7 +1025,8 @@ export function useBiletTicari() {
 
 /**
  * 080: set, change or remove (kurus null) the agreed price on an OPEN ticket.
- * The server counts the time from entry and notifies the Yönetici.
+ * The server counts the time from entry. 111: a Yönetici's set applies at
+ * once; a Personel's waits in Sorunlu olaylar; removing needs no approval.
  */
 export function useBiletAnlasma() {
   const invalidate = useGiseInvalidate()
@@ -971,6 +1046,71 @@ export function useBiletAnlasma() {
       void qc.invalidateQueries({ queryKey: ['bilet', girdi.bilet_id] })
       void qc.invalidateQueries({ queryKey: ['ucret', girdi.bilet_id] })
       void qc.invalidateQueries({ queryKey: ['fazla', girdi.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['sorunlu'] })
+    },
+  })
+}
+
+/** 111: withdraw a Personel's Anlaşmalı fiyat request. */
+export function useAnlasmaGeriAl() {
+  const invalidate = useGiseInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (biletId: string): Promise<void> => {
+      const { error } = await supabase.rpc('bilet_anlasma_geri_al', { p_bilet_id: biletId })
+      if (error) throw error
+    },
+    onSuccess: (_d, biletId) => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['bilet', biletId] })
+      void qc.invalidateQueries({ queryKey: ['sorunlu'] })
+    },
+  })
+}
+
+/**
+ * 112: Değiştir's fee from a Personel — a request the Yönetici approves in
+ * Sorunlu olaylar ('BEKLIYOR'); a Yönetici's applies at once ('UYGULANDI').
+ */
+export function useUcretIste() {
+  const invalidate = useGiseInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (g: { biletId: string; kurus: number; sebep: string }): Promise<string | null> => {
+      const { data, error } = await supabase.rpc('bilet_ucret_iste', {
+        p_bilet_id: g.biletId,
+        p_kurus: g.kurus,
+        p_sebep: g.sebep,
+      })
+      if (error) throw error
+      return (data as string | null) ?? null
+    },
+    onSuccess: (_d, g) => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['bilet', g.biletId] })
+      void qc.invalidateQueries({ queryKey: ['ucret', g.biletId] })
+      void qc.invalidateQueries({ queryKey: ['sorunlu'] })
+    },
+  })
+}
+
+/** 112: withdraw a pending fee request, or remove an approved fee (no approval). */
+export function useUcretGeriAl(rpc: 'bilet_ucret_geri_al' | 'bilet_ucret_kaldir') {
+  const invalidate = useGiseInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (biletId: string): Promise<void> => {
+      const { error } = await supabase.rpc(rpc, { p_bilet_id: biletId })
+      if (error) throw error
+    },
+    onSuccess: (_d, biletId) => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['bilet', biletId] })
+      void qc.invalidateQueries({ queryKey: ['ucret', biletId] })
+      void qc.invalidateQueries({ queryKey: ['sorunlu'] })
     },
   })
 }

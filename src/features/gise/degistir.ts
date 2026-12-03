@@ -244,3 +244,40 @@ function yazilanSaat(
   if (!s) return { hata: 'Sebep yazın — denetim kaydına geçer.', alan: 'sebep' }
   return { hata: null, girisISO, sebep: s }
 }
+
+/**
+ * 112 (owner 03.12): where a changed fee goes. A Yönetici's stays on screen
+ * and is applied at exit, as before; Personel's (and the terminal's, which
+ * does not know the role — the server decides) becomes a request the
+ * Yönetici approves in Sorunlu olaylar (bilet_ucret_iste). null = the fee
+ * did not change.
+ */
+export function ucretEylemi(
+  sonuc: DegistirSonuc,
+  yonetici: boolean,
+): { tur: 'EKRAN' | 'ISTEK'; kurus: number; sebep: string } | null {
+  if (sonuc.hata !== null || sonuc.ucretKurus === null) return null
+  return { tur: yonetici ? 'EKRAN' : 'ISTEK', kurus: sonuc.ucretKurus, sebep: sonuc.sebep ?? '' }
+}
+
+/** 112: the pending fee request on an open ticket, or null. */
+export function ucretIstegi(b: {
+  durum: string
+  ucret_talebi_at?: string | null
+  ucret_talebi_kurus?: number | null
+  ucret_talebi_sebep?: string | null
+}): { kurus: number; sebep: string } | null {
+  if (b.durum !== 'ACIK' || !b.ucret_talebi_at || b.ucret_talebi_kurus == null) return null
+  return { kurus: b.ucret_talebi_kurus, sebep: b.ucret_talebi_sebep ?? '' }
+}
+
+/** 112: the approved elle fee on an open ticket — the whole fee (bilet_ucreti) — or null. */
+export function elleUcret(b: {
+  durum: string
+  abonman_id?: string | null
+  ucret_elle_kurus?: number | null
+  ucret_elle_sebep?: string | null
+}): { kurus: number; sebep: string } | null {
+  if (b.durum !== 'ACIK' || b.abonman_id || b.ucret_elle_kurus == null) return null
+  return { kurus: b.ucret_elle_kurus, sebep: b.ucret_elle_sebep ?? '' }
+}

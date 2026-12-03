@@ -11,6 +11,10 @@ import {
   anlasmaBitis,
   anlasmaDurumu,
   anlasmaBittiUyarisi,
+  anlasmaFormBaslangic,
+  anlasmaIstegi,
+  anlasmaKaldirilabilir,
+  anlasmaSureEtiketi,
   bitisMetni,
   kalanMetni,
 } from '../src/features/gise/anlasma.ts'
@@ -82,5 +86,37 @@ assert.equal(anlasmaBittiUyarisi({ anlasma_bitis: bitis, anlasma_fazla_at: bitis
 assert.equal(anlasmaBittiUyarisi({ anlasma_bitis: bitis, anlasma_fazla_at: null }, t0), false)
 assert.equal(anlasmaBittiUyarisi({ anlasma_bitis: null, anlasma_fazla_at: null }, sonra), false)
 assert.equal(anlasmaBittiUyarisi({}, sonra), false)
+
+// 111: süre etiketi — tam günse gün, değilse saat (ana uygulama, terminal,
+// Sorunlu olaylar aynı).
+assert.equal(anlasmaSureEtiketi(72), '3 gün')
+assert.equal(anlasmaSureEtiketi(24), '1 gün')
+assert.equal(anlasmaSureEtiketi(5), '5 saat')
+assert.equal(anlasmaSureEtiketi(30), '30 saat')
+
+// Sahip 03.12: form açılınca Saat seçili (yeni anlaşma); var olan anlaşma
+// kendi birimiyle açılır.
+assert.deepEqual(anlasmaFormBaslangic(null), { birim: 'saat', sayi: '' })
+assert.deepEqual(anlasmaFormBaslangic(72), { birim: 'gun', sayi: '3' })
+assert.deepEqual(anlasmaFormBaslangic(5), { birim: 'saat', sayi: '5' })
+assert.deepEqual(anlasmaFormBaslangic(30), { birim: 'saat', sayi: '30' })
+
+// 111: bekleyen istek — açık bilette, ücret ve süreyle.
+const ib = (o) => ({ durum: 'ACIK', anlasma_talebi_at: 'x', anlasma_talebi_kurus: 60000, anlasma_talebi_saat: 72, ...o })
+assert.deepEqual(anlasmaIstegi(ib({})), { kurus: 60000, saat: 72 })
+assert.equal(anlasmaIstegi(ib({ anlasma_talebi_at: null })), null)
+assert.equal(anlasmaIstegi(ib({ durum: 'KAPALI' })), null)
+assert.equal(anlasmaIstegi({ durum: 'ACIK' }), null)
+assert.equal(anlasmaIstegi(ib({ anlasma_talebi_kurus: null })), null)
+
+// 111: Kaldır düğmesi — açık bilette, anlaşma varken; peşin ödenmiş süre
+// (giriş fişi Peşin) fiş ekranından değişir, burada kaldırılmaz.
+const kb = (o) => ({ durum: 'ACIK', anlasma_kurus: 60000, giris_modu: null, ...o })
+assert.equal(anlasmaKaldirilabilir(kb({})), true)
+assert.equal(anlasmaKaldirilabilir(kb({ giris_modu: 'ANLASMALI' })), true)
+assert.equal(anlasmaKaldirilabilir(kb({ giris_modu: 'PESIN' })), false)
+assert.equal(anlasmaKaldirilabilir(kb({ anlasma_kurus: null })), false)
+assert.equal(anlasmaKaldirilabilir(kb({ durum: 'KAPALI' })), false)
+assert.equal(anlasmaKaldirilabilir({ durum: 'ACIK' }), false)
 
 console.log('anlasma.check: hepsi geçti')

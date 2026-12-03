@@ -414,4 +414,18 @@ assert.equal(fisYazdirir(null), false)
   }
 }
 
+// ------------------------------------------ 113: Büyük oto yıkama = "Oto yıkama"
+// Sahip 03.12: fişte fark yok — büyük yıkama da "Oto yıkama" satırıyla,
+// kendi fiyatıyla basılır; "Büyük oto yıkama" fişte hiç geçmez.
+{
+  const b = { ...temel, giris_modu: 'BELIRSIZ', yikama_kurus: 25000, yikama_buyuk: true }
+  const m = metin(girisFisi({ otopark, bilet: b, basimAt }, araclar))
+  assert.ok(m.includes('Oto yıkama | 250 TL'), m)
+  assert.ok(!m.includes('Büyük oto') && !m.includes('Büyük yıkama'), m)
+  const c = { ...temel, cikis_at: ist('2026-11-28T16:12'), ucret_kurus: 45000, yikama_kurus: 25000, yikama_buyuk: true, tahsil_kurus: 45000, odeme_yontemi: 'NAKIT' }
+  const mc = metin(cikisFisi({ otopark, bilet: c, basimAt }, araclar))
+  assert.ok(mc.includes('Oto yıkama | 250 TL'), mc)
+  assert.ok(!mc.includes('Büyük oto') && !mc.includes('Büyük yıkama'), mc)
+}
+
 console.log('fis.check: tamam')

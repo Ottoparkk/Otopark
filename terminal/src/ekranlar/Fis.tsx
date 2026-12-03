@@ -11,6 +11,7 @@ import {
   pesinDegisir,
   rpcGirdisi,
   secimEksigi,
+  yikamaTuruCagrisi,
   type GirisSecimi,
 } from '../../../src/features/fis/girisModu'
 import { anlasmaSaat, type AnlasmaBirim } from '../../../src/features/gise/anlasma'
@@ -35,6 +36,7 @@ const Y: FisYardimcilari = {
   parcala,
   kademeAraliklari,
   rpcGirdisi,
+  yikamaTuruCagrisi,
 }
 
 const MODLAR: { mod: GirisModu; ad: string }[] = [
@@ -157,7 +159,7 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
     veri && sec && sec.mod === 'PESIN' && sec.dakika !== null ? (veri.fiyatlar.has(sec.dakika) ? veri.fiyatlar.get(sec.dakika)! : null) : null
   const bilet =
     veri && sec
-      ? onizlemeBileti(veri.bilet, sec, { parkKurus, yikamaKurus: veri.tarife.yikama, ticariKurus: veri.tarife.ticari })
+      ? onizlemeBileti(veri.bilet, sec, { parkKurus, yikamaKurus: veri.tarife.yikama, ticariKurus: veri.tarife.ticari, buyukYikamaKurus: veri.tarife.buyukYikama })
       : veri && veri.bilet
   const yeniAyar = sec ? fisAyari(sec) : null
   const sonAyar = veri ? veri.sonAyar : null
@@ -228,7 +230,11 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
   )
   const yikamaVar = Boolean(veri && (veri.tarife.yikama !== null || veri.bilet.yikama_kurus))
   const ticariVar = Boolean(veri && sec && sec.mod !== 'ANLASMALI' && (veri.tarife.ticari !== null || veri.bilet.ticari_kurus))
-  const yikamaFiyat = veri ? veri.bilet.yikama_kurus || veri.tarife.yikama : null
+  // 113: two wash switches (one at a time); a locked price shows on its own kind.
+  const biletBuyuk = Boolean(veri && veri.bilet.yikama_kurus && veri.bilet.yikama_buyuk)
+  const yikamaFiyat = veri ? (veri.bilet.yikama_kurus && !biletBuyuk ? veri.bilet.yikama_kurus : veri.tarife.yikama) : null
+  const buyukVar = Boolean(veri && (veri.tarife.buyukYikama !== null || biletBuyuk))
+  const buyukFiyat = veri ? (biletBuyuk ? veri.bilet.yikama_kurus : veri.tarife.buyukYikama) : null
   const ticariFiyat = veri ? veri.bilet.ticari_kurus || veri.tarife.ticari : null
   const yontemGerek = Boolean(sec && (sec.mod === 'PESIN' || (sec.mod === 'ANLASMALI' && sec.pesin)))
 
@@ -306,7 +312,26 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
                   <b>Oto yıkama</b>
                   {yikamaFiyat ? <span class="kucuk-not">{formatTL(yikamaFiyat)}</span> : null}
                 </span>
-                <input type="checkbox" class="anahtar-kutu" checked={sec.yikama} onChange={(e) => degis({ yikama: e.currentTarget.checked })} />
+                <input
+                  type="checkbox"
+                  class="anahtar-kutu"
+                  checked={sec.yikama && !sec.buyukYikama}
+                  onChange={(e) => degis({ yikama: e.currentTarget.checked, buyukYikama: false })}
+                />
+              </label>
+            )}
+            {buyukVar && (
+              <label class="kart anahtar-satir">
+                <span class="esnek">
+                  <b>Büyük oto yıkama</b>
+                  {buyukFiyat ? <span class="kucuk-not">{formatTL(buyukFiyat)}</span> : null}
+                </span>
+                <input
+                  type="checkbox"
+                  class="anahtar-kutu"
+                  checked={sec.yikama && sec.buyukYikama}
+                  onChange={(e) => degis({ yikama: e.currentTarget.checked, buyukYikama: e.currentTarget.checked })}
+                />
               </label>
             )}
             {ticariVar && (

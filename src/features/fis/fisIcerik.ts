@@ -61,6 +61,7 @@ export type FisBileti = Pick<
   | 'abonman_id'
   | 'misafir_kurus'
   | 'yikama_kurus'
+  | 'yikama_buyuk'
   | 'ticari_kurus'
   | 'anlasma_kurus'
   | 'anlasma_bitis'

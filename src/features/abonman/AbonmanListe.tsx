@@ -14,6 +14,7 @@ import { FormModal } from '../../components/ui/FormModal'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { YontemSecici } from '../../components/ui/YontemSecici'
 import { FiltreChip } from '../../components/ui/FiltreChip'
+import { PlakaInput } from '../../components/ui/PlakaInput'
 import { useAbonmanEkle, useAbonmanlar, type AbonmanGirdi } from './api'
 import {
   abonmanAra,
@@ -21,6 +22,7 @@ import {
   abonmanOzeti,
   kalanRozeti,
   kisaTarih,
+  onayRozeti,
   type AbonmanSiralama,
 } from './liste'
 import { useParkYerleri } from '../gise/api'
@@ -214,6 +216,7 @@ export default function AbonmanListe() {
                   <div className="space-y-2">
                     {g.ogeler.map((a) => {
                       const rozet = kalanRozeti(a, bugun)
+                      const bekliyor = onayRozeti(a)
                       return (
                         <Card key={a.id} as="div">
                           <button
@@ -235,6 +238,11 @@ export default function AbonmanListe() {
                             <p className="mt-1 truncate text-label text-faint tnum">
                               {a.musteri_ad || 'İsimsiz'} · {kisaTarih(a.baslangic)} → {kisaTarih(a.bitis)}
                             </p>
+                            {bekliyor && (
+                              <Chip size="sm" tone="warn" className="mt-2">
+                                {bekliyor}
+                              </Chip>
+                            )}
                             {rozet && (
                               <Chip size="sm" tone="warn" className="mt-2">
                                 {rozet}
@@ -304,14 +312,7 @@ export default function AbonmanListe() {
           setAcik(false)
         }}
       >
-        <Input
-          label="Plaka"
-          value={plaka}
-          onChange={(e) => setPlaka(normalizePlaka(e.target.value))}
-          placeholder="34ABC123"
-          autoCapitalize="characters"
-          className="tracking-widest tnum"
-        />
+        <PlakaInput value={plaka} onChange={setPlaka} />
         <Input label="Müşteri adı" value={ad} onChange={(e) => setAd(e.target.value)} maxLength={80} />
         <Input
           label="Telefon (isteğe bağlı)"
@@ -397,6 +398,8 @@ export default function AbonmanListe() {
                   ? `İlk ödeme ${formatTL(onay.tutar_kurus)} · ${ODEME_ETIKET[onay.yontem]}`
                   : 'İlk ödeme alınmadı'}
               </span>
+              {/* 115: a Personel's abonman counts once the Yönetici approves it. */}
+              {!yonetici && <span className="mt-1 block">Yönetici onayına gider.</span>}
             </>
           )
         }

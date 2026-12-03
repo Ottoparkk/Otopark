@@ -14,7 +14,8 @@ export type BiletDurum = 'ACIK' | 'KAPALI' | 'IPTAL'
 export type OdemeYontemi = 'NAKIT' | 'KREDI_KARTI' | 'HAVALE'
 export type Kaynak = 'MOBIL' | 'KAMERA' | 'MANUEL'
 export type ParkYeriTip = 'NORMAL' | 'ENGELLI' | 'SARJ'
-export type AbonmanDurum = 'AKTIF' | 'DOLDU' | 'IPTAL'
+// 115: BEKLIYOR — a Personel's new abonman, until the Yönetici approves it.
+export type AbonmanDurum = 'AKTIF' | 'BEKLIYOR' | 'DOLDU' | 'IPTAL'
 export type IstisnaTur =
   | 'GELECEK'
   | 'BAYAT'
@@ -94,6 +95,20 @@ export type BildirimTur =
   | 'MISAFIR_TALEBI'
   // 109: the Yönetici's answer, to the Personel who asked.
   | 'MISAFIR_KARAR'
+  // 111: a Personel's Anlaşmalı fiyat waits for approval. Yönetici-only.
+  | 'ANLASMA_TALEBI'
+  // 111: the Yönetici's answer, to the Personel who asked.
+  | 'ANLASMA_KARAR'
+  // 112: a Personel's fee change (Değiştir) waits for approval. Yönetici-only.
+  | 'UCRET_TALEBI'
+  // 112: the Yönetici's answer, to the Personel who asked.
+  | 'UCRET_KARAR'
+  // 114: a Personel's Çıkışı düzelt waits for approval. Yönetici-only.
+  | 'CIKIS_DUZELT_TALEBI'
+  // 114: the Yönetici's answer, to the Personel who asked.
+  | 'CIKIS_DUZELT_KARAR'
+  // 115: the Yönetici's answer on a new abonman, to the Personel who added it.
+  | 'ABONMAN_KARAR'
 
 /** 065: why a car left free. Labels: src/lib/ucretsiz.ts. */
 export type UcretsizSebep = 'FIYAT_SORDU' | 'POLIS' | 'ACIL' | 'PERSONEL' | 'DIGER'
@@ -248,6 +263,17 @@ export const BILDIRIM_ETIKET: Record<BildirimTur, string> = {
   // 109: Sabit fiyatlı / Misafir — the request and its answer.
   MISAFIR_TALEBI: 'Misafir isteği',
   MISAFIR_KARAR: 'Misafir kararı',
+  // 111: Anlaşmalı fiyat — the request and its answer.
+  ANLASMA_TALEBI: 'Anlaşmalı fiyat isteği',
+  ANLASMA_KARAR: 'Anlaşmalı fiyat kararı',
+  // 112: Değiştir's fee — the request and its answer.
+  UCRET_TALEBI: 'Ücret değişikliği isteği',
+  UCRET_KARAR: 'Ücret değişikliği kararı',
+  // 114: Çıkış düzenlemesi — the request and its answer.
+  CIKIS_DUZELT_TALEBI: 'Çıkış düzenlemesi isteği',
+  CIKIS_DUZELT_KARAR: 'Çıkış düzenlemesi kararı',
+  // 115: a new abonman approved or rejected.
+  ABONMAN_KARAR: 'Abonman kararı',
 }
 
 /* ------------------------------------------------------------------- rows */
@@ -352,6 +378,8 @@ export interface Tarife {
   yikama_kurus?: number | null
   /** 093: Ticari araç surcharge; null = not offered (the switch is hidden). */
   ticari_kurus?: number | null
+  /** 113: Büyük oto yıkama price; null = not offered (the switch is hidden). */
+  buyuk_yikama_kurus?: number | null
   gecerli_baslangic: string
   gecerli_bitis: string | null
   olusturan: string | null
@@ -403,6 +431,11 @@ export interface Abonman {
   notlar: string | null
   olusturan: string | null
   created_at: string
+  // 115: who decided a Personel's new abonman, when, and how.
+  onaylayan?: string | null
+  onay_at?: string | null
+  onay_karar?: 'ONAYLANDI' | 'REDDEDILDI' | null
+  ret_sebep?: string | null
 }
 
 /** 097: a guest plate — one fixed price per visit instead of the tariff. Yönetici only. */
@@ -567,7 +600,55 @@ export interface Bilet {
   misafir_talebi_by?: string | null
   misafir_talebi_kurus?: number | null
   misafir_talebi_sebep?: string | null
+  /**
+   * 111: a Personel's Anlaşmalı fiyat (price, hours from entry) waiting for
+   * the Yönetici. The ticket's fee is unchanged until then.
+   */
+  anlasma_talebi_at?: string | null
+  anlasma_talebi_by?: string | null
+  anlasma_talebi_kurus?: number | null
+  anlasma_talebi_saat?: number | null
+  /**
+   * 112: a Personel's fee change (Değiştir) waiting for the Yönetici, and the
+   * approved elle fee — the whole fee once set (bilet_ucreti).
+   */
+  ucret_talebi_at?: string | null
+  ucret_talebi_by?: string | null
+  ucret_talebi_kurus?: number | null
+  ucret_talebi_sebep?: string | null
+  ucret_elle_kurus?: number | null
+  ucret_elle_sebep?: string | null
+  /** 113: the wash on the ticket is Büyük oto yıkama (price in yikama_kurus). */
+  yikama_buyuk?: boolean
   created_at: string
+}
+
+/**
+ * 114 (owner 03.12): a Personel's Çıkışı düzelt waiting for the Yönetici
+ * (Sorunlu olaylar › Çıkış düzenlemesi). The asked values as chosen; the
+ * ticket and the money change only when approved.
+ */
+export interface CikisDuzeltTalebi {
+  id: string
+  bilet_id: string
+  yikama: boolean
+  yikama_buyuk: boolean
+  ticari: boolean
+  odeme_yontemi: OdemeYontemi | null
+  /** Hand fee; null = computed. */
+  ucret_kurus: number | null
+  /** New exit time; null = unchanged. */
+  cikis_at: string | null
+  sebep: string
+  /** The new total as priced when asked (re-priced on approval). */
+  yeni_ucret_kurus: number | null
+  talep_eden: string | null
+  talep_at: string
+  vardiya_id: string | null
+  durum: 'BEKLIYOR' | 'ONAYLANDI' | 'REDDEDILDI' | 'GERI_ALINDI' | 'DUSTU'
+  karar_by: string | null
+  karar_at: string | null
+  ret_sebep: string | null
 }
 
 export interface PuanHareketi {

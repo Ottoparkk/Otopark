@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { Label } from './primitives'
-import { normalizePlaka, plakaOlagan } from '../../lib/plaka'
+import { normalizePlaka, plakaUyarisi } from '../../lib/plaka'
 
 /**
  * Plate entry, tuned for a thumb at a barrier.
@@ -45,8 +45,8 @@ export function PlakaInput({
   placeholder?: string
 }) {
   const id = useId()
-  const normalized = normalizePlaka(value)
-  const olagansiz = normalized.length >= 4 && !plakaOlagan(normalized)
+  const uyari = plakaUyarisi(value)
+  const olagansiz = uyari !== null
 
   return (
     <div>
@@ -86,7 +86,7 @@ export function PlakaInput({
         <p className="mt-1.5 text-label text-danger">{error}</p>
       ) : olagansiz ? (
         <p id={`${id}-uyari`} className="mt-1.5 text-label text-warn">
-          Bu plaka alışılmadık görünüyor — yine de kaydedebilirsiniz.
+          {uyari}
         </p>
       ) : null}
     </div>

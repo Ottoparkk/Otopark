@@ -20,6 +20,8 @@ export interface GirisSecimi {
   anlasmaKurus: number | null
   anlasmaSaat: number | null
   yikama: boolean
+  /** 113: the wash is Büyük oto yıkama (only with `yikama`). */
+  buyukYikama: boolean
   ticari: boolean
   /** Print the Ticari araç line (the price counts either way). */
   ticariFiste: boolean
@@ -185,6 +187,7 @@ export type GirisModuBileti = Pick<
   | 'anlasma_kurus'
   | 'anlasma_bitis'
   | 'yikama_kurus'
+  | 'yikama_buyuk'
   | 'ticari_kurus'
   | 'ticari_fiste'
   | 'pesin_kurus'
@@ -205,6 +208,7 @@ export function baslangicSecimi(b: GirisModuBileti): GirisSecimi {
     anlasmaKurus: mod === 'ANLASMALI' ? (b.anlasma_kurus ?? null) : null,
     anlasmaSaat: mod === 'ANLASMALI' && sure !== null ? Math.round(sure / 60) : null,
     yikama: b.yikama_kurus != null,
+    buyukYikama: b.yikama_kurus != null && Boolean(b.yikama_buyuk),
     ticari: b.ticari_kurus != null,
     ticariFiste: b.ticari_fiste ?? true,
     pesin: b.pesin_kurus != null,
@@ -218,12 +222,22 @@ export interface OnizlemeFiyatlari {
   /** Today's tariff prices; a price already locked on the ticket wins. */
   yikamaKurus: number | null
   ticariKurus: number | null
+  /** 113: today's Büyük oto yıkama price. */
+  buyukYikamaKurus?: number | null
 }
 
 /** The ticket as it would be after printing these choices — the live preview. */
 export function onizlemeBileti<B extends GirisModuBileti>(b: B, s: GirisSecimi, f: OnizlemeFiyatlari): B {
   const sonra = (dakika: number) => new Date(new Date(b.giris_at).getTime() + dakika * 60_000).toISOString()
-  const yikama = s.yikama ? (b.yikama_kurus ?? f.yikamaKurus) : null
+  // 113: the locked price stays while the kind is the same.
+  const buyuk = s.yikama && s.buyukYikama
+  const yikama = !s.yikama
+    ? null
+    : b.yikama_kurus != null && Boolean(b.yikama_buyuk) === buyuk
+      ? b.yikama_kurus
+      : buyuk
+        ? (f.buyukYikamaKurus ?? null)
+        : f.yikamaKurus
   const ticari = ticariVar(s) ? (b.ticari_kurus ?? f.ticariKurus) : null
   let anlasma: number | null = null
   let bitis: string | null = null
@@ -245,9 +259,27 @@ export function onizlemeBileti<B extends GirisModuBileti>(b: B, s: GirisSecimi, 
     anlasma_kurus: anlasma,
     anlasma_bitis: bitis,
     yikama_kurus: yikama,
+    yikama_buyuk: buyuk,
     ticari_kurus: ticari,
     ticari_fiste: s.ticariFiste,
     pesin_kurus: pesin,
     pesin_yontem: pesin === null ? null : yontem,
   }
+}
+
+/**
+ * 113: giris_fisi_bas keeps the ticket's wash price and only knows "a
+ * wash", so a kind change is made first with the switch's own RPC. null =
+ * nothing to do (no wash, or the kind is already right — giris_fisi_bas
+ * adds a normal wash and removes any wash itself).
+ */
+export function yikamaTuruCagrisi(
+  b: Pick<GirisModuBileti, 'yikama_kurus' | 'yikama_buyuk'>,
+  s: Pick<GirisSecimi, 'yikama' | 'buyukYikama'>,
+): { rpc: 'bilet_yikama' | 'bilet_buyuk_yikama'; acik: true } | null {
+  if (!s.yikama) return null
+  const simdiBuyuk = b.yikama_kurus != null && Boolean(b.yikama_buyuk)
+  if (s.buyukYikama && !simdiBuyuk) return { rpc: 'bilet_buyuk_yikama', acik: true }
+  if (!s.buyukYikama && simdiBuyuk) return { rpc: 'bilet_yikama', acik: true }
+  return null
 }

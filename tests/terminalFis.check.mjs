@@ -6,7 +6,7 @@ import { fisVerisi, girisFisiBas } from '../terminal/src/fisIslem.ts'
 import { girisFisi, cikisFisi, sureMetni } from '../src/features/fis/fisIcerik.ts'
 import { fisTahminSecenekleri, parcala } from '../src/features/fis/fisSecenek.ts'
 import { kademeAraliklari } from '../src/features/finans/kademe.ts'
-import { rpcGirdisi } from '../src/features/fis/girisModu.ts'
+import { rpcGirdisi, yikamaTuruCagrisi } from '../src/features/fis/girisModu.ts'
 import { formatTLFis } from '../src/lib/money.ts'
 import { formatSaat, formatTam } from '../src/lib/dates.ts'
 import { ucretsizEtiket } from '../src/lib/ucretsiz.ts'
@@ -41,6 +41,7 @@ const Y = {
   parcala,
   kademeAraliklari,
   rpcGirdisi,
+  yikamaTuruCagrisi,
 }
 
 const BILET = {
@@ -86,13 +87,13 @@ const fiyatla = (args) => args.p_dakikalar.map((d) => ({ dakika: d, kurus: d * 1
 
 // --- fisVerisi (094): bilet, son giriş fişinin ayarı, aralık fiyatları, tarife ----------
 const SUTUNLAR =
-  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,puan_kullanilan,tahsil_kurus,odeme_yontemi,abonman_id,misafir_kurus,yikama_kurus,ticari_kurus,anlasma_kurus,anlasma_bitis,ucretsiz_sebep,giris_modu,ticari_fiste,pesin_kurus,pesin_yontem,tarife_id,durum'
+  'id,plaka,giris_at,cikis_at,ucret_kurus,indirim_kurus,puan_kullanilan,tahsil_kurus,odeme_yontemi,abonman_id,misafir_kurus,yikama_kurus,yikama_buyuk,ticari_kurus,anlasma_kurus,anlasma_bitis,ucretsiz_sebep,giris_modu,ticari_fiste,pesin_kurus,pesin_yontem,tarife_id,durum'
 const AYAR = { mod: 'PESIN', dakika: 240, anlasma_kurus: null, anlasma_saat: null, yikama: false, ticari: false, ticari_fiste: null, pesin_yontem: 'NAKIT' }
 {
   const s = sahte({
     'sec:biletler': [BILET],
     'sec:tarifeler': (q) =>
-      q.includes('gecerli_bitis') ? [{ yikama_kurus: 15000, ticari_kurus: 10000 }] : [{ id: 't1', tur: 'KADEMELI', kademeler: KADEMELER }],
+      q.includes('gecerli_bitis') ? [{ yikama_kurus: 15000, ticari_kurus: 10000, buyuk_yikama_kurus: 25000 }] : [{ id: 't1', tur: 'KADEMELI', kademeler: KADEMELER }],
     'sec:otopark_ayarlari': [{ ad: 'Merkez Otopark' }],
     'sec:fis_basimlari': [{ ayar: AYAR }],
     'rpc:giris_fisi_fiyatlari': fiyatla,
@@ -103,8 +104,8 @@ const AYAR = { mod: 'PESIN', dakika: 240, anlasma_kurus: null, anlasma_saat: nul
     `select=ayar&bilet_id=eq.${BILET.id}&tur=eq.GIRIS&order=created_at.desc&limit=1`)
   esit('son ayar', v.sonAyar, AYAR)
   esit('biletin kendi tarifesi', s.kayit.filter((k) => k[0] === 'sec:tarifeler').map((k) => k[1]),
-    ['select=id,tur,kademeler&id=eq.t1', 'select=yikama_kurus,ticari_kurus&gecerli_bitis=is.null&limit=1'])
-  esit('bugünkü yıkama / ticari', v.tarife, { yikama: 15000, ticari: 10000 })
+    ['select=id,tur,kademeler&id=eq.t1', 'select=yikama_kurus,ticari_kurus,buyuk_yikama_kurus&gecerli_bitis=is.null&limit=1'])
+  esit('bugünkü yıkama / ticari / büyük yıkama', v.tarife, { yikama: 15000, ticari: 10000, buyukYikama: 25000 })
   esit('otopark adı', v.otopark, { ad: 'Merkez Otopark' })
   esit('seçenekler kademeler', v.secenekler.map((x) => x.dakika), [60, 120, 180, 240, 360, 480, 720, 1440])
   const fiyat = s.kayit.filter((k) => k[0] === 'rpc:giris_fisi_fiyatlari').map((k) => k[1])
@@ -198,6 +199,26 @@ const SONRA = {
   const s = sahte({ 'rpc:giris_fisi_bas': new Error('Ödeme yöntemi seçin.') })
   esit('sunucu reddederse basılmaz', await hata(girisFisiBas(s, { bilet: BILET, otopark: OTOPARK, secim: SECIM }, simdi, Y)), 'Ödeme yöntemi seçin.')
   esit('reddedilince bilet okunmaz', adlar(s), ['rpc:giris_fisi_bas'])
+}
+// 113: Büyük oto yıkama — fişten önce yıkamanın türü kendi anahtarıyla değişir
+// (giris_fisi_bas biletteki fiyatı korur); fişte "Oto yıkama" yazar.
+{
+  const BUYUK = { ...SONRA, yikama_kurus: 25000, yikama_buyuk: true, pesin_kurus: 55000 }
+  const s = sahte({
+    'rpc:bilet_buyuk_yikama': 25000,
+    'rpc:giris_fisi_bas': [{ basim: 1, ayni: false, pesin_kurus: 55000 }],
+    'sec:biletler': [BUYUK],
+  })
+  const r = await girisFisiBas(s, { bilet: BILET, otopark: OTOPARK, secim: { ...SECIM, buyukYikama: true } }, simdi, Y)
+  esit('113: önce yıkamanın türü', s.kayit[0], ['rpc:bilet_buyuk_yikama', { p_bilet_id: BILET.id, p_acik: true }])
+  esit('113: sonra fiş', s.kayit[1][0], 'rpc:giris_fisi_bas')
+  esit('113: fişte Oto yıkama', metin(r.satirlar).includes('Oto yıkama'), true)
+  esit('113: fişte Büyük oto yıkama yazmaz', metin(r.satirlar).includes('Büyük oto'), false)
+}
+{
+  const s = sahte({ 'rpc:giris_fisi_bas': [{ basim: 1, ayni: false, pesin_kurus: 45000 }], 'sec:biletler': [SONRA] })
+  await girisFisiBas(s, { bilet: { ...BILET, yikama_kurus: 15000, yikama_buyuk: false }, otopark: OTOPARK, secim: { ...SECIM, buyukYikama: false } }, simdi, Y)
+  esit('113: tür aynıysa ek çağrı yok', adlar(s)[0], 'rpc:giris_fisi_bas')
 }
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)

@@ -9,6 +9,7 @@ import {
   useKasaHareketleri,
   useRaporGunluk,
   useOnayOzet,
+  useYeniAboneler,
   useRaporOzet,
   useTumVardiyalar,
   useYontemOzet,
@@ -111,6 +112,8 @@ export default function Finans() {
   // still waiting for a decision is outstanding today whichever window is
   // selected, and hiding it behind "Bugün" is how it would be forgotten.
   const onay = useOnayOzet()
+  // 115: new abones wait in Onay › Abone too.
+  const yeniAbone = useYeniAboneler('BEKLIYOR')
 
   /**
    * What is actually in the till — the money we have, not the money that
@@ -137,8 +140,9 @@ export default function Finans() {
 
   // Collections only: Bilet iptali moved to Sorunlu olaylar (owner 02.12).
   const tahsilatAdet = onay.data?.adet ?? 0
-  const onayBekleyen = tahsilatAdet > 0
-  const onayAlt = onayAltYazisi({ tahsilat: tahsilatAdet })
+  const aboneAdet = yeniAbone.data?.length ?? 0
+  const onayBekleyen = tahsilatAdet > 0 || aboneAdet > 0
+  const onayAlt = onayAltYazisi({ tahsilat: tahsilatAdet, abone: aboneAdet })
 
   const kasaToplam = useMemo(() => {
     const h = kasa.data ?? []

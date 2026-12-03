@@ -1,6 +1,6 @@
 /**
  * Onay ekranı — the pure parts: decided requests (Bilet iptali, Otopark,
- * Sabit fiyatlı / Misafir) read back from
+ * Sabit fiyatlı / Misafir, Anlaşmalı fiyat) read back from
  * `audit_log`, and the caption of the Finans "Onay" card.
  *
  * Why audit_log: a decided request leaves no row of its own — rejecting a
@@ -18,17 +18,23 @@
  * No runtime imports (tests/kararlar.check.mjs imports this file directly).
  */
 
-export type KararTur = 'BILET_IPTAL' | 'OTOPARK' | 'MISAFIR'
+export type KararTur = 'BILET_IPTAL' | 'OTOPARK' | 'MISAFIR' | 'ANLASMA' | 'UCRET' | 'CIKIS_DUZELT'
 export type KararSonuc = 'ONAY' | 'RET'
 export type OnayKategori = 'BILET' | 'BILET_IPTAL'
 
-/** The action names the RPCs write (050, 108, 109). One place, so a typo cannot hide history. */
+/** The action names the RPCs write (050, 108, 109, 111, 112, 114). One place, so a typo cannot hide history. */
 export const KARAR_AKSIYONLARI: Record<KararTur, Record<KararSonuc, string>> = {
   BILET_IPTAL: { ONAY: 'bilet_iptal_onay', RET: 'bilet_iptal_ret' },
   // 108: Personel's request to drop the parking fee when a wash is on.
   OTOPARK: { ONAY: 'bilet_otopark_onay', RET: 'bilet_otopark_ret' },
   // 109: Personel's Sabit fiyatlı / Misafir request (kurus 0 = Misafir).
   MISAFIR: { ONAY: 'bilet_misafir_onay', RET: 'bilet_misafir_ret' },
+  // 111: Personel's Anlaşmalı fiyat (price + hours from entry).
+  ANLASMA: { ONAY: 'bilet_anlasma_onay', RET: 'bilet_anlasma_ret' },
+  // 112: Personel's fee change (Değiştir) on an open ticket.
+  UCRET: { ONAY: 'bilet_ucret_onay', RET: 'bilet_ucret_ret' },
+  // 114: Personel's Çıkışı düzelt on a closed ticket (fee, time, services).
+  CIKIS_DUZELT: { ONAY: 'bilet_cikis_duzelt_onay', RET: 'bilet_cikis_duzelt_ret' },
 }
 
 export function kararAksiyonu(tur: KararTur, sonuc: KararSonuc): string {
@@ -60,8 +66,12 @@ export interface Karar {
   sebep: string | null
   /** The Yönetici's reason for a rejection. */
   ret_sebep: string | null
-  /** 109: the requested price in kuruş (0 = Misafir); null on other kinds. */
+  /** 109: the requested price in kuruş (0 = Misafir); 111: the deal's price. */
   kurus: number | null
+  /** 111: the deal's length in hours; null on other kinds. */
+  saat: number | null
+  /** 114: the asked exit time; null when unchanged or on other kinds. */
+  cikis: string | null
 }
 
 function nesne(v: unknown): Record<string, unknown> {
@@ -76,6 +86,10 @@ function metin(v: unknown): string | null {
 
 function kurus(v: unknown): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null
+}
+
+function saat(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : null
 }
 
 function cozumle(action: string): { tur: KararTur; sonuc: KararSonuc } | null {
@@ -104,14 +118,81 @@ export function kararSatiri(r: AuditSatiri): Karar | null {
     // In 050 "sebep" is always the requester's; the Yönetici's is "ret_sebep".
     sebep: metin(d.sebep),
     ret_sebep: c.sonuc === 'RET' ? metin(d.ret_sebep) : null,
-    kurus: kurus(d.kurus),
+    // 114 writes the new total as "yeni_ucret" ("ucret" is the hand fee or null).
+    kurus: kurus(d.kurus) ?? kurus(d.yeni_ucret),
+    saat: saat(d.saat),
+    cikis: metin(d.cikis),
   }
 }
 
 /**
  * Caption of the Finans "Onay" card. Collections only since 02.12 (owner):
- * Bilet iptali moved to Sorunlu olaylar.
+ * Bilet iptali moved to Sorunlu olaylar. 115: plus new abones waiting.
  */
-export function onayAltYazisi(n: { tahsilat: number }): string {
-  return n.tahsilat > 0 ? n.tahsilat + ' tahsilat bekliyor' : 'bekleyen yok'
+export function onayAltYazisi(n: { tahsilat: number; abone?: number }): string {
+  const parca: string[] = []
+  if (n.tahsilat > 0) parca.push(n.tahsilat + ' tahsilat')
+  if ((n.abone ?? 0) > 0) parca.push(n.abone + ' yeni abone')
+  return parca.length > 0 ? parca.join(' · ') + ' bekliyor' : 'bekleyen yok'
+}
+
+/**
+ * 115 (owner 03.12): Onay has two sections. Bilet = every collection that is
+ * not an abonman payment; Abone = abonman payments and the new abones.
+ */
+export type OnayBolum = 'BILET' | 'ABONE'
+
+export function onayBolumu(k: { tur: string }): OnayBolum {
+  return k.tur === 'ABONMAN' ? 'ABONE' : 'BILET'
+}
+
+/** `?bolum=abone` (the YENI_ABONMAN notification's link) opens Abone. */
+export function bolumParam(v: string | null): OnayBolum | null {
+  return v === 'abone' ? 'ABONE' : v === 'bilet' ? 'BILET' : null
+}
+
+/**
+ * The collection rows of one section. A new abone's first payment is shown on
+ * its own card (approving the abone approves it), so it is left out here —
+ * `yeniAboneOdemeleri` holds those payments' ids.
+ */
+export function bolumSatirlari<T extends { id: string; tur: string }>(
+  kayitlar: readonly T[],
+  bolum: OnayBolum,
+  yeniAboneOdemeleri: ReadonlySet<string>,
+): T[] {
+  return kayitlar.filter((k) => onayBolumu(k) === bolum && !yeniAboneOdemeleri.has(k.id))
+}
+
+/** The counts on the two section buttons. */
+export function bolumSayilari(
+  kayitlar: readonly { id: string; tur: string }[],
+  yeniAboneOdemeleri: ReadonlySet<string>,
+  yeniAbone: number,
+): { bilet: number; abone: number } {
+  return {
+    bilet: bolumSatirlari(kayitlar, 'BILET', yeniAboneOdemeleri).length,
+    abone: bolumSatirlari(kayitlar, 'ABONE', yeniAboneOdemeleri).length + yeniAbone,
+  }
+}
+
+/**
+ * The payments shown on new abones' cards: the ones taken before the
+ * decision (the first payment). Approving the abone decides them too, so the
+ * payment list leaves them out. Later monthly payments are ordinary rows.
+ * A missing embed counts as none.
+ */
+export function yeniAboneOdemeleri(
+  aboneler: readonly {
+    onay_at?: string | null
+    tahsilatlar?: readonly { id: string; created_at: string }[] | null
+  }[],
+): Set<string> {
+  const idler = new Set<string>()
+  for (const a of aboneler) {
+    for (const t of a.tahsilatlar ?? []) {
+      if (!a.onay_at || t.created_at <= a.onay_at) idler.add(t.id)
+    }
+  }
+  return idler
 }

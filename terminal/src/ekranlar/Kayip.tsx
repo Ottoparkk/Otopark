@@ -2,7 +2,7 @@ import { useRef, useState } from 'preact/hooks'
 import { normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
 import { yeniKimlik } from '../../../src/lib/fotoYolu'
 import type { OdemeYontemi } from '../../../src/lib/types'
-import { Alan, Dugme, Ekran, Geri, Hata, YontemSecici, useTekSefer } from '../parcalar'
+import { Alan, Dugme, Ekran, Geri, Hata, PlakaNotu, YontemSecici, useTekSefer } from '../parcalar'
 import { kayipBilet } from '../giseIslem'
 import type { EkranOzellik } from '../main'
 
@@ -29,6 +29,7 @@ export function Kayip({ s, git }: EkranOzellik) {
         autoComplete="off"
         onInput={(e) => setPlaka(normalizePlaka(e.currentTarget.value))}
       />
+      <PlakaNotu plaka={plaka} />
       <p class="alan-etiket">Ödeme yöntemi</p>
       <YontemSecici deger={yontem} sec={setYontem} />
       <Hata metin={hata} />

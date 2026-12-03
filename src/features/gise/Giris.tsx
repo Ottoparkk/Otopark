@@ -13,6 +13,7 @@ import {
   type EkBilgiler,
   TicariAnahtari,
   YikamaAnahtari,
+  BuyukYikamaAnahtari,
 } from './components'
 import {
   fotoYukle,
@@ -21,6 +22,8 @@ import {
   useBiletAc,
   useBiletTicari,
   useBiletYikama,
+  useBiletBuyukYikama,
+  useBuyukYikamaUcreti,
   useTicariUcreti,
   useYikamaUcreti,
   useParkYeriDurumu,
@@ -75,6 +78,8 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
   const [uyari, setUyari] = useState<string | null>(null)
   // 078: oto yıkama on this entry (shown only when the tariff offers one).
   const [yikamaAcik, setYikamaAcik] = useState(false)
+  // 113: Büyük oto yıkama — one wash at a time (turning one on turns the other off).
+  const [buyukYikamaAcik, setBuyukYikamaAcik] = useState(false)
   const [ticariAcik, setTicariAcik] = useState(false) // 093
   // The confirmation box before the ticket opens, and the save in flight
   // (photo upload + ticket call — see kaydet).
@@ -115,7 +120,9 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
   const { data: ayarlar } = useAyarlar()
   const biletAc = useBiletAc()
   const biletYikama = useBiletYikama()
+  const biletBuyukYikama = useBiletBuyukYikama()
   const yikamaTarife = useYikamaUcreti()
+  const buyukYikamaTarife = useBuyukYikamaUcreti()
   const biletTicari = useBiletTicari()
   const ticariTarife = useTicariUcreti()
   const okumaBagla = useBiletOkumaBagla()
@@ -185,6 +192,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
     setSebep('')
     setSaatHata(null)
     setYikamaAcik(false)
+    setBuyukYikamaAcik(false)
     setTicariAcik(false)
     islemIdRef.current = crypto.randomUUID()
   }
@@ -300,6 +308,16 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
           await biletYikama.mutateAsync({ bilet_id: id, acik: true })
         } catch (e) {
           yikamaUyari = `Giriş kaydedildi, oto yıkama eklenemedi: ${rpcErrorText(
+            e,
+            'bağlantı hatası',
+          )} Bilet detayından ekleyin.`
+        }
+      }
+      if (buyukYikamaAcik && buyukYikamaTarife !== null) {
+        try {
+          await biletBuyukYikama.mutateAsync({ bilet_id: id, acik: true })
+        } catch (e) {
+          yikamaUyari = `Giriş kaydedildi, büyük oto yıkama eklenemedi: ${rpcErrorText(
             e,
             'bağlantı hatası',
           )} Bilet detayından ekleyin.`
@@ -513,7 +531,21 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
             acik={yikamaAcik}
             kurus={yikamaTarife}
             zemin="surface"
-            onDegis={setYikamaAcik}
+            onDegis={(v) => {
+              setYikamaAcik(v)
+              if (v) setBuyukYikamaAcik(false)
+            }}
+          />
+        )}
+        {buyukYikamaTarife !== null && (
+          <BuyukYikamaAnahtari
+            acik={buyukYikamaAcik}
+            kurus={buyukYikamaTarife}
+            zemin="surface"
+            onDegis={(v) => {
+              setBuyukYikamaAcik(v)
+              if (v) setYikamaAcik(false)
+            }}
           />
         )}
 
@@ -596,6 +628,11 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
             {yikamaAcik && yikamaTarife !== null && (
               <span className="mt-1 block font-semibold text-ink tnum">
                 + Oto yıkama {formatTL(yikamaTarife)}
+              </span>
+            )}
+            {buyukYikamaAcik && buyukYikamaTarife !== null && (
+              <span className="mt-1 block font-semibold text-ink tnum">
+                + Büyük oto yıkama {formatTL(buyukYikamaTarife)}
               </span>
             )}
             {ticariAcik && ticariTarife !== null && !ticariYok && (

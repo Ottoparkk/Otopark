@@ -13,6 +13,9 @@ import {
   kalanRozeti,
   kisaTarih,
   odemeGunu,
+  eklendiMetni,
+  onayRozeti,
+  sekmeDurumlari,
 } from '../src/features/abonman/liste.ts'
 
 const a = (o) => ({
@@ -91,5 +94,26 @@ assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-12-02' }), BUGUN), null)
 assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-11-28', durum: 'DOLDU' }), BUGUN), null)
 // Gece işi henüz çalışmadıysa: süresi geçmiş ama hâlâ AKTIF.
 assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-11-26' }), BUGUN), 'Süresi doldu')
+
+// 115 (sahip 03.12): Personel'in eklediği abonman Yönetici onayı bekler ve
+// Aktif sekmesinde "Onay bekliyor" ile görünür.
+assert.deepEqual(sekmeDurumlari('AKTIF'), ['AKTIF', 'BEKLIYOR'])
+assert.deepEqual(sekmeDurumlari('DOLDU'), ['DOLDU'])
+assert.deepEqual(sekmeDurumlari('IPTAL'), ['IPTAL'])
+assert.equal(onayRozeti(a({ plaka: 'X', bit: '2026-12-27', durum: 'BEKLIYOR' })), 'Onay bekliyor')
+assert.equal(onayRozeti(a({ plaka: 'X', bit: '2026-12-27' })), null)
+assert.equal(onayRozeti(a({ plaka: 'X', bit: '2026-12-27', durum: 'IPTAL' })), null)
+// Bekleyen abonmanın "N gün kaldı"sı yok: henüz başlamadı.
+assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-11-28', durum: 'BEKLIYOR' }), BUGUN), null)
+// Bekleyen, ödeme günü grubunda yerini alır.
+const LB = [...L, a({ plaka: '34Z9', bit: '2026-12-15', gun: 15, ucret: 90000, durum: 'BEKLIYOR' })]
+g = abonmanGruplari(LB, 'AKTIF', 'VARSAYILAN')
+assert.deepEqual(plakalar(g[1]), ['34B2', '34Z9'])
+// Üstteki "Aktif abonman" özeti bekleyeni saymaz: henüz abone değil.
+assert.deepEqual(abonmanOzeti(LB), { adet: 5, toplamKurus: 720000 })
+
+// Eklendikten sonraki tek satır: sunucunun yazdığı duruma göre.
+assert.equal(eklendiMetni('BEKLIYOR'), 'Yönetici onayına gönderildi.')
+assert.equal(eklendiMetni('AKTIF'), 'Abonman eklendi.')
 
 console.log('abonmanListe.check: OK')

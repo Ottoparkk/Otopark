@@ -4,7 +4,7 @@ import { formatGoreceli } from '../../../src/lib/dates'
 import { kartGirissizCikis } from '../../../src/features/gise/degistir'
 import { aciklama, baslangicPlakasi, eylemler, kapatSebebi, kartYonEtiketi, kisaDurum, tahminNotu } from '../../../src/features/istisna/kart'
 import type { Istisna } from '../../../src/lib/types'
-import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Kart, Onay, useTekSefer, useYukle } from '../parcalar'
+import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Kart, Onay, PlakaNotu, useTekSefer, useYukle } from '../parcalar'
 import { bekleyenIstisnalar, istisnaBiletAc, istisnaGirissizBiletAc, istisnaKapat, kartCikisOnizle } from '../istisnaIslem'
 import { kartCikisBiletYok, kartCikisSonucu, type KartCikisi } from '../../../src/features/istisna/cikisSaati'
 import { Bilet } from './Bilet'
@@ -231,19 +231,22 @@ function IstisnaKarti({
         <>
           {/* 100: an exit card gets the field too — the plate is checked at once. */}
           {e.girisAc || e.cikis ? (
-            <input
-              class="alan-girdi plaka-girdi"
-              placeholder="Plakayı yazın"
-              value={plaka}
-              maxLength={15}
-              autoComplete="off"
-              spellcheck={false}
-              onInput={(ev) => {
-                setPlaka(normalizePlaka(ev.currentTarget.value))
-                setHata(null)
-              }}
-              style={{ marginBottom: '12px' }}
-            />
+            <>
+              <input
+                class="alan-girdi plaka-girdi"
+                placeholder="Plakayı yazın"
+                value={plaka}
+                maxLength={15}
+                autoComplete="off"
+                spellcheck={false}
+                onInput={(ev) => {
+                  setPlaka(normalizePlaka(ev.currentTarget.value))
+                  setHata(null)
+                }}
+                style={{ marginBottom: '12px' }}
+              />
+              <PlakaNotu plaka={plaka} />
+            </>
           ) : (
             <p class="buyuk-plaka" style={{ textAlign: 'center' }}>
               {i.plaka ? formatPlaka(i.plaka) : '—'}

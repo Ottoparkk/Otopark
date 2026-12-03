@@ -47,6 +47,7 @@ import {
   useYerKodlari,
 } from './api'
 import { formatPlaka } from '../../lib/plaka'
+import { PlakaInput } from '../../components/ui/PlakaInput'
 import { formatTutar, formatTL, digitsOnly } from '../../lib/money'
 import { sureMetni } from '../../lib/sure'
 import { formatGoreceli, formatGunSaat, formatSaat, formatTam, istanbulGun } from '../../lib/dates'
@@ -83,6 +84,7 @@ import { kartCikisUyarisi, yeniBiletNotu, type KartCikisi, type KartCikisOnizlem
 import { useGecikmeli } from '../../lib/useGecikmeli'
 import { FisSayfasi } from '../fis/FisSayfasi'
 import { MisafirIstegi } from './MisafirIstegi'
+import { UcretIstegi } from './UcretIstegi'
 import { useFisYazdirir, useGirisFisleri } from '../fis/api'
 import { fisAdaylari } from '../fis/fisIste'
 
@@ -984,6 +986,10 @@ export function Tahsilat({
           )}
         </BrandPanel>
 
+        {/* 112 (owner 03.12): Personel's Değiştir fee waits for the Yönetici;
+            an approved one is the whole fee, with Kaldır. */}
+        {tam && !kapandi && <UcretIstegi bilet={tam} />}
+
         {/* 109 (owner 02.12): right under the amount. Not on a card's exit. */}
         {tam && !kapandi && !kart && <MisafirIstegi bilet={tam} yonetici={yonetici} />}
 
@@ -1482,16 +1488,7 @@ function KayipBiletBolumu() {
         }}
       >
         <div className="space-y-4">
-          <Input
-            label="Plaka"
-            value={plaka}
-            onChange={(e) => setPlaka(e.target.value.toUpperCase())}
-            placeholder="34ABC123"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            className="text-center tracking-widest tnum"
-          />
+          <PlakaInput value={plaka} onChange={setPlaka} />
           <YontemSecici value={yontem} onChange={setYontem} />
         </div>
       </ConfirmDialog>

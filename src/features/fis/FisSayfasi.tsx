@@ -13,8 +13,8 @@ import { ucretsizEtiket } from '../../lib/ucretsiz'
 import { rpcErrorText } from '../../lib/errors'
 import { formatPlaka } from '../../lib/plaka'
 import { ODEME_ETIKET, type GirisModu } from '../../lib/types'
-import { useAyarlar, useBilet, useTicariUcreti, useYikamaUcreti } from '../gise/api'
-import { TicariAnahtari, YikamaAnahtari } from '../gise/components'
+import { useAyarlar, useBilet, useBuyukYikamaUcreti, useTicariUcreti, useYikamaUcreti } from '../gise/api'
+import { BuyukYikamaAnahtari, TicariAnahtari, YikamaAnahtari } from '../gise/components'
 import { anlasmaSaat, type AnlasmaBirim } from '../gise/anlasma'
 import {
   useBiletTarifesi,
@@ -103,6 +103,7 @@ export function FisSayfasi({
     open && secenekli,
   )
   const yikamaTarife = useYikamaUcreti()
+  const buyukYikamaTarife = useBuyukYikamaUcreti()
   const ticariTarife = useTicariUcreti()
   const girisBas = useGirisFisiBas()
   const cikisBas = useFisBasildi()
@@ -152,7 +153,12 @@ export function FisSayfasi({
 
   const parkKurus = s?.mod === 'PESIN' && s.dakika !== null ? (fiyatlar?.get(s.dakika) ?? null) : null
   const onizleme =
-    bilet && s ? onizlemeBileti(bilet, s, { parkKurus, yikamaKurus: yikamaTarife, ticariKurus: ticariTarife }) : bilet
+    bilet && s ? onizlemeBileti(bilet, s, {
+          parkKurus,
+          yikamaKurus: yikamaTarife,
+          ticariKurus: ticariTarife,
+          buyukYikamaKurus: buyukYikamaTarife,
+        }) : bilet
 
   let satirlar: FisSatiri[] | null = basilan
   let icerikHatasi: string | null = null
@@ -193,8 +199,8 @@ export function FisSayfasi({
   async function basVeYazdir() {
     setHata(null)
     try {
-      if (giris && secenekli && s && ayar) {
-        const r = await girisBas.mutateAsync({ biletId, secim: s })
+      if (giris && secenekli && s && ayar && bilet) {
+        const r = await girisBas.mutateAsync({ biletId, bilet, secim: s })
         const cizgi = girisFisi({ otopark: ayar, bilet: r.bilet, basimAt: new Date().toISOString() }, ARACLAR)
         // The paper must carry the server's ticket before Chrome snapshots it.
         flushSync(() => {
@@ -219,7 +225,9 @@ export function FisSayfasi({
 
   const sureEtiketi =
     s?.dakika != null ? (secenekler.find((x) => x.dakika === s.dakika)?.etiket ?? sureMetni(s.dakika)) : 'Seçin'
-  const yikamaVar = yikamaTarife !== null || Boolean(bilet?.yikama_kurus)
+  const biletBuyuk = Boolean(bilet?.yikama_kurus && bilet.yikama_buyuk)
+  const yikamaVar = yikamaTarife !== null || Boolean(bilet?.yikama_kurus && !biletBuyuk)
+  const buyukVar = buyukYikamaTarife !== null || biletBuyuk
   const ticariVar = s?.mod !== 'ANLASMALI' && (ticariTarife !== null || Boolean(bilet?.ticari_kurus))
   const yontemGerek = s?.mod === 'PESIN' || (s?.mod === 'ANLASMALI' && s.pesin)
 
@@ -338,14 +346,23 @@ export function FisSayfasi({
                 </div>
               )}
 
-              {(yikamaVar || ticariVar) && (
+              {(yikamaVar || buyukVar || ticariVar) && (
                 <div className="space-y-2">
                   {yikamaVar && (
                     <YikamaAnahtari
-                      acik={s.yikama}
-                      kurus={bilet?.yikama_kurus ?? yikamaTarife}
+                      acik={s.yikama && !s.buyukYikama}
+                      kurus={bilet?.yikama_kurus && !biletBuyuk ? bilet.yikama_kurus : yikamaTarife}
                       zemin="surface"
-                      onDegis={(v) => degis({ yikama: v })}
+                      onDegis={(v) => degis({ yikama: v, buyukYikama: false })}
+                    />
+                  )}
+                  {/* 113: one wash at a time — turning one on turns the other off. */}
+                  {buyukVar && (
+                    <BuyukYikamaAnahtari
+                      acik={s.yikama && s.buyukYikama}
+                      kurus={biletBuyuk ? (bilet?.yikama_kurus ?? null) : buyukYikamaTarife}
+                      zemin="surface"
+                      onDegis={(v) => degis({ yikama: v, buyukYikama: v })}
                     />
                   )}
                   {ticariVar && (

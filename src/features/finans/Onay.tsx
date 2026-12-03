@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useEkranDurumu } from '../../lib/useEkranDurumu'
 import {
   Button,
@@ -11,12 +12,26 @@ import {
   SegmentedControl,
 } from '../../components/ui/primitives'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
+import { FiltreChip } from '../../components/ui/FiltreChip'
 import {
+  useAbonmanOnayla,
+  useAbonmanReddet,
   useOnayListesi,
-  useOnayOzet,
   useTahsilatOnayla,
   useTahsilatReddet,
+  useYeniAboneler,
+  type YeniAbone,
 } from './api'
+import {
+  bolumParam,
+  bolumSatirlari,
+  bolumSayilari,
+  yeniAboneOdemeleri,
+  type OnayBolum,
+} from './kararlar'
+import { useAdlar } from '../yonetim/api'
+import { adCoz } from '../../lib/kimYapti'
+import { ayinGunu } from '../../lib/abonman'
 import { formatTL } from '../../lib/money'
 import { formatTam } from '../../lib/dates'
 import { formatPlaka } from '../../lib/plaka'
@@ -30,7 +45,9 @@ import { IconOnay, IconTik } from '../../components/ui/icons'
  * The gate between what happened at the barrier and what the books accept.
  *
  * Collections (Bilet ve abonman) born BEKLIYOR; Finans counts only what is
- * approved here. Bilet iptali moved to Sorunlu olaylar (owner 02.12); the
+ * approved here. 115 (owner 03.12): two sections — Bilet (every collection
+ * that is not an abonman payment) and Abone (abonman payments, plus a
+ * Personel's new abones, each approved or rejected on its own card). Bilet iptali moved to Sorunlu olaylar (owner 02.12); the
  * Vardiya card (035) went on 30.11. One Bekleyen / Onaylanan / Reddedilen
  * control. Yönetici only — the route guard says so and every RPC behind it
  * re-checks, which is where the boundary actually is.
@@ -52,14 +69,36 @@ import { IconOnay, IconTik } from '../../components/ui/icons'
  * Reddedilen lists are read from audit_log (see kararlar.ts).
  */
 export default function Onay() {
-  const ozet = useOnayOzet()
   const [sekme, setSekme] = useEkranDurumu<OnayDurum>('onay.sekme', 'BEKLIYOR', ['BEKLIYOR', 'ONAYLANDI', 'REDDEDILDI'])
   const bekleyen = sekme === 'BEKLIYOR'
+  // 115 (owner 03.12): two sections. `?bolum=abone` (the new-abone
+  // notification) opens Abone on Bekleyen.
+  const [params, setParams] = useSearchParams()
+  const [bolum, setBolum] = useEkranDurumu<OnayBolum>('onay.bolum', 'BILET', ['BILET', 'ABONE'])
+  useEffect(() => {
+    const b = bolumParam(params.get('bolum'))
+    if (!b) return
+    setBolum(b)
+    setSekme('BEKLIYOR')
+    const p = new URLSearchParams(params)
+    p.delete('bolum')
+    setParams(p, { replace: true })
+  }, [params, setParams, setBolum, setSekme])
 
-  // ---- Bilet ve abonman ---------------------------------------------------
+  // ---- collections ----------------------------------------------------------
   const liste = useOnayListesi(sekme, true)
   const onayla = useTahsilatOnayla()
   const reddet = useTahsilatReddet()
+
+  // ---- new abones (115) -----------------------------------------------------
+  const aboneler = useYeniAboneler(sekme, true)
+  const aboneOnayla = useAbonmanOnayla()
+  const aboneReddet = useAbonmanReddet()
+  const adlar = useAdlar()
+  /** The new abone a dialog is about, and which dialog. */
+  const [abone, setAbone] = useState<{ a: YeniAbone; fiil: 'ONAY' | 'RET' } | null>(null)
+  const [aboneSebep, setAboneSebep] = useState('')
+  const [aboneHata, setAboneHata] = useState<string | null>(null)
 
   const [secili, setSecili] = useState<Set<string>>(new Set())
   const [sebep, setSebep] = useState('')
@@ -69,7 +108,16 @@ export default function Onay() {
   /** One "done" line for whichever card was just acted on. */
   const [sonuc, setSonuc] = useState<string | null>(null)
 
-  const kayitlar = liste.data ?? []
+  const yeniAboneler = aboneler.data ?? []
+  const kartOdemeleri = useMemo(() => yeniAboneOdemeleri(yeniAboneler), [yeniAboneler])
+  const tumKayitlar = liste.data ?? []
+  const kayitlar = useMemo(
+    () => bolumSatirlari(tumKayitlar, bolum, kartOdemeleri),
+    [tumKayitlar, bolum, kartOdemeleri],
+  )
+  const sayilar = bolumSayilari(tumKayitlar, kartOdemeleri, yeniAboneler.length)
+  const toplam = kayitlar.reduce((t, k) => t + k.tutar_kurus, 0)
+  const aboneBolumu = bolum === 'ABONE'
 
   // Ids by value, not the Set itself: a row can disappear between the tap and
   // the decision (someone else decided it, a ticket was cancelled). The
@@ -122,11 +170,38 @@ export default function Onay() {
     setSonuc(null)
   }
 
+  function aboneKapat() {
+    if (aboneOnayla.isPending || aboneReddet.isPending) return
+    setAbone(null)
+    setAboneSebep('')
+    setAboneHata(null)
+  }
+
   return (
     <div className="md:mx-auto md:max-w-[760px]">
       <ScreenHeader title="Onay" back="/finans" />
 
       <div className="space-y-4 px-5">
+        {/* Counts only on Bekleyen: there they are work to do. */}
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ['BILET', 'Bilet', sayilar.bilet],
+              ['ABONE', 'Abone', sayilar.abone],
+            ] as const
+          ).map(([deger, etiket, n]) => (
+            <FiltreChip
+              key={deger}
+              aktif={bolum === deger}
+              onClick={() => {
+                setBolum(deger)
+                temizle()
+              }}
+              etiket={bekleyen && n > 0 ? `${etiket} · ${n}` : etiket}
+            />
+          ))}
+        </div>
+
         <SegmentedControl<OnayDurum>
           value={sekme}
           onChange={(v) => {
@@ -143,15 +218,51 @@ export default function Onay() {
         {sonuc && <p className="text-body text-success">{sonuc}</p>}
 
         <>
-            {bekleyen && (ozet.data?.adet ?? 0) > 0 && (
+            {/* 115: new abones first — one decision each, with its own buttons,
+                never swept up by "Tümünü onayla". */}
+            {aboneBolumu && (
+              <ListeDurumu
+                pending={aboneler.isPending}
+                error={aboneler.error}
+                onRetry={() => void aboneler.refetch()}
+                empty={yeniAboneler.length === 0}
+                bos={null}
+              >
+                <section className="space-y-3">
+                  <h2 className="text-label font-medium tracking-wide text-faint uppercase">Yeni abone</h2>
+                  {yeniAboneler.map((a) => (
+                    <YeniAboneKarti
+                      key={a.id}
+                      a={a}
+                      ekleyen={adCoz(a.olusturan, adlar)}
+                      karar_veren={adCoz(a.onaylayan ?? null, adlar)}
+                      bekleyen={bekleyen}
+                      onOnayla={() => {
+                        setAboneHata(null)
+                        setAbone({ a, fiil: 'ONAY' })
+                      }}
+                      onReddet={() => {
+                        setAboneSebep('')
+                        setAboneHata(null)
+                        setAbone({ a, fiil: 'RET' })
+                      }}
+                    />
+                  ))}
+                </section>
+              </ListeDurumu>
+            )}
+
+            {bekleyen && kayitlar.length > 0 && (
               <Card>
-                <p className="text-title font-semibold text-ink tnum">
-                  {formatTL(ozet.data?.toplam_kurus ?? 0)}
-                </p>
+                <p className="text-title font-semibold text-ink tnum">{formatTL(toplam)}</p>
                 <p className="mt-0.5 text-label text-faint tnum">
-                  {ozet.data?.adet ?? 0} tahsilat onay bekliyor
+                  {kayitlar.length} {aboneBolumu ? 'abonman tahsilatı' : 'tahsilat'} onay bekliyor
                 </p>
               </Card>
+            )}
+
+            {aboneBolumu && kayitlar.length > 0 && (
+              <h2 className="text-label font-medium tracking-wide text-faint uppercase">Abonman tahsilatı</h2>
             )}
 
             <ListeDurumu
@@ -160,15 +271,25 @@ export default function Onay() {
               onRetry={() => void liste.refetch()}
               empty={kayitlar.length === 0}
               bos={
-                <EmptyState
-                  icon={<IconOnay size={22} />}
-                  title={bekleyen ? 'Onay bekleyen tahsilat yok' : 'Kayıt yok'}
-                  hint={
-                    bekleyen
-                      ? 'Bilet ve abonman tahsilatları burada birikir; onaylananlar Finans’a geçer.'
-                      : undefined
-                  }
-                />
+                aboneBolumu && yeniAboneler.length > 0 ? null : (
+                  <EmptyState
+                    icon={<IconOnay size={22} />}
+                    title={
+                      !bekleyen
+                        ? 'Kayıt yok'
+                        : aboneBolumu
+                          ? 'Onay bekleyen abone yok'
+                          : 'Onay bekleyen tahsilat yok'
+                    }
+                    hint={
+                      !bekleyen
+                        ? undefined
+                        : aboneBolumu
+                          ? 'Yeni aboneler ve abonman tahsilatları burada birikir.'
+                          : 'Bilet tahsilatları burada birikir; onaylananlar Finans’a geçer.'
+                    }
+                  />
+                )
               }
             >
               <ul className="space-y-3">
@@ -289,6 +410,80 @@ export default function Onay() {
         </FloatingBar>
       )}
 
+      {/* ---- new abone (115) --------------------------------------------- */}
+      <ConfirmDialog
+        open={abone?.fiil === 'ONAY'}
+        onOpenChange={aboneKapat}
+        title="Abone onaylansın mı?"
+        description={
+          abone && (
+            <>
+              <span className="block text-title font-semibold tracking-wide text-ink tnum">
+                {formatPlaka(abone.a.plaka)}
+              </span>
+              <span className="mt-1 block tnum">
+                {formatTL(abone.a.ucret_kurus)} / ay. İlk ödeme de onaylanır.
+              </span>
+            </>
+          )
+        }
+        confirmLabel="Onayla"
+        loading={aboneOnayla.isPending}
+        error={aboneHata}
+        onConfirm={() => {
+          if (!abone || aboneOnayla.isPending) return
+          const plaka = abone.a.plaka
+          setAboneHata(null)
+          void aboneOnayla
+            .mutateAsync(abone.a.id)
+            .then(() => {
+              setAbone(null)
+              setSonuc(formatPlaka(plaka) + ' abone oldu.')
+            })
+            .catch((e) => setAboneHata(rpcErrorText(e, 'Onaylanamadı.')))
+        }}
+      />
+
+      <ConfirmDialog
+        open={abone?.fiil === 'RET'}
+        onOpenChange={aboneKapat}
+        title="Abone reddedilsin mi?"
+        description={
+          abone && (
+            <>
+              <span className="block text-title font-semibold tracking-wide text-ink tnum">
+                {formatPlaka(abone.a.plaka)}
+              </span>
+              <span className="mt-1 block">Abonman iptal edilir, ilk ödeme reddedilir.</span>
+            </>
+          )
+        }
+        confirmLabel="Reddet"
+        tone="danger"
+        loading={aboneReddet.isPending}
+        error={aboneHata}
+        onConfirm={() => {
+          if (!abone || aboneReddet.isPending) return
+          const plaka = abone.a.plaka
+          setAboneHata(null)
+          void aboneReddet
+            .mutateAsync({ id: abone.a.id, sebep: aboneSebep })
+            .then(() => {
+              setAbone(null)
+              setAboneSebep('')
+              setSonuc(formatPlaka(plaka) + ' reddedildi.')
+            })
+            .catch((e) => setAboneHata(rpcErrorText(e, 'Reddedilemedi.')))
+        }}
+      >
+        <Input
+          label="Sebep (isteğe bağlı)"
+          value={aboneSebep}
+          onChange={(e) => setAboneSebep(e.target.value)}
+          maxLength={200}
+        />
+      </ConfirmDialog>
+
       {/* ---- collections ------------------------------------------------ */}
       <ConfirmDialog
         open={soru === 'ONAY'}
@@ -339,5 +534,73 @@ export default function Onay() {
         />
       </ConfirmDialog>
     </div>
+  )
+}
+
+/**
+ * One new abone (115). Bekleyen: what the Yönetici decides on — plate, name,
+ * price and payment day, the first payment, who added it — and its two
+ * buttons. Decided: the same card, read-only, with who decided and why.
+ */
+function YeniAboneKarti({
+  a,
+  ekleyen,
+  karar_veren,
+  bekleyen,
+  onOnayla,
+  onReddet,
+}: {
+  a: YeniAbone
+  ekleyen: string | null
+  karar_veren: string | null
+  bekleyen: boolean
+  onOnayla: () => void
+  onReddet: () => void
+}) {
+  const ilk = (a.tahsilatlar ?? []).filter((t) => !a.onay_at || t.created_at <= a.onay_at)
+  const odemeGunu = a.yenileme_gunu ?? Number(a.bitis.slice(8, 10))
+  return (
+    <Card>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate text-lead font-semibold tracking-wide text-ink tnum">
+          {formatPlaka(a.plaka)}
+        </span>
+        <span className="shrink-0 text-lead font-bold text-ink tnum">{formatTL(a.ucret_kurus)}</span>
+      </div>
+      <p className="mt-1 truncate text-label text-faint tnum">
+        {a.musteri_ad || 'İsimsiz'} · {ayinGunu(odemeGunu)}
+      </p>
+      {ilk.length === 0 ? (
+        <p className="mt-0.5 text-label text-faint">İlk ödeme alınmadı</p>
+      ) : (
+        ilk.map((t) => (
+          <p key={t.id} className="mt-0.5 text-label text-faint tnum">
+            İlk ödeme {formatTL(t.tutar_kurus)} · {ODEME_ETIKET[t.yontem]}
+          </p>
+        ))
+      )}
+      {ekleyen && (
+        <p className="mt-0.5 text-label text-faint tnum">
+          Ekleyen: {ekleyen} · {formatTam(a.created_at)}
+        </p>
+      )}
+      {!bekleyen && a.onay_at && (
+        <p className="mt-0.5 text-label text-faint tnum">
+          {a.onay_karar === 'REDDEDILDI' ? 'Reddeden' : 'Onaylayan'}: {karar_veren ?? '—'} ·{' '}
+          {formatTam(a.onay_at)}
+        </p>
+      )}
+      {a.ret_sebep && <p className="mt-0.5 text-label text-danger">{a.ret_sebep}</p>}
+      {bekleyen && (
+        <div className="mt-3 flex gap-2">
+          <Button className="flex-1" onClick={onOnayla}>
+            Onayla
+          </Button>
+          <Button variant="secondary" className="flex-1" onClick={onReddet}>
+            Reddet
+          </Button>
+        </div>
+      )}
+    </Card>
   )
 }

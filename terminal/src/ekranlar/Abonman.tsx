@@ -4,7 +4,16 @@ import { formatTL, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
 import { formatTam, formatTarih, istanbulGun } from '../../../src/lib/dates'
 import { normalizeTel } from '../../../src/lib/telefon'
 import { ayinGunu, sonrakiYenileme } from '../../../src/lib/abonman'
-import { abonmanAra, abonmanGruplari, kalanRozeti, kisaTarih, type AbonmanSiralama } from '../../../src/features/abonman/liste'
+import {
+  abonmanAra,
+  abonmanGruplari,
+  eklendiMetni,
+  kalanRozeti,
+  kisaTarih,
+  onayRozeti,
+  sekmeDurumlari,
+  type AbonmanSiralama,
+} from '../../../src/features/abonman/liste'
 import { ODEME_ETIKET, type AbonmanDurum, type OdemeYontemi } from '../../../src/lib/types'
 import {
   Alan,
@@ -17,6 +26,7 @@ import {
   Kart,
   OdemeCip,
   Onay,
+  PlakaNotu,
   Rozet,
   Satir,
   YontemSecici,
@@ -69,6 +79,8 @@ export function Abonman({ s, git }: EkranOzellik) {
   const [hata, setHata] = useState<string | null>(null)
   const [onay, setOnay] = useState<AbonmanGirdi | null>(null)
   const [onayHata, setOnayHata] = useState<string | null>(null)
+  // 115: the one line after "Ekle" ("Yönetici onayına gönderildi.").
+  const [basari, setBasari] = useState<string | null>(null)
   const [mesgul, calistir] = useTekSefer()
 
   const setFiltre = (f: AbonmanDurum) => setFiltreH((durum.filtre = f))
@@ -80,7 +92,9 @@ export function Abonman({ s, git }: EkranOzellik) {
   }
 
   const bugun = istanbulGun()
-  const liste = (y.veri || []).filter((a) => a.durum === filtre)
+  // 115: Aktif also lists the ones awaiting the Yönetici's approval.
+  const durumlar = sekmeDurumlari(filtre)
+  const liste = (y.veri || []).filter((a) => durumlar.indexOf(a.durum) >= 0)
   const gruplar = abonmanGruplari(abonmanAra(liste, q), filtre, siralama)
   const bosMetni = (SEKMELER.find((x) => x.value === filtre) || { bos: 'Abonman yok' }).bos
   const bitis = sonrakiYenileme(form.gun, bugun)
@@ -94,6 +108,7 @@ export function Abonman({ s, git }: EkranOzellik) {
       onClick={() => {
         setForm(bosForm())
         setHata(null)
+        setBasari(null)
         setAcik(true)
       }}
     >
@@ -117,6 +132,7 @@ export function Abonman({ s, git }: EkranOzellik) {
             onInput={(e) => set({ plaka: normalizePlaka(e.currentTarget.value) })}
           />
         </label>
+        <PlakaNotu plaka={form.plaka} />
         <Alan etiket="Müşteri adı" value={form.ad} maxLength={80} onInput={(e) => set({ ad: e.currentTarget.value })} />
         <Alan
           etiket="Telefon (isteğe bağlı)"
@@ -169,7 +185,14 @@ export function Abonman({ s, git }: EkranOzellik) {
             onVazgec={() => setOnay(null)}
             onOnay={() =>
               calistir(
-                () => abonmanEkle(s, onay),
+                // The state the server wrote says which line to show.
+                () =>
+                  abonmanEkle(s, onay).then((id) =>
+                    abonmanAl(s, id).then(
+                      (a) => setBasari(eklendiMetni(a.durum)),
+                      () => setBasari(eklendiMetni('BEKLIYOR')),
+                    ),
+                  ),
                 () => {
                   setOnay(null)
                   setAcik(false)
@@ -189,6 +212,7 @@ export function Abonman({ s, git }: EkranOzellik) {
                 ? `İlk ödeme ${formatTL(onay.tutar_kurus)} · ${ODEME_ETIKET[onay.yontem]}`
                 : 'İlk ödeme alınmadı'}
             </p>
+            <p>Yönetici onayına gider.</p>
           </Onay>
         )}
       </Ekran>
@@ -230,6 +254,11 @@ export function Abonman({ s, git }: EkranOzellik) {
           <option value="AZALAN">Yüksek → düşük</option>
         </select>
       </div>
+      {basari && (
+        <Kart ton="basari">
+          <p>{basari}</p>
+        </Kart>
+      )}
       <Hata metin={y.hata} />
       {!y.veri && !y.hata && <Bilgi metin="Yükleniyor…" />}
       {y.veri && liste.length === 0 && (
@@ -256,6 +285,7 @@ export function Abonman({ s, git }: EkranOzellik) {
           )}
           {g.ogeler.map((a) => {
             const rozet = kalanRozeti(a, bugun)
+            const bekliyor = onayRozeti(a)
             return (
               <button key={a.id} type="button" class="arac" onClick={() => git({ ekran: 'abonmanDetay', id: a.id })}>
                 <span class="esnek">
@@ -263,6 +293,7 @@ export function Abonman({ s, git }: EkranOzellik) {
                   <span class="arac-alt" style={{ display: 'block' }}>
                     {a.musteri_ad || 'İsimsiz'} · {kisaTarih(a.baslangic)} → {kisaTarih(a.bitis)}
                   </span>
+                  {bekliyor && <Rozet metin={bekliyor} ton="uyari" />}
                   {rozet && <Rozet metin={rozet} ton="uyari" />}
                 </span>
                 <span class="arac-sag">{formatTL(a.ucret_kurus)}</span>
@@ -305,7 +336,9 @@ export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
             <p class="ikili-v">{formatTL(a.ucret_kurus, { decimals: 0 })}</p>
             <p class="ikili-k">aylık ücret</p>
           </div>
-          {a.durum === 'IPTAL' ? (
+          {a.durum === 'BEKLIYOR' ? (
+            <Cip metin="Onay bekliyor" ton="uyari" />
+          ) : a.durum === 'IPTAL' ? (
             <Cip metin="İptal" ton="notr" />
           ) : a.durum === 'DOLDU' ? (
             <Cip metin="Süresi doldu" ton="notr" />
@@ -319,13 +352,16 @@ export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
         <Satir k="Geçerli" v={`${kisaTarih(a.bitis)} tarihine kadar`} />
         {a.musteri_tel && <Satir k="Telefon" v={a.musteri_tel} />}
         {a.notlar && <Satir k="Not" v={a.notlar} />}
+        {a.ret_sebep && <Satir k="Ret sebebi" v={a.ret_sebep} />}
       </Kart>
       {basari && (
         <Kart ton="basari">
           <p>{basari}</p>
         </Kart>
       )}
+      {/* 115: a waiting abonman takes no payment until the Yönetici approves. */}
       {a.durum !== 'IPTAL' &&
+        a.durum !== 'BEKLIYOR' &&
         (acik ? (
           <div class="panel">
             <p class="panel-baslik">Abonman tahsilatı</p>

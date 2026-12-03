@@ -38,6 +38,17 @@ export function plakaOlagan(plaka: string): boolean {
   return /^(0[1-9]|[1-7][0-9]|8[01])[A-Z]{1,3}\d{2,5}$/.test(p) && p.length >= 5 && p.length <= 8
 }
 
+/**
+ * The soft warning under every plate field (owner 03.12: "like in the giriş
+ * section", main app and terminal). Null while fewer than four characters are
+ * typed, so it does not flash on the first keystrokes. Never blocks a save.
+ */
+export function plakaUyarisi(plaka: string): string | null {
+  const p = normalizePlaka(plaka)
+  if (p.length < 4 || plakaOlagan(p)) return null
+  return 'Bu plaka alışılmadık görünüyor — yine de kaydedebilirsiniz.'
+}
+
 /** "34ABC123" -> "34 ABC 123". Unrecognised shapes are returned unchanged. */
 export function formatPlaka(plaka: string): string {
   const p = normalizePlaka(plaka)

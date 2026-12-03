@@ -7,6 +7,7 @@ import { dakikaFarki } from '../../lib/sure'
 import { kararAksiyonu, kararSatiri, type AuditSatiri, type Karar, type KararSonuc, type KararTur } from './kararlar'
 import { sonKararHaritasi, type KararAuditSatiri, type SonKarar } from '../../lib/kimYapti'
 import type {
+  Abonman,
   Bilet,
   BiletDurum,
   KasaHareketi,
@@ -649,6 +650,81 @@ export function useTahsilatReddet() {
       return (data as number) ?? 0
     },
     onSuccess: () => onayTazele(qc),
+  })
+}
+
+/* ------------------------------------------------------ yeni abone (115) */
+
+/** One embedded payment of a new abone (its first month). */
+export interface YeniAboneOdeme {
+  id: string
+  tutar_kurus: number
+  yontem: OdemeYontemi
+  durum: OnayDurum
+  created_at: string
+}
+
+export interface YeniAbone extends Abonman {
+  tahsilatlar?: YeniAboneOdeme[] | null
+}
+
+/**
+ * 115 (owner 03.12): a Personel's new abonman waits in Onay › Abone.
+ * Bekleyen: every BEKLIYOR row, oldest first. Onaylanan / Reddedilen: the
+ * decided ones (`onay_karar`), newest first. Each with its payments, so the
+ * card shows the first payment and the list can leave it out.
+ */
+export function useYeniAboneler(durum: OnayDurum, enabled = true) {
+  return useQuery({
+    queryKey: ['yeni_abone', durum],
+    enabled,
+    queryFn: async (): Promise<YeniAbone[]> => {
+      const q = supabase
+        .from('abonmanlar')
+        .select('*, tahsilatlar(id, tutar_kurus, yontem, durum, created_at)')
+      const { data, error } =
+        durum === 'BEKLIYOR'
+          ? await q.eq('durum', 'BEKLIYOR').order('created_at', { ascending: true })
+          : await q.eq('onay_karar', durum).order('onay_at', { ascending: false }).limit(100)
+      if (error) throw error
+      return (data ?? []) as YeniAbone[]
+    },
+  })
+}
+
+function aboneTazele(qc: ReturnType<typeof useQueryClient>) {
+  onayTazele(qc)
+  for (const k of ['yeni_abone', 'abonmanlar', 'abonman', 'abonman_tahsilat', 'acik_biletler', 'bilet', 'ucret']) {
+    void qc.invalidateQueries({ queryKey: [k] })
+  }
+}
+
+/** 115 `abonman_onayla`: AKTIF, its first payment approved, the car inside moves to it. */
+export function useAbonmanOnayla() {
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.rpc('abonman_onayla', { p_id: id })
+      if (error) throw error
+    },
+    onSuccess: () => aboneTazele(qc),
+  })
+}
+
+/** 115 `abonman_reddet`: İptal with the reason; its first payment rejected. */
+export function useAbonmanReddet() {
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (v: { id: string; sebep: string }) => {
+      const { error } = await supabase.rpc('abonman_reddet', {
+        p_id: v.id,
+        p_sebep: v.sebep.trim() || null,
+      })
+      if (error) throw error
+    },
+    onSuccess: () => aboneTazele(qc),
   })
 }
 

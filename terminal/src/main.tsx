@@ -4,6 +4,7 @@ import { rpcErrorText } from '../../src/lib/errors'
 import { terminalOku } from '../../src/features/terminal/terminal'
 import { sunucuKur, type Depo, type Sunucu } from './sunucu'
 import { acilisYolu, yolOku, yolYaz, type Yol } from './yol'
+import { kaydirmaGecisi, type KaydirmaKaydi } from './kaydirma'
 import { Kurulum } from './ekranlar/Kurulum'
 import { Pin } from './ekranlar/Pin'
 import { Gise } from './ekranlar/Gise'
@@ -52,16 +53,62 @@ export function git(y: Yol) {
   else window.location.hash = h
 }
 
+/**
+ * The list may still be loading or drawing: try each frame for 1.5 s, and
+ * stop the moment the user touches the screen (never fight a thumb).
+ * Returns the stop function.
+ */
+function geriKaydir(hedef: number): () => void {
+  const son = Date.now() + 1500
+  let bitti = false
+  let zaman = 0
+  const dur = () => {
+    bitti = true
+    window.clearTimeout(zaman)
+    window.removeEventListener('touchstart', dur)
+    window.removeEventListener('wheel', dur)
+  }
+  window.addEventListener('touchstart', dur)
+  window.addEventListener('wheel', dur)
+  const dene = () => {
+    if (bitti) return
+    window.scrollTo(0, hedef)
+    if (Math.abs(window.pageYOffset - hedef) > 2 && Date.now() < son) zaman = window.setTimeout(dene, 16)
+    else dur()
+  }
+  zaman = window.setTimeout(dene, 0)
+  return dur
+}
+
 function Uygulama() {
   const [hash, setHash] = useState(window.location.hash)
   useEffect(() => {
-    // A new screen starts at the top (hash routes keep the old scroll).
+    // A new screen starts at the top; back to the screen just left (Gişe
+    // after a ticket) lands where it was (kaydirma.ts, owner 03.12).
+    try {
+      window.history.scrollRestoration = 'manual'
+    } catch (e) {
+      /* ignore */
+    }
+    let yigin: KaydirmaKaydi[] = []
+    let onceki = window.location.hash
+    let iptal: (() => void) | null = null
     const dinle = () => {
-      setHash(window.location.hash)
+      const yeni = window.location.hash
+      const r = kaydirmaGecisi(yigin, onceki, window.pageYOffset, yeni)
+      yigin = r.yigin
+      onceki = yeni
+      setHash(yeni)
+      if (iptal) iptal()
+      iptal = null
       window.scrollTo(0, 0)
+      if (r.hedef > 0) iptal = geriKaydir(r.hedef)
     }
     window.addEventListener('hashchange', dinle)
-    return () => window.removeEventListener('hashchange', dinle)
+    return () => {
+      window.removeEventListener('hashchange', dinle)
+      if (iptal) iptal()
+    }
   }, [])
 
   const yol = acilisYolu(terminalOku(depo) !== null, sunucu.oturum() !== null, yolOku(hash))

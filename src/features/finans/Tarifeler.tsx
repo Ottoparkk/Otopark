@@ -71,6 +71,8 @@ export default function Tarifeler() {
   const [yikama, setYikama] = useState('')
   // 093: Ticari araç surcharge; empty = no button.
   const [ticari, setTicari] = useState('')
+  // 113: Büyük oto yıkama price; empty = no switch.
+  const [buyukYikama, setBuyukYikama] = useState('')
   const [kademeler, setKademeler] = useState<KademeSatiri[]>([])
   const [hata, setHata] = useState<string | null>(null)
   const [silinecek, setSilinecek] = useState<Tarife | null>(null)
@@ -87,6 +89,7 @@ export default function Tarifeler() {
     setKayip(kurusToInput(t.kayip_bilet_kurus))
     setYikama(t.yikama_kurus ? kurusToInput(t.yikama_kurus) : '')
     setTicari(t.ticari_kurus ? kurusToInput(t.ticari_kurus) : '')
+    setBuyukYikama(t.buyuk_yikama_kurus ? kurusToInput(t.buyuk_yikama_kurus) : '')
     setKademeler(kademeBaslangic(t.kademeler, PARA))
     setHata(null)
   }
@@ -162,6 +165,7 @@ export default function Tarifeler() {
                     v={t.kayip_bilet_kurus > 0 ? formatTL(t.kayip_bilet_kurus) : 'tanımsız'}
                   />
                   <Satir k="Oto yıkama" v={t.yikama_kurus ? formatTL(t.yikama_kurus) : 'yok'} />
+                  <Satir k="Büyük oto yıkama" v={t.buyuk_yikama_kurus ? formatTL(t.buyuk_yikama_kurus) : 'yok'} />
                   <Satir k="Büyük araç" v={t.ticari_kurus ? formatTL(t.ticari_kurus) : 'yok'} />
                 </dl>
               </button>
@@ -265,6 +269,16 @@ export default function Tarifeler() {
             setHata('Tutarları geçerli girin (örn. 60 ya da 60,50).')
             return
           }
+          // 113: the same rule for Büyük oto yıkama.
+          const buyK = buyukYikama.trim() === '' ? null : parseTLToKurus(buyukYikama)
+          if (buyK !== null && buyK <= 0) {
+            setHata('Büyük oto yıkama ücreti sıfırdan büyük olmalı ya da boş bırakılmalı.')
+            return
+          }
+          if (buyukYikama.trim() !== '' && buyK === null) {
+            setHata('Tutarları geçerli girin (örn. 60 ya da 60,50).')
+            return
+          }
           // 093: the same rule for Ticari araç.
           const ticK = ticari.trim() === '' ? null : parseTLToKurus(ticari)
           if (ticK !== null && ticK <= 0) {
@@ -313,6 +327,7 @@ export default function Tarifeler() {
               kademeler: kademeliMi ? kademeListesi(kademeler, PARA) : null,
               yikama_kurus: yikK,
               ticari_kurus: ticK,
+              buyuk_yikama_kurus: buyK,
             })
             .then(() => setDuzenlenen(null))
             .catch((e) => setHata(rpcErrorText(e, 'Tarife güncellenemedi.')))
@@ -476,6 +491,13 @@ export default function Tarifeler() {
           onChange={(e) => setYikama(e.target.value)}
           inputMode="decimal"
           hint="Boş bırakılırsa yıkama düğmesi görünmez."
+        />
+        <Input
+          label="Büyük oto yıkama ücreti (₺)"
+          value={buyukYikama}
+          onChange={(e) => setBuyukYikama(e.target.value)}
+          inputMode="decimal"
+          hint="Fişte “Oto yıkama” yazar. Boşsa düğmesi görünmez."
         />
         <Input
           label="Büyük araç ücreti (₺)"

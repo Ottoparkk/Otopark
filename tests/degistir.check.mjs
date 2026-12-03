@@ -23,6 +23,9 @@ import {
   girisSaatiSonucu,
   kartGirisSaati,
   kartGirissizCikis,
+  ucretEylemi,
+  ucretIstegi,
+  elleUcret,
 } from '../src/features/gise/degistir.ts'
 
 let gecen = 0
@@ -269,6 +272,28 @@ esit('girişsiz: saat yok',
 esit('girişsiz: sebep yok',
   kartGirissizCikis('2026-11-02T09:30', ' ', KART, NOW),
   { hata: 'Sebep yazın — denetim kaydına geçer.', alan: 'sebep' })
+
+// ---- 112 (sahip 03.12): Personel'in elle ücreti Yönetici onayına gider --------
+// Yönetici: ekranda tutulur, çıkışta uygulanır (eskisi gibi). Personel ve
+// terminal: istek olur (bilet_ucret_iste). Ücret değişmediyse hiçbiri.
+const SONUC = { hata: null, bos: false, plaka: null, girisISO: null, ucretKurus: 15000, sebep: 'İtiraz' }
+esit('112: Yönetici → ekranda', ucretEylemi(SONUC, true), { tur: 'EKRAN', kurus: 15000, sebep: 'İtiraz' })
+esit('112: Personel → istek', ucretEylemi(SONUC, false), { tur: 'ISTEK', kurus: 15000, sebep: 'İtiraz' })
+esit('112: ücret 0 da istek', ucretEylemi({ ...SONUC, ucretKurus: 0 }, false), { tur: 'ISTEK', kurus: 0, sebep: 'İtiraz' })
+esit('112: ücret değişmedi', ucretEylemi({ ...SONUC, ucretKurus: null, sebep: null }, false), null)
+esit('112: hata varsa yok', ucretEylemi({ hata: 'x', alan: 'ucret' }, false), null)
+// Bekleyen istek ve onaylı elle ücret, biletten.
+esit('112: istek', ucretIstegi({ durum: 'ACIK', ucret_talebi_at: 't', ucret_talebi_kurus: 5000, ucret_talebi_sebep: 'İtiraz' }),
+  { kurus: 5000, sebep: 'İtiraz' })
+esit('112: istek yok', ucretIstegi({ durum: 'ACIK', ucret_talebi_at: null, ucret_talebi_kurus: null, ucret_talebi_sebep: null }), null)
+esit('112: kapalı bilette istek yok', ucretIstegi({ durum: 'KAPALI', ucret_talebi_at: 't', ucret_talebi_kurus: 5000, ucret_talebi_sebep: 'x' }), null)
+esit('112: 0 ₺ istek', ucretIstegi({ durum: 'ACIK', ucret_talebi_at: 't', ucret_talebi_kurus: 0, ucret_talebi_sebep: 'x' }), { kurus: 0, sebep: 'x' })
+esit('112: elle ücret', elleUcret({ durum: 'ACIK', abonman_id: null, ucret_elle_kurus: 5000, ucret_elle_sebep: 'İtiraz' }),
+  { kurus: 5000, sebep: 'İtiraz' })
+esit('112: elle ücret yok', elleUcret({ durum: 'ACIK', abonman_id: null, ucret_elle_kurus: null, ucret_elle_sebep: null }), null)
+esit('112: abonmanda elle ücret sayılmaz', elleUcret({ durum: 'ACIK', abonman_id: 'a', ucret_elle_kurus: 5000, ucret_elle_sebep: 'x' }), null)
+esit('112: kapalı bilette elle kutusu yok', elleUcret({ durum: 'KAPALI', abonman_id: null, ucret_elle_kurus: 5000, ucret_elle_sebep: 'x' }), null)
+esit('112: alanı hiç gelmeyen bilet', elleUcret({ durum: 'ACIK', abonman_id: null }), null)
 
 console.log(`${gecen} geçti, ${kalan} kaldı (TZ=${process.env.TZ ?? 'sistem'})`)
 if (kalan > 0) process.exit(1)

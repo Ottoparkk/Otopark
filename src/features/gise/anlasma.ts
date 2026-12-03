@@ -71,3 +71,42 @@ export function anlasmaBittiUyarisi(
 ): boolean {
   return Boolean(b.anlasma_bitis) && !b.anlasma_fazla_at && simdiMs >= Date.parse(b.anlasma_bitis as string)
 }
+
+/** "3 gün" / "5 saat" — how the deal was agreed (main app, terminal, Sorunlu olaylar). */
+export function anlasmaSureEtiketi(saat: number): string {
+  return saat % 24 === 0 ? `${saat / 24} gün` : `${saat} saat`
+}
+
+/**
+ * The form's first values. Owner 03.12: a new deal opens on Saat; an
+ * existing one opens in its own unit (whole days → Gün).
+ */
+export function anlasmaFormBaslangic(mevcutSaat: number | null): { birim: AnlasmaBirim; sayi: string } {
+  if (mevcutSaat === null) return { birim: 'saat', sayi: '' }
+  return mevcutSaat % 24 === 0
+    ? { birim: 'gun', sayi: String(mevcutSaat / 24) }
+    : { birim: 'saat', sayi: String(mevcutSaat) }
+}
+
+/** 111: a Personel's deal waiting for the Yönetici, or null. */
+export function anlasmaIstegi(b: {
+  durum: string
+  anlasma_talebi_at?: string | null
+  anlasma_talebi_kurus?: number | null
+  anlasma_talebi_saat?: number | null
+}): { kurus: number; saat: number } | null {
+  if (b.durum !== 'ACIK' || !b.anlasma_talebi_at || !b.anlasma_talebi_kurus || !b.anlasma_talebi_saat) return null
+  return { kurus: b.anlasma_talebi_kurus, saat: b.anlasma_talebi_saat }
+}
+
+/**
+ * 111: the visible Kaldır button. Not on a Peşin ticket's paid time — that
+ * changes on the fiş screen (the server refuses it too).
+ */
+export function anlasmaKaldirilabilir(b: {
+  durum: string
+  anlasma_kurus?: number | null
+  giris_modu?: string | null
+}): boolean {
+  return b.durum === 'ACIK' && b.anlasma_kurus != null && b.giris_modu !== 'PESIN'
+}

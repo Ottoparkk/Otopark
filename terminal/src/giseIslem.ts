@@ -4,7 +4,7 @@
  * rights; the server re-checks everything. Type-only imports; plate helpers
  * come in as `a` (tests/terminalIslem.check.mjs).
  */
-import type { AcikBilet, Bilet, BiletKapatSonuc, GunlukOzet, OdemeYontemi, UcretsizSebep } from '../../src/lib/types'
+import type { AcikBilet, Bilet, BiletKapatSonuc, CikisDuzeltTalebi, GunlukOzet, OdemeYontemi, UcretsizSebep } from '../../src/lib/types'
 import type { DuzeltOnizleme, DuzeltSecimi } from '../../src/features/gise/duzelt'
 import type { normalizePlaka, plakaGecerli } from '../../src/lib/plaka'
 import type { Sunucu } from './sunucu'
@@ -157,6 +157,12 @@ export async function yikamaUcreti(s: Sunucu): Promise<number | null> {
   return r[0] && typeof r[0].yikama_kurus === 'number' ? r[0].yikama_kurus : null
 }
 
+/** 113 Büyük oto yıkama price on the current tarife; null = not offered. */
+export async function buyukYikamaUcreti(s: Sunucu): Promise<number | null> {
+  const r = await s.sec<{ buyuk_yikama_kurus: number | null }>('tarifeler', 'select=buyuk_yikama_kurus&gecerli_bitis=is.null&limit=1')
+  return r[0] && typeof r[0].buyuk_yikama_kurus === 'number' ? r[0].buyuk_yikama_kurus : null
+}
+
 /** 093 Ticari araç price on the current tarife; null = not offered. */
 export async function ticariUcreti(s: Sunucu): Promise<number | null> {
   const r = await s.sec<{ ticari_kurus: number | null }>('tarifeler', 'select=ticari_kurus&gecerli_bitis=is.null&limit=1')
@@ -209,26 +215,57 @@ export async function cikisGeriAl(s: Sunucu, id: string, sebep: string): Promise
 }
 
 /** 095 "Çıkışı düzelt": the server prices the new total and exit amount. */
-export async function cikisDuzeltOnizle(s: Sunucu, id: string, yikama: boolean, ticari: boolean): Promise<DuzeltOnizleme> {
+export async function cikisDuzeltOnizle(
+  s: Sunucu,
+  id: string,
+  v: { yikama: boolean; buyukYikama: boolean; ticari: boolean; ucretKurus: number | null; cikisISO: string | null },
+): Promise<DuzeltOnizleme> {
+  // 114: büyük yıkama, elle ücret (null = hesaplanan), çıkış saati (null = aynı).
   const r = await s.rpc<DuzeltOnizleme[] | null>('bilet_cikis_duzelt_onizle', {
     p_bilet_id: id,
-    p_yikama: yikama,
-    p_ticari: ticari,
+    p_yikama: v.yikama,
+    p_yikama_buyuk: v.yikama && v.buyukYikama,
+    p_ticari: v.ticari,
+    p_ucret: v.ucretKurus,
+    p_cikis: v.cikisISO,
   })
   if (!r || !r[0]) throw new Error('Tutar hesaplanamadı.')
   return r[0]
 }
 
-/** 095: payment method / wash / Ticari of a closed, paid ticket; exit stays. */
-export async function cikisDuzelt(s: Sunucu, id: string, d: DuzeltSecimi): Promise<void> {
+/**
+ * 095: payment method / wash / Ticari of a closed, paid ticket; 114: also the
+ * fee and the exit time. A Yönetici's applies ('UYGULANDI'); a Personel's is
+ * a request the Yönetici decides ('BEKLIYOR').
+ */
+export async function cikisDuzelt(
+  s: Sunucu,
+  id: string,
+  d: DuzeltSecimi,
+  g: { ucretKurus: number | null; cikisISO: string | null },
+): Promise<'UYGULANDI' | 'BEKLIYOR'> {
   if (!d.sebep.trim()) throw new Error('Sebep yazın.')
-  await s.rpc('bilet_cikis_duzelt', {
+  const r = await s.rpc<{ durum: 'UYGULANDI' | 'BEKLIYOR' }[] | null>('bilet_cikis_duzelt', {
     p_bilet_id: id,
     p_yikama: d.yikama,
+    p_yikama_buyuk: d.yikama && d.buyukYikama,
     p_ticari: d.ticari,
     p_odeme_yontemi: d.yontem,
+    p_ucret_kurus: g.ucretKurus,
+    p_cikis_at: g.cikisISO,
     p_sebep: d.sebep.trim(),
   })
+  return (r && r[0] && r[0].durum) || 'UYGULANDI'
+}
+
+/** 114: the ticket's waiting Çıkış düzenlemesi request (RLS: own for Personel). */
+export async function cikisDuzeltTalebi(s: Sunucu, id: string): Promise<CikisDuzeltTalebi | null> {
+  const r = await s.sec<CikisDuzeltTalebi>('cikis_duzeltme_talepleri', `select=*&bilet_id=eq.${id}&durum=eq.BEKLIYOR&limit=1`)
+  return r[0] || null
+}
+
+export async function cikisDuzeltGeriAl(s: Sunucu, talepId: string): Promise<void> {
+  await s.rpc('cikis_duzelt_geri_al', { p_talep_id: talepId })
 }
 
 /** A Personel's İptal is a request the Yönetici approves (050). */
@@ -239,6 +276,11 @@ export async function iptalIste(s: Sunucu, id: string, sebep: string): Promise<v
 
 export async function yikama(s: Sunucu, id: string, acik: boolean): Promise<void> {
   await s.rpc('bilet_yikama', { p_bilet_id: id, p_acik: acik })
+}
+
+/** 113: Büyük oto yıkama — on replaces a normal wash; off removes only a büyük one. */
+export async function buyukYikama(s: Sunucu, id: string, acik: boolean): Promise<void> {
+  await s.rpc('bilet_buyuk_yikama', { p_bilet_id: id, p_acik: acik })
 }
 
 /** 093: the server refuses it on an abonman or an anlaşma (owner 29.11). */
@@ -270,8 +312,38 @@ export async function misafirGeriAl(s: Sunucu, id: string): Promise<void> {
   await s.rpc('bilet_misafir_geri_al', { p_bilet_id: id })
 }
 
+/** 080/111: a Yönetici's deal applies at once; a Personel's waits in Sorunlu olaylar. */
 export async function anlasma(s: Sunucu, id: string, kurus: number, saat: number): Promise<void> {
   await s.rpc('bilet_anlasma', { p_bilet_id: id, p_kurus: kurus, p_saat: saat })
+}
+
+/** 111: removing a deal needs no approval. */
+export async function anlasmaKaldir(s: Sunucu, id: string): Promise<void> {
+  await s.rpc('bilet_anlasma', { p_bilet_id: id, p_kurus: null, p_saat: null })
+}
+
+export async function anlasmaGeriAl(s: Sunucu, id: string): Promise<void> {
+  await s.rpc('bilet_anlasma_geri_al', { p_bilet_id: id })
+}
+
+/**
+ * 112: Değiştir's fee. The terminal does not know the role, so it always
+ * asks; the server applies a Yönetici's at once (UYGULANDI) and makes a
+ * Personel's a request (BEKLIYOR) for Sorunlu olaylar.
+ */
+export async function ucretIste(s: Sunucu, id: string, kurus: number, sebep: string): Promise<string | null> {
+  if (!Number.isInteger(kurus) || kurus < 0) throw new Error('Geçerli bir ücret yazın.')
+  if (!sebep.trim()) throw new Error('Sebep yazın.')
+  return s.rpc<string | null>('bilet_ucret_iste', { p_bilet_id: id, p_kurus: kurus, p_sebep: sebep.trim() })
+}
+
+export async function ucretGeriAl(s: Sunucu, id: string): Promise<void> {
+  await s.rpc('bilet_ucret_geri_al', { p_bilet_id: id })
+}
+
+/** 112: removing an approved fee needs no approval. */
+export async function ucretKaldir(s: Sunucu, id: string): Promise<void> {
+  await s.rpc('bilet_ucret_kaldir', { p_bilet_id: id })
 }
 
 function plakaHazirla(plaka: string, a: PlakaAraclari): string {

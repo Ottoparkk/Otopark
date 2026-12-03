@@ -4,7 +4,7 @@ import { useAuth } from '../../app/providers/AuthProvider'
 import { useGiseInvalidate } from '../gise/api'
 import { fisYazdirir } from './fisIste'
 import { parcala } from './fisSecenek'
-import { rpcGirdisi, type FisAyari, type GirisSecimi } from './girisModu'
+import { rpcGirdisi, yikamaTuruCagrisi, type FisAyari, type GirisSecimi } from './girisModu'
 import type { Bilet, Tarife } from '../../lib/types'
 
 /** Whether this account gets the fiş buttons (Personel, owner 28.11). */
@@ -114,7 +114,14 @@ export function useGirisFisiBas() {
   const qc = useQueryClient()
   const invalidate = useGiseInvalidate()
   return useMutation({
-    mutationFn: async (v: { biletId: string; secim: GirisSecimi }): Promise<GirisBasimSonucu> => {
+    mutationFn: async (v: { biletId: string; bilet: Bilet; secim: GirisSecimi }): Promise<GirisBasimSonucu> => {
+      // 113: the wash's kind (normal / büyük) is set first; giris_fisi_bas
+      // then keeps whichever wash the ticket carries.
+      const tur = yikamaTuruCagrisi(v.bilet, v.secim)
+      if (tur) {
+        const y = await supabase.rpc(tur.rpc, { p_bilet_id: v.biletId, p_acik: true })
+        if (y.error) throw y.error
+      }
       const { data, error } = await supabase.rpc('giris_fisi_bas', rpcGirdisi(v.biletId, v.secim))
       if (error) throw error
       const r = (data as Omit<GirisBasimSonucu, 'bilet'>[] | null)?.[0] ?? { basim: 1, ayni: false, pesin_kurus: null }

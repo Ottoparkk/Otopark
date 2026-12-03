@@ -86,8 +86,25 @@ export function abonmanAra(liste: readonly Abonman[], q: string): Abonman[] {
   )
 }
 
+/** The Aktif header's sums. A row awaiting approval is not a subscriber yet (115). */
 export function abonmanOzeti(liste: readonly Abonman[]): { adet: number; toplamKurus: number } {
-  return { adet: liste.length, toplamKurus: liste.reduce((t, a) => t + a.ucret_kurus, 0) }
+  const sayilan = liste.filter((a) => a.durum !== 'BEKLIYOR')
+  return { adet: sayilan.length, toplamKurus: sayilan.reduce((t, a) => t + a.ucret_kurus, 0) }
+}
+
+/** 115: the Aktif tab also lists the ones awaiting the Yönetici's approval. */
+export function sekmeDurumlari(sekme: AbonmanDurum): AbonmanDurum[] {
+  return sekme === 'AKTIF' ? ['AKTIF', 'BEKLIYOR'] : [sekme]
+}
+
+/** 115: the one line after "Ekle", from the state the server wrote. */
+export function eklendiMetni(durum: AbonmanDurum): string {
+  return durum === 'BEKLIYOR' ? 'Yönetici onayına gönderildi.' : 'Abonman eklendi.'
+}
+
+/** 115: the chip on a row a Personel added that the Yönetici has not approved. */
+export function onayRozeti(a: Pick<Abonman, 'durum'>): string | null {
+  return a.durum === 'BEKLIYOR' ? 'Onay bekliyor' : null
 }
 
 /** Calendar days from `bugun` to `gun`, both 'YYYY-MM-DD' (UTC math: no zone). */

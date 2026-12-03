@@ -15,17 +15,20 @@ import { FormModal } from '../../components/ui/FormModal'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Spinner } from '../../components/ui/Spinner'
 import { YontemSecici } from '../../components/ui/YontemSecici'
+import { PlakaInput } from '../../components/ui/PlakaInput'
 import {
   useAbonman,
   useAbonmanGuncelle,
+  useAbonmanPlakaDegistir,
   useAbonmanTahsil,
   useAbonmanTahsilatlari,
+  type AbonmanYama,
 } from './api'
 import { useAbonmanSil } from '../cop/api'
 import { useParkYerleri } from '../gise/api'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
-import { formatPlaka } from '../../lib/plaka'
+import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
 import { formatTL, kurusToInput, parseTLToKurus } from '../../lib/money'
 import { normalizeTel } from '../../lib/telefon'
 import { formatTam, formatTarih, gunFarki, istanbulGun } from '../../lib/dates'
@@ -59,6 +62,7 @@ export default function AbonmanDetay() {
   } = useAbonmanTahsilatlari(id)
   const { data: yerler = [] } = useParkYerleri()
   const guncelle = useAbonmanGuncelle()
+  const plakaDegistir = useAbonmanPlakaDegistir()
   const tahsil = useAbonmanTahsil()
   const sil = useAbonmanSil()
 
@@ -84,6 +88,11 @@ export default function AbonmanDetay() {
 
   /* ---- edit ---- */
   const [duzenle, setDuzenle] = useState(false)
+  // 115 (owner 03.12): the plate is edited here too, Yönetici only. A changed
+  // plate is read back before it is sent: the car inside moves with it.
+  const [plaka, setPlaka] = useState('')
+  const [plakaOnay, setPlakaOnay] = useState<{ plaka: string; yama: AbonmanYama } | null>(null)
+  const [plakaHata, setPlakaHata] = useState<string | null>(null)
   const [silAcik, setSilAcik] = useState(false)
   const [silHata, setSilHata] = useState<string | null>(null)
   const [ad, setAd] = useState('')
@@ -135,6 +144,8 @@ export default function AbonmanDetay() {
   // older rows, which then show no line rather than a guess.
   const ekleyen = adCoz(a.olusturan, adlar)
   const suresiVar = a.durum === 'AKTIF' && kalan >= 0
+  // 115: a Personel's new abonman, until the Yönetici decides in Onay.
+  const bekliyor = a.durum === 'BEKLIYOR'
   // 062's rule, previewed: the server computes the same dates.
   const { bas: yeniBas, bit: yeniBit } = yenilemeDonemi(a, istanbulGun())
 
@@ -149,6 +160,7 @@ export default function AbonmanDetay() {
 
   function duzenleAc() {
     if (!a) return
+    setPlaka(a.plaka)
     setAd(a.musteri_ad)
     setTel(a.musteri_tel ?? '')
     setGun(odemeGunu)
@@ -202,7 +214,9 @@ export default function AbonmanDetay() {
               caption="aylık ücret"
               size="lg"
             />
-            {a.durum === 'IPTAL' ? (
+            {bekliyor ? (
+              <Chip tone="warn">Onay bekliyor</Chip>
+            ) : a.durum === 'IPTAL' ? (
               <Chip tone="neutral">İptal</Chip>
             ) : a.durum === 'DOLDU' ? (
               <Chip tone="neutral">Süresi doldu</Chip>
@@ -234,13 +248,23 @@ export default function AbonmanDetay() {
             {yerKod && <Satir k="Ayrılmış yer" v={yerKod} />}
             {a.notlar && <Satir k="Not" v={a.notlar} />}
             {ekleyen && <Satir k="Ekleyen" v={`${ekleyen} · ${formatTam(a.created_at)}`} />}
+            {a.ret_sebep && <Satir k="Ret sebebi" v={a.ret_sebep} />}
           </dl>
         </Card>
 
-        {a.durum !== 'IPTAL' && (
-          <Button size="lg" block onClick={tahsilAc}>
-            Tahsilat al
-          </Button>
+        {/* 115: a waiting abonman takes no payment; the Yönetici decides in Onay. */}
+        {bekliyor ? (
+          yonetici && (
+            <Button size="lg" block onClick={() => navigate('/finans/onay?bolum=abone')}>
+              Onay'a git
+            </Button>
+          )
+        ) : (
+          a.durum !== 'IPTAL' && (
+            <Button size="lg" block onClick={tahsilAc}>
+              Tahsilat al
+            </Button>
+          )
         )}
 
         <section>
@@ -313,7 +337,7 @@ export default function AbonmanDetay() {
           </ListeDurumu>
         </section>
 
-        {yonetici && a.durum !== 'IPTAL' && (
+        {yonetici && a.durum !== 'IPTAL' && !bekliyor && (
           <Button variant="danger" block onClick={() => setIptalAcik(true)}>
             Abonmanı iptal et
           </Button>
@@ -452,25 +476,39 @@ export default function AbonmanDetay() {
         loading={guncelle.isPending}
         error={hata}
         onSubmit={() => {
+          const p = normalizePlaka(plaka)
+          if (!plakaGecerli(p)) {
+            setHata('Geçerli bir plaka girin.')
+            return
+          }
           const kurus = parseTLToKurus(ucret || '0')
           if (kurus === null) {
             setHata('Geçerli bir ücret girin.')
             return
           }
+          const yama: AbonmanYama = {
+            id: a.id,
+            musteri_ad: ad.trim(),
+            // normalizeTel, not a bare digit strip: an operator types the
+            // trunk zero and the server refuses eleven digits outright.
+            musteri_tel: normalizeTel(tel) || null,
+            // The payment day moves the NEXT renewal; the paid period
+            // (bitis) stays as it is.
+            yenileme_gunu: gun,
+            ucret_kurus: kurus,
+            park_yeri_id: yer || null,
+            notlar: notlar.trim() || null,
+          }
+          setHata(null)
+          if (p !== a.plaka) {
+            // One box at a time; "Vazgeç" brings the form back unchanged.
+            setPlakaHata(null)
+            setPlakaOnay({ plaka: p, yama })
+            setDuzenle(false)
+            return
+          }
           void guncelle
-            .mutateAsync({
-              id: a.id,
-              musteri_ad: ad.trim(),
-              // normalizeTel, not a bare digit strip: an operator types the
-              // trunk zero and the server refuses eleven digits outright.
-              musteri_tel: normalizeTel(tel) || null,
-              // The payment day moves the NEXT renewal; the paid period
-              // (bitis) stays as it is.
-              yenileme_gunu: gun,
-              ucret_kurus: kurus,
-              park_yeri_id: yer || null,
-              notlar: notlar.trim() || null,
-            })
+            .mutateAsync(yama)
             .then(() => setDuzenle(false))
             .catch((e) =>
               setHata(
@@ -482,6 +520,7 @@ export default function AbonmanDetay() {
             )
         }}
       >
+        <PlakaInput value={plaka} onChange={setPlaka} />
         <Input label="Müşteri adı" value={ad} onChange={(e) => setAd(e.target.value)} maxLength={80} />
         <Input
           label="Telefon"
@@ -530,6 +569,43 @@ export default function AbonmanDetay() {
           maxLength={200}
         />
       </FormModal>
+
+      {/* 115: the plate read back. The plate first (the server may refuse a
+          clash), then the other fields; both stay on a refusal so the reason
+          is read here. */}
+      <ConfirmDialog
+        open={plakaOnay !== null}
+        onOpenChange={(o) => {
+          if (o || plakaDegistir.isPending || guncelle.isPending) return
+          setPlakaOnay(null)
+          setDuzenle(true)
+        }}
+        title="Plaka değişsin mi?"
+        description={
+          plakaOnay && (
+            <>
+              <span className="block text-title font-semibold tracking-wide text-ink tnum">
+                {formatPlaka(a.plaka)} → {formatPlaka(plakaOnay.plaka)}
+              </span>
+              {a.durum === 'AKTIF' && (
+                <span className="mt-1 block">İçerideki aracın bileti abonmana geçer.</span>
+              )}
+            </>
+          )
+        }
+        confirmLabel="Değiştir"
+        loading={plakaDegistir.isPending || guncelle.isPending}
+        error={plakaHata}
+        onConfirm={() => {
+          if (!plakaOnay || plakaDegistir.isPending || guncelle.isPending) return
+          setPlakaHata(null)
+          plakaDegistir
+            .mutateAsync({ id: a.id, plaka: plakaOnay.plaka })
+            .then(() => guncelle.mutateAsync(plakaOnay.yama))
+            .then(() => setPlakaOnay(null))
+            .catch((e) => setPlakaHata(rpcErrorText(e, 'Plaka değiştirilemedi.')))
+        }}
+      />
 
       {/* -------------------------------------------------------- cancel --- */}
       <ConfirmDialog

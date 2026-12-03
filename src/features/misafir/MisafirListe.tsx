@@ -27,6 +27,7 @@ import {
   type MisafirTuru,
 } from './liste'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
+import { PlakaInput } from '../../components/ui/PlakaInput'
 import { formatTL, kurusToInput, parseTLToKurus } from '../../lib/money'
 import { formatTel, normalizeTel, telGonderilebilir } from '../../lib/telefon'
 import { rpcErrorText } from '../../lib/errors'
@@ -230,14 +231,7 @@ export default function MisafirListe() {
             options={TURLER}
           />
         )}
-        <Input
-          label="Plaka"
-          value={form.plaka}
-          onChange={(e) => alan('plaka')(normalizePlaka(e.target.value))}
-          placeholder="34ABC123"
-          autoCapitalize="characters"
-          className="tracking-widest tnum"
-        />
+        <PlakaInput value={form.plaka} onChange={alan('plaka')} />
         <Input label="Müşteri adı" value={form.ad} onChange={(e) => alan('ad')(e.target.value)} maxLength={80} />
         <Input
           label="Telefon (isteğe bağlı)"

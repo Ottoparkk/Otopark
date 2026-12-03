@@ -62,6 +62,13 @@ const TON: Record<BildirimTur, string> = {
   OTOPARK_KARAR: 'bg-accent-soft text-accent',
   MISAFIR_TALEBI: 'bg-warn-soft text-warn',
   MISAFIR_KARAR: 'bg-accent-soft text-accent',
+  ANLASMA_TALEBI: 'bg-warn-soft text-warn',
+  ANLASMA_KARAR: 'bg-accent-soft text-accent',
+  UCRET_TALEBI: 'bg-warn-soft text-warn',
+  UCRET_KARAR: 'bg-accent-soft text-accent',
+  CIKIS_DUZELT_TALEBI: 'bg-warn-soft text-warn',
+  CIKIS_DUZELT_KARAR: 'bg-accent-soft text-accent',
+  ABONMAN_KARAR: 'bg-accent-soft text-accent',
 }
 
 export default function Bildirimler() {
