@@ -1,5 +1,5 @@
 import { useCallback, useState, type SetStateAction } from 'react'
-import { hafizaOku, hafizaTemizle, hafizaYaz, type HafizaDeposu } from './ekranHafizasi'
+import { acilistaSifirla, hafizaOku, hafizaTemizle, hafizaYaz, type HafizaDeposu } from './ekranHafizasi'
 
 /** sessionStorage, or nothing where the browser refuses it (private mode). */
 function depo(): HafizaDeposu | null {
@@ -33,4 +33,9 @@ export function useEkranDurumu<T>(anahtar: string, varsayilan: T, gecerli?: read
 /** Sign-out: the next person on this phone starts from clean screens. */
 export function ekranHafizasiniTemizle(): void {
   hafizaTemizle(depo())
+}
+
+/** App start (owner 03.12): Gişe opens on "3 gün", whatever was picked before. */
+export function ekranHafizasiAcilis(): void {
+  acilistaSifirla(depo())
 }

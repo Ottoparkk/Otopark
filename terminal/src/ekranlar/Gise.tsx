@@ -15,6 +15,7 @@ import { ODEME_DURUM_ETIKET, ODEME_ETIKET, type AcikBilet, type Kaynak } from '.
 import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeUyari, SimgeYikama } from '../simgeler'
 import { Bilgi, Ekran, Geri, Hata, Kart, Rozet, misafirRozeti, useYukle } from '../parcalar'
 import { benKimim, type Ben } from '../oturumIslem'
+import { giseDurumu, giseDurumunuSifirla, type GiseDonem, type GiseFiltre } from '../giseDurum'
 import {
   acikBiletler,
   acikIstisnaSayisi,
@@ -38,18 +39,12 @@ export function aramaKoy(q: string) {
   bekleyenArama = q
 }
 
-// Remembered while the terminal runs (the main app's useEkranDurumu): back
-// from a ticket lands on the same tab, period, filter and list length.
-type Filtre = 'ICERIDE' | 'CIKAN'
-type Donem = 'BUGUN' | 'UC_GUN'
-const durum = {
-  filtre: 'ICERIDE' as Filtre,
-  // Owner 03.12: Çıkanlar opens on "3 gün", as in the main app.
-  donem: 'UC_GUN' as Donem,
-  odeme: 'TUMU' as OdemeFiltre,
-  icerdeAdet: ICERIDE_SAYFA,
-  cikanSayfa: 1,
-}
+// Remembered while the terminal runs; a PIN sign-in starts it over
+// (giseDurum.ts, owner 03.12: Çıkanlar opens on "3 gün").
+type Filtre = GiseFiltre
+type Donem = GiseDonem
+const durum = giseDurumu
+giseDurumunuSifirla(ICERIDE_SAYFA)
 
 const ODEME_FILTRELERI: { deger: OdemeFiltre; etiket: string }[] = [
   { deger: 'TUMU', etiket: 'Tümü' },

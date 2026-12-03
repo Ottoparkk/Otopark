@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { pinGecerli, terminalOku, terminalYaz } from '../../../src/features/terminal/terminal'
 import { Bilgi, Dugme, Ekran, Hata } from '../parcalar'
 import { personelListesi, pinIleGir, type TerminalPersonel } from '../oturumIslem'
+import { giseDurumunuSifirla } from '../giseDurum'
+import { ICERIDE_SAYFA } from '../../../src/features/gise/iceride'
 import type { EkranOzellik } from '../main'
 
 const TUSLAR = [
@@ -46,7 +48,11 @@ export function Pin({ s, depo, git }: EkranOzellik) {
     setMesgul(true)
     setHata(null)
     pinIleGir(s, terminal, secilen.id, p, { terminalYaz, pinGecerli }).then(
-      () => git({ ekran: 'gise' }),
+      () => {
+        // A new person on the terminal: Gişe opens as new, on "3 gün".
+        giseDurumunuSifirla(ICERIDE_SAYFA)
+        git({ ekran: 'gise' })
+      },
       (e: Error) => {
         gonderiliyor.current = false
         setMesgul(false)

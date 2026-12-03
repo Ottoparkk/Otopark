@@ -5,9 +5,11 @@ import { BrowserRouter } from 'react-router'
 import App from './App'
 import { AuthProvider } from './app/providers/AuthProvider'
 import { initTheme } from './lib/theme'
+import { ekranHafizasiAcilis } from './lib/useEkranDurumu'
 import './styles/index.css'
 
 initTheme()
+ekranHafizasiAcilis()
 
 const queryClient = new QueryClient({
   defaultOptions: {

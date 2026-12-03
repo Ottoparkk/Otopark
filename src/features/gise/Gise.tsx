@@ -126,7 +126,8 @@ export default function Gise() {
   const yonetici = isYonetici(profile)
   // Owner 28.11: no "30 gün" on Gişe; the calendar takes its place.
   // Owner 03.12: "3 gün" is the default for both roles and replaces the
-  // Yönetici's "7 gün" (a remembered HAFTA falls back to it).
+  // Yönetici's "7 gün". Every app start opens on it (main.tsx clears the
+  // remembered period); back from a ticket keeps the chip picked.
   const { donem, ozel, secim } = useDonem(
     'UC_GUN',
     'gise',

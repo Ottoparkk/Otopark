@@ -72,3 +72,21 @@ export function hafizaTemizle(depo: HafizaDeposu | null): void {
     /* ignore */
   }
 }
+
+/**
+ * Keys that do NOT survive the app being opened again (owner 03.12): Gişe
+ * always opens on "3 gün". Going to a ticket and back still keeps the chip —
+ * this runs once per page load, not per screen.
+ */
+const ACILISTA_SIFIRLANAN = ['gise.donem', 'gise.ozel']
+
+export function acilistaSifirla(depo: HafizaDeposu | null): void {
+  if (!depo) return
+  for (const k of ACILISTA_SIFIRLANAN) {
+    try {
+      depo.removeItem?.(ON_EK + k)
+    } catch {
+      // A locked-down browser: nothing was stored either.
+    }
+  }
+}

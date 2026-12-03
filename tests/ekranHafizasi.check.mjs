@@ -6,7 +6,7 @@
 // da artık geçerli olmayan değer varsayılana döner (eski bir sürümün bıraktığı
 // sekme adı ekranı kırmamalı). Çıkışta yalnızca ekran anahtarları silinir.
 import assert from 'node:assert/strict'
-import { hafizaOku, hafizaTemizle, hafizaYaz } from '../src/lib/ekranHafizasi.ts'
+import { acilistaSifirla, hafizaOku, hafizaTemizle, hafizaYaz } from '../src/lib/ekranHafizasi.ts'
 
 function sahteDepo(ilk = {}) {
   const m = new Map(Object.entries(ilk))
@@ -65,5 +65,21 @@ d = sahteDepo({ 'op.ekran.a': '1', 'op.ekran.b.c': '"x"', 'sb-oturum': 'tut', 'o
 hafizaTemizle(d)
 assert.deepEqual([...d._m.keys()].sort(), ['op.kayit.d', 'sb-oturum'])
 assert.doesNotThrow(() => hafizaTemizle(null))
+
+// Sahip 03.12: uygulama her açılışta Gişe'yi "3 gün" ile açar — hatırlanan
+// dönem (eski bir sürümün "7 gün"ü dahil) ve özel aralık açılışta silinir;
+// sekme, arama gibi öteki ekran anahtarları kalır.
+d = sahteDepo({
+  'op.ekran.gise.donem': '"HAFTA"',
+  'op.ekran.gise.ozel': '{"bas":"2026-11-01","bit":"2026-11-27"}',
+  'op.ekran.gise.filtre': '"CIKAN"',
+  'op.ekran.finans.donem': '"AY"',
+  'sb-oturum': 'tut',
+})
+acilistaSifirla(d)
+assert.deepEqual([...d._m.keys()].sort(), ['op.ekran.finans.donem', 'op.ekran.gise.filtre', 'sb-oturum'])
+assert.equal(hafizaOku(d, 'gise.donem', 'UC_GUN', ['TUMU', 'BUGUN', 'UC_GUN', 'OZEL']), 'UC_GUN')
+assert.doesNotThrow(() => acilistaSifirla(null))
+assert.doesNotThrow(() => acilistaSifirla(patlayan))
 
 console.log('ekranHafizasi.check: OK')
