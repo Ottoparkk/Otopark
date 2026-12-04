@@ -38,7 +38,8 @@ import { formatPlaka } from '../../lib/plaka'
 import { tahsilatKisileri } from '../../lib/kimYapti'
 import { KimSatirlari } from '../../components/ui/KimSatirlari'
 import { rpcErrorText } from '../../lib/errors'
-import { ODEME_ETIKET, type OnayDurum } from '../../lib/types'
+import { ODEME_CHIP, ODEME_ETIKET, type OdemeYontemi, type OnayDurum } from '../../lib/types'
+import { BiletFoto } from '../gise/components'
 import { IconOnay, IconTik } from '../../components/ui/icons'
 
 /**
@@ -305,8 +306,11 @@ export default function Onay() {
                             {k.tur === 'ABONMAN' ? 'Abonman' : k.aciklama?.startsWith('Peşin ödeme') ? 'Peşin' : k.aciklama === 'Çıkış düzeltildi' ? 'Düzeltme' : 'Bilet'}
                           </span>
                         </p>
-                        <p className="mt-0.5 text-label text-faint">
-                          {formatTam(k.created_at)} · {ODEME_ETIKET[k.yontem]}
+                        {/* 117 (owner 03.12): the method as its chip, as in
+                            Finans › Biletler. */}
+                        <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-label text-faint">
+                          <span className="tnum">{formatTam(k.created_at)}</span>
+                          <YontemCipi yontem={k.yontem} />
                         </p>
                         {/* 063: who collected, and once decided who approved
                             or rejected it. */}
@@ -334,39 +338,61 @@ export default function Onay() {
                     </>
                   )
 
+                  // 117: the car's Giriş / Çıkış photos, as on Kayıt detay.
+                  // BiletFoto shows nothing when the ticket has no photo.
+                  const foto = k.bilet_id ? (
+                    <BiletFoto
+                      bilet={{
+                        giris_foto: k.giris_foto ?? null,
+                        cikis_foto: k.cikis_foto ?? null,
+                        giris_yakin: k.giris_yakin ?? null,
+                        cikis_yakin: k.cikis_yakin ?? null,
+                      }}
+                    />
+                  ) : null
+
                   // Only the pending tab is interactive. A decided row is a
                   // record — decided rows are immutable by design.
                   return (
                     <li key={k.id}>
                       {bekleyen ? (
-                        <button
-                          type="button"
-                          onClick={() => sec(k.id)}
-                          aria-pressed={isaretli}
+                        // 117: the photos open on their own tap, so they sit
+                        // beside the select button, not inside it.
+                        <div
                           className={[
-                            'flex w-full items-start gap-3 rounded-card border bg-surface p-4 text-left shadow-card',
-                            'transition-transform duration-100 active:scale-[0.99]',
+                            'overflow-hidden rounded-card border bg-surface shadow-card',
                             isaretli
                               ? 'border-accent inset-ring-1 inset-ring-accent'
                               : 'border-border',
                           ].join(' ')}
                         >
-                          {/* The tick box carries the state on its own, so the
-                              selection survives being read in sunlight. */}
-                          <span
-                            className={[
-                              'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[6px] border',
-                              isaretli
-                                ? 'border-accent bg-accent text-accent-ink'
-                                : 'border-border bg-field text-transparent',
-                            ].join(' ')}
+                          <button
+                            type="button"
+                            onClick={() => sec(k.id)}
+                            aria-pressed={isaretli}
+                            className="flex w-full items-start gap-3 p-4 text-left transition-transform duration-100 active:scale-[0.99]"
                           >
-                            <IconTik size={14} />
-                          </span>
-                          {govde}
-                        </button>
+                            {/* The tick box carries the state on its own, so the
+                                selection survives being read in sunlight. */}
+                            <span
+                              className={[
+                                'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-[6px] border',
+                                isaretli
+                                  ? 'border-accent bg-accent text-accent-ink'
+                                  : 'border-border bg-field text-transparent',
+                              ].join(' ')}
+                            >
+                              <IconTik size={14} />
+                            </span>
+                            {govde}
+                          </button>
+                          {foto && <div className="px-4 pb-4">{foto}</div>}
+                        </div>
                       ) : (
-                        <Card className="flex items-start gap-3">{govde}</Card>
+                        <Card>
+                          <div className="flex items-start gap-3">{govde}</div>
+                          {foto && <div className="mt-3">{foto}</div>}
+                        </Card>
                       )}
                     </li>
                   )
@@ -574,8 +600,9 @@ function YeniAboneKarti({
         <p className="mt-0.5 text-label text-faint">İlk ödeme alınmadı</p>
       ) : (
         ilk.map((t) => (
-          <p key={t.id} className="mt-0.5 text-label text-faint tnum">
-            İlk ödeme {formatTL(t.tutar_kurus)} · {ODEME_ETIKET[t.yontem]}
+          <p key={t.id} className="mt-1 flex flex-wrap items-center gap-2 text-label text-faint tnum">
+            İlk ödeme {formatTL(t.tutar_kurus)}
+            <YontemCipi yontem={t.yontem} />
           </p>
         ))
       )}
@@ -602,5 +629,14 @@ function YeniAboneKarti({
         </div>
       )}
     </Card>
+  )
+}
+
+/** 117: the payment method as the chip Finans › Biletler uses. */
+function YontemCipi({ yontem }: { yontem: OdemeYontemi }) {
+  return (
+    <span className={`rounded-chip px-2 py-0.5 text-micro font-medium ${ODEME_CHIP[yontem]}`}>
+      {ODEME_ETIKET[yontem]}
+    </span>
   )
 }

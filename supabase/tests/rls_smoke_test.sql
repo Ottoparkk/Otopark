@@ -18070,6 +18070,77 @@ if public.bilet_ucreti(jsonb_populate_record(null::public.biletler, jsonb_build_
 end if;
 raise notice 'PASS 208: abonmanlı aracın yıkaması ücretli; elle ücret bütün ücret; misafir + yıkama (116)';
 
+-- =====================================================================
+-- 209  Onay kartında aracın fotoğrafları (117)
+--      Sahip 03.12: Onay'da ödeme yöntemi çip, aracın giriş / çıkış
+--      fotoğrafları Kayıt detay'daki gibi. onay_listesi bileti ve dört
+--      fotoğraf yolunu döndürür; biletsiz satırda hepsi boş.
+-- =====================================================================
+perform pg_temp.logout();
+if not exists (select 1 from pg_proc p
+                where p.proname = 'onay_listesi' and p.pronamespace = 'public'::regnamespace
+                  and 'giris_yakin' = any(p.proargnames)) then
+  raise exception 'FAIL 209: 117 çalıştırılmadı (onay_listesi fotoğraf döndürmüyor)';
+end if;
+insert into public.biletler (islem_id, plaka, giris_at, cikis_at, tarife_id, durum,
+                             ucret_kurus, tahsil_kurus, odeme_yontemi,
+                             giris_kaynak, cikis_kaynak, cikis_by,
+                             giris_foto, cikis_foto, giris_yakin, cikis_yakin)
+values (gen_random_uuid(), 'ZZ209FT1', now() - interval '50 minutes', now() - interval '1 minute',
+        (select id from public.tarifeler where gecerli_bitis is null order by gecerli_baslangic desc limit 1),
+        'KAPALI', 3000, 3000, 'KREDI_KARTI', 'KAMERA', 'KAMERA', u_personel,
+        'kamera/zz209-g.jpg', 'kamera/zz209-c.jpg', 'kamera/zz209-g-yakin.jpg', 'kamera/zz209-c-yakin.jpg')
+returning id into v_bilet;
+insert into public.tahsilatlar (tur, bilet_id, tutar_kurus, yontem, vardiya_id, created_by)
+values ('BILET', v_bilet, 3000, 'KREDI_KARTI', null, u_personel)
+returning id into v_islem;
+insert into public.tahsilatlar (tur, bilet_id, tutar_kurus, yontem, vardiya_id, created_by)
+values ('BILET', null, 2000, 'NAKIT', null, u_personel)
+returning id into v_hesap;
+
+perform pg_temp.login(u_yonetici);
+select * into v_rec from public.onay_listesi('BEKLIYOR') o where o.id = v_islem;
+if not found then
+  raise exception 'FAIL 209a: bekleyen bilet ödemesi onay_listesi''nde yok';
+end if;
+if v_rec.bilet_id is distinct from v_bilet
+   or v_rec.giris_foto  is distinct from 'kamera/zz209-g.jpg'
+   or v_rec.cikis_foto  is distinct from 'kamera/zz209-c.jpg'
+   or v_rec.giris_yakin is distinct from 'kamera/zz209-g-yakin.jpg'
+   or v_rec.cikis_yakin is distinct from 'kamera/zz209-c-yakin.jpg'
+   or v_rec.yontem is distinct from 'KREDI_KARTI' then
+  raise exception 'FAIL 209a: bilet satırı yanlış (bilet %, giriş %, çıkış %, yakın % / %)',
+    v_rec.bilet_id, v_rec.giris_foto, v_rec.cikis_foto, v_rec.giris_yakin, v_rec.cikis_yakin;
+end if;
+select * into v_rec from public.onay_listesi('BEKLIYOR') o where o.id = v_hesap;
+if not found then
+  raise exception 'FAIL 209b: biletsiz ödeme onay_listesi''nde yok';
+end if;
+if v_rec.bilet_id is not null or v_rec.giris_foto is not null or v_rec.cikis_foto is not null
+   or v_rec.giris_yakin is not null or v_rec.cikis_yakin is not null then
+  raise exception 'FAIL 209b: biletsiz satırda fotoğraf var';
+end if;
+perform pg_temp.logout();
+
+-- (c) Yetkiler aynı; Personel ve rolsüz kullanıcı listeyi okuyamaz.
+if not has_function_privilege('authenticated', 'public.onay_listesi(public.onay_durum)', 'execute')
+   or has_function_privilege('anon', 'public.onay_listesi(public.onay_durum)', 'execute')
+   or has_function_privilege('service_role', 'public.onay_listesi(public.onay_durum)', 'execute') then
+  raise exception 'FAIL 209c: onay_listesi yetkileri yanlış';
+end if;
+foreach v_id in array array[u_personel, u_pending] loop
+  perform pg_temp.login(v_id);
+  begin
+    perform * from public.onay_listesi('BEKLIYOR');
+    raise exception 'FAIL 209c: Yönetici olmayan onay listesini okudu';
+  exception when others then
+    if sqlerrm like 'FAIL%' then raise; end if;
+    if sqlerrm not like '%Yetkiniz yok%' then raise exception 'FAIL 209c: beklenmeyen hata (%)', sqlerrm; end if;
+  end;
+  perform pg_temp.logout();
+end loop;
+raise notice 'PASS 209: onay_listesi bileti ve giriş / çıkış fotoğraflarını (yakın plan dahil) döndürür; biletsiz satırda boş; yetkiler aynı (117)';
+
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';
 

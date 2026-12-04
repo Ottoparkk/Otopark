@@ -559,6 +559,12 @@ export interface OnayKayit {
   /** 063: the approver's or rejecter's NAME and when. Absent before 063 runs. */
   onaylayan?: string | null
   onay_at?: string | null
+  /** 117: the ticket and its photo paths. Absent before 117 runs. */
+  bilet_id?: string | null
+  giris_foto?: string | null
+  cikis_foto?: string | null
+  giris_yakin?: string | null
+  cikis_yakin?: string | null
 }
 
 /**
