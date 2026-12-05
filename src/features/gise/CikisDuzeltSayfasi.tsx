@@ -6,9 +6,7 @@ import { YontemSecici } from '../../components/ui/YontemSecici'
 import { formatTL, parseTLToKurus } from '../../lib/money'
 import { formatPlaka } from '../../lib/plaka'
 import { rpcErrorText } from '../../lib/errors'
-import { isYonetici } from '../../lib/rbac'
 import { useGecikmeli } from '../../lib/useGecikmeli'
-import { useAuth } from '../../app/providers/AuthProvider'
 import { ODEME_ETIKET, type Bilet } from '../../lib/types'
 import {
   useBuyukYikamaUcreti,
@@ -37,9 +35,9 @@ const ARACLAR = { istanbulYerel, yereldenISO, parseTLToKurus }
  * difference, reverses the old exit payment with a counter-entry and writes
  * the new one — both wait in Onay. Afterwards the exit fiş is printed again.
  *
- * 114 (owner 03.12): also the exit time and a hand-typed fee. A Yönetici's
- * correction applies at once ("Düzelt"); a Personel's goes to the Yönetici
- * ("Onaya gönder") and the ticket stays as it is until approved.
+ * 114 (owner 03.12): also the exit time and a hand-typed fee. 119 (owner
+ * 05.12): everyone's correction applies at once; the Yönetici sees it in
+ * Sorunlu olaylar › Hareketler and can undo it.
  */
 export function CikisDuzeltSayfasi({
   bilet,
@@ -52,7 +50,6 @@ export function CikisDuzeltSayfasi({
   onOpenChange: (open: boolean) => void
   onDuzeltildi: () => void
 }) {
-  const yonetici = isYonetici(useAuth().profile)
   const [s, setS] = useState<DuzeltSecimi>(() => baslangicDuzeltme(bilet))
   const [onay, setOnay] = useState(false)
   const [hata, setHata] = useState<string | null>(null)
@@ -91,7 +88,7 @@ export function CikisDuzeltSayfasi({
   const biletBuyuk = bilet.yikama_kurus != null && Boolean(bilet.yikama_buyuk)
   const yikamaVar = yikamaTarife !== null || (bilet.yikama_kurus != null && !biletBuyuk)
   const buyukVar = buyukTarife !== null || biletBuyuk
-  const gonderLabel = yonetici ? 'Düzelt' : 'Onaya gönder'
+  const gonderLabel = 'Düzelt'
   const ticariVar = ticariSecilebilir(bilet) && (ticariTarife !== null || bilet.ticari_kurus != null)
 
   return (
@@ -99,12 +96,12 @@ export function CikisDuzeltSayfasi({
       open={open}
       onOpenChange={duzelt.isPending ? () => {} : onOpenChange}
       baslik="Çıkışı düzelt"
-      aciklama={yonetici ? 'Hizmet, ödeme, ücret ya da çıkış saati.' : 'Değişiklik Yönetici onayına gider.'}
+      aciklama="Hizmet, ödeme, ücret ya da çıkış saati."
     >
       <div className="space-y-4">
         <p className="text-body text-soft">
           <span className="font-semibold tracking-wide text-ink tnum">{formatPlaka(bilet.plaka)}</span>
-          {yonetici ? ' · Eski ödeme karşı kayıtla düşer.' : ' · Onaylanana kadar bilet aynı kalır.'}
+          {' · Eski ödeme karşı kayıtla düşer.'}
         </p>
 
         {(yikamaVar || buyukVar || ticariVar) && (
@@ -212,7 +209,7 @@ export function CikisDuzeltSayfasi({
       <ConfirmDialog
         open={onay}
         onOpenChange={setOnay}
-        title={yonetici ? 'Çıkış düzeltilsin mi?' : 'Yönetici onayına gönderilsin mi?'}
+        title="Çıkış düzeltilsin mi?"
         description={
           <>
             <span className="block text-title font-semibold tracking-wide text-ink tnum">
@@ -224,9 +221,7 @@ export function CikisDuzeltSayfasi({
                 {paraVar && s.yontem ? ` · ${ODEME_ETIKET[s.yontem]}` : ''}
               </span>
             )}
-            <span className="mt-1 block">
-              {yonetici ? 'Eski ödeme karşı kayıtla düşer.' : 'Onaylanana kadar bilet aynı kalır.'}
-            </span>
+            <span className="mt-1 block">Eski ödeme karşı kayıtla düşer.</span>
           </>
         }
         confirmLabel={gonderLabel}
@@ -247,11 +242,9 @@ export function CikisDuzeltSayfasi({
               sebep: s.sebep.trim(),
             },
             {
-              onSuccess: (durum) => {
+              onSuccess: () => {
                 setOnay(false)
-                // A request changes nothing yet: no fiş to reprint.
-                if (durum === 'BEKLIYOR') onOpenChange(false)
-                else onDuzeltildi()
+                onDuzeltildi()
               },
               onError: (e) => setHata(rpcErrorText(e, 'Çıkış düzeltilemedi.')),
             },

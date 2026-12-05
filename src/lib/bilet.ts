@@ -240,3 +240,67 @@ export function cikisDuzeltilebilir(
 export function zatenKapandi(mesaj: string): boolean {
   return mesaj.includes('zaten kapatılmış')
 }
+
+/**
+ * The Değişim box under the price on Tahsilat and Bilet detay (owner 05.12,
+ * 119), for the Yönetici: what waits for approval (Bilet iptali, Misafir /
+ * Sabit fiyat — the two Onaylar kinds) and what was changed on the ticket
+ * (Otopark ücreti, Anlaşmalı fiyat, a hand-set fee, a fee changed at exit).
+ * A cancelled ticket shows none. A Misafir price from the Misafirler list is
+ * not a change: it is set at entry, nobody changed it (my call).
+ */
+export interface DegisimSatiri {
+  tur: 'BEKLIYOR' | 'DEGISIM'
+  baslik: string
+  kurus: number | null
+  sebep: string | null
+}
+
+type DegisimBileti = {
+  durum: string
+  ucret_degistirildi?: boolean | null
+  ucret_sebep?: string | null
+  iptal_talebi_at?: string | null
+  iptal_talebi_sebep?: string | null
+  misafir_talebi_at?: string | null
+  misafir_talebi_kurus?: number | null
+  misafir_talebi_sebep?: string | null
+  otopark_kapali_at?: string | null
+  anlasma_kurus?: number | null
+  ucret_elle_kurus?: number | null
+  ucret_elle_sebep?: string | null
+}
+
+export function degisimler(b: DegisimBileti): DegisimSatiri[] {
+  if (b.durum === 'IPTAL') return []
+  const s: DegisimSatiri[] = []
+  if (b.iptal_talebi_at) {
+    s.push({ tur: 'BEKLIYOR', baslik: 'Bilet iptali', kurus: null, sebep: b.iptal_talebi_sebep ?? null })
+  }
+  if (b.misafir_talebi_at) {
+    const k = b.misafir_talebi_kurus ?? 0
+    s.push({
+      tur: 'BEKLIYOR',
+      baslik: k > 0 ? 'Sabit fiyat' : 'Misafir',
+      kurus: k > 0 ? k : null,
+      sebep: b.misafir_talebi_sebep ?? null,
+    })
+  }
+  if (b.otopark_kapali_at) {
+    s.push({ tur: 'DEGISIM', baslik: 'Otopark ücreti kaldırıldı', kurus: null, sebep: null })
+  }
+  if (b.anlasma_kurus != null) {
+    s.push({ tur: 'DEGISIM', baslik: 'Anlaşmalı fiyat', kurus: b.anlasma_kurus, sebep: null })
+  }
+  if (b.ucret_elle_kurus != null) {
+    s.push({ tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: b.ucret_elle_kurus, sebep: b.ucret_elle_sebep ?? null })
+  } else if (b.ucret_degistirildi) {
+    s.push({ tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: null, sebep: b.ucret_sebep ?? null })
+  }
+  return s
+}
+
+/** The Değişim chip on Gişe cards: something on the ticket was changed. */
+export function degisimVar(b: DegisimBileti): boolean {
+  return degisimler(b).some((x) => x.tur === 'DEGISIM')
+}

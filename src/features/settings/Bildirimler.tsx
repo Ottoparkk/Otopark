@@ -69,6 +69,8 @@ const TON: Record<BildirimTur, string> = {
   CIKIS_DUZELT_TALEBI: 'bg-warn-soft text-warn',
   CIKIS_DUZELT_KARAR: 'bg-accent-soft text-accent',
   ABONMAN_KARAR: 'bg-accent-soft text-accent',
+  // 119: your change was undone — worth a look, like a reopened exit.
+  HAREKET_GERI: 'bg-warn-soft text-warn',
 }
 
 export default function Bildirimler() {

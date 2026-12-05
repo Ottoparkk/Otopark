@@ -20,7 +20,6 @@ import {
   useBiletMusteriGuncelle,
   useBiletPlakaDuzelt,
   useAnlasmaFazla,
-  useAnlasmaGeriAl,
   useBiletAnlasma,
   useBiletOtopark,
   useBiletTicari,
@@ -55,7 +54,6 @@ import {
   anlasmaBittiUyarisi,
   anlasmaDurumu,
   anlasmaFormBaslangic,
-  anlasmaIstegi,
   anlasmaKaldirilabilir,
   anlasmaSaat,
   anlasmaSaatGecerli,
@@ -115,6 +113,7 @@ export function BiletKart({
   adlar,
   uzunKalanSaat,
   fisIste = false,
+  degisim = false,
   onClick,
 }: {
   bilet: AcikBilet
@@ -128,6 +127,8 @@ export function BiletKart({
   uzunKalanSaat?: number | null
   /** 088: a recent camera entry with no entry fiş yet (from the list). */
   fisIste?: boolean
+  /** 119: show the "Değişim" chip (the list decides: Yönetici only). */
+  degisim?: boolean
   onClick: () => void
 }) {
   // The tile colour carries the row's state, so a scanning eye sorts the list
@@ -221,9 +222,13 @@ export function BiletKart({
 
         {/* Line three: the labels. They wrap instead of hiding anything. */}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <Chip size="sm" tone="neutral" className="shrink-0">
-            İçeride
-          </Chip>
+          {/* Owner 05.12: no "İçeride" chip — the list already says it. */}
+          {/* 119: the fee was changed (Otopark ücreti, anlaşma, elle ücret). */}
+          {degisim && (
+            <Chip size="sm" tone="accent" className="shrink-0">
+              Değişim
+            </Chip>
+          )}
           {/* 088: "Gişe asks to print" — tap the row, then "Giriş fişi yazdır". */}
           {fisIste && (
             <Chip size="sm" tone="accent" className="shrink-0">
@@ -345,6 +350,7 @@ export function CikanKart({
   onClick,
   onay = null,
   islem = true,
+  degisim = false,
 }: {
   bilet: Bilet
   /** Same rule as BiletKart: the list subscribes once, the rows do not. */
@@ -366,6 +372,8 @@ export function CikanKart({
    * ("Ödeme alınmadı"), not as a to-do they would be refused.
    */
   islem?: boolean
+  /** 119: show the "Değişim" chip (the list decides: Yönetici only). */
+  degisim?: boolean
 }) {
   // Since 027 a closed ticket can owe money, so "tahsil_kurus === 0" no longer
   // means the exit was free — it means no cash changed hands, which is now two
@@ -441,6 +449,11 @@ export function CikanKart({
               className="shrink-0"
             >
               {toplanacak ? 'Ödeme topla' : ODEME_DURUM_ETIKET[alindi ? 'ALINDI' : 'ALINMADI']}
+            </Chip>
+          )}
+          {degisim && (
+            <Chip size="sm" tone="accent" className="shrink-0">
+              Değişim
             </Chip>
           )}
           {bilet.abonman_id && (
@@ -1032,13 +1045,11 @@ export function HizmetlerKarti({
             kilitli={otoparkD === 'KILITLI'}
             kurus={null}
             deger={otoparkUcreti}
-            rozet={otoparkD === 'BEKLIYOR' ? <Chip tone="warn" size="sm">Onay bekliyor</Chip> : undefined}
             bekliyor={otopark.isPending}
             onDegis={(v) => {
               setHata(null)
-              // A waiting request shows "off"; tapping it withdraws it (on).
               otopark.mutate(
-                { bilet_id: bilet.id, acik: otoparkD === 'BEKLIYOR' ? true : v },
+                { bilet_id: bilet.id, acik: v },
                 {
                   onSuccess: () => onDegisti?.(),
                   onError: (e) => setHata(rpcErrorText(e, 'Otopark ücreti değiştirilemedi.')),
@@ -1154,9 +1165,9 @@ function anlasmaSaatiOf(bilet: Bilet): number | null {
  * extra time is never added by itself — one button, with its amount.
  * Tapping the deal opens the form to change it.
  *
- * 111 (owner 03.12): a Personel's deal waits for the Yönetici in Sorunlu
- * olaylar — shown here as "… istendi · Onay bekliyor" with "İsteği geri al".
- * Kaldır is a visible button (no approval needed), not on Peşin süre.
+ * 111 (owner 03.12): Kaldır is a visible button (no approval needed), not
+ * on Peşin süre. 119: everyone's deal applies at once; the Yönetici can undo
+ * it in Sorunlu olaylar › Hareketler.
  */
 function AnlasmaBlogu({ bilet, onDegisti }: { bilet: Bilet; onDegisti?: () => void }) {
   const simdi = useSimdi()
@@ -1164,10 +1175,8 @@ function AnlasmaBlogu({ bilet, onDegisti }: { bilet: Bilet; onDegisti?: () => vo
   const [hata, setHata] = useState<string | null>(null)
   const fazla = useAnlasmaFazla()
   const kaldir = useBiletAnlasma()
-  const geriAl = useAnlasmaGeriAl()
   const [kaldirSor, setKaldirSor] = useState(false)
   const [kaldirHata, setKaldirHata] = useState<string | null>(null)
-  const istek = anlasmaIstegi(bilet)
   const kurus = bilet.anlasma_kurus ?? null
   const bitis = bilet.anlasma_bitis ?? null
   const d = kurus && bitis ? anlasmaDurumu(bilet.giris_at, bitis, simdi) : null
@@ -1187,43 +1196,19 @@ function AnlasmaBlogu({ bilet, onDegisti }: { bilet: Bilet; onDegisti?: () => vo
     />
   ) : null
 
-  const istekKutusu = istek ? (
-    <div role="status" className="rounded-field bg-warn-soft px-4 py-3 text-warn">
-      <p className="text-body font-semibold tnum">
-        Anlaşma {formatTL(istek.kurus)} · {anlasmaSureEtiketi(istek.saat)} istendi · Onay bekliyor
-      </p>
-      <button
-        type="button"
-        disabled={geriAl.isPending}
-        onClick={() => {
-          setHata(null)
-          geriAl.mutate(bilet.id, {
-            onSuccess: () => onDegisti?.(),
-            onError: (e) => setHata(rpcErrorText(e, 'İstek geri alınamadı.')),
-          })
-        }}
-        className="mt-1 min-h-[44px] text-body font-medium underline"
-      >
-        İsteği geri al
-      </button>
-    </div>
-  ) : null
-
   if (!d || !kurus || !bitis) {
     return (
       <>
-        {istekKutusu ?? (
-          <button
-            type="button"
-            onClick={() => setForm(true)}
-            className="flex min-h-14 w-full items-center gap-3 rounded-card text-left"
-          >
-            <IconTile tone="accent" size="sm">
-              <IconTakvim size={20} />
-            </IconTile>
-            <span className="text-body font-semibold text-accent">Anlaşmalı fiyat ekle</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setForm(true)}
+          className="flex min-h-14 w-full items-center gap-3 rounded-card text-left"
+        >
+          <IconTile tone="accent" size="sm">
+            <IconTakvim size={20} />
+          </IconTile>
+          <span className="text-body font-semibold text-accent">Anlaşmalı fiyat ekle</span>
+        </button>
         {hata && (
           <p role="alert" className="mt-2 text-label text-danger">
             {hata}
@@ -1238,7 +1223,6 @@ function AnlasmaBlogu({ bilet, onDegisti }: { bilet: Bilet; onDegisti?: () => vo
     <>
       <button
         type="button"
-        disabled={Boolean(istek)}
         onClick={() => setForm(true)}
         className="flex w-full gap-3 py-1 text-left"
       >
@@ -1284,7 +1268,6 @@ function AnlasmaBlogu({ bilet, onDegisti }: { bilet: Bilet; onDegisti?: () => vo
           Fazla süre ekleniyor{fazlaKurus !== undefined ? ` · +${formatTL(fazlaKurus)}` : ''}
         </p>
       )}
-      {istekKutusu && <div className="mt-3">{istekKutusu}</div>}
       {anlasmaKaldirilabilir(bilet) && (
         <Button
           type="button"
@@ -1345,7 +1328,6 @@ function AnlasmaFormu({
   onDegisti: () => void
 }) {
   const anlasma = useBiletAnlasma()
-  const yonetici = isYonetici(useAuth().profile)
   const baslangic = anlasmaFormBaslangic(anlasmaSaatiOf(bilet))
   const [fiyat, setFiyat] = useState(bilet.anlasma_kurus ? kurusToInput(bilet.anlasma_kurus) : '')
   const [birim, setBirim] = useState<AnlasmaBirim>(baslangic.birim)
@@ -1373,7 +1355,7 @@ function AnlasmaFormu({
       open
       onOpenChange={(o) => !o && onKapat()}
       title="Anlaşmalı fiyat"
-      submitLabel={yonetici ? 'Kaydet' : 'Onaya gönder'}
+      submitLabel="Kaydet"
       onSubmit={() => kurus !== null && kaydet(kurus, saat)}
       loading={anlasma.isPending}
       error={hata}
@@ -1423,11 +1405,6 @@ function AnlasmaFormu({
         )}
         {bitis && bitis.getTime() <= Date.now() && (
           <p className="text-label font-semibold text-warn">Bu süre zaten doldu.</p>
-        )}
-        {!yonetici && (
-          <p className="text-label text-faint">
-            {bilet.anlasma_kurus ? 'Onaylanana kadar şimdiki anlaşma geçerli.' : 'Onaylanana kadar tam ücret geçerli.'}
-          </p>
         )}
       </div>
     </FormModal>
@@ -1745,7 +1722,6 @@ function DegistirFormu({
           error={hataOf('ucret')}
           hint={
             `Hesaplanan ücret ${formatTL(ucret.hesaplanan)}.` +
-            (yonetici ? '' : ' Yönetici onayına gider.') +
             (bilet.indirim_kurus > 0
               ? ` Kullanılan puan (−${formatTL(bilet.indirim_kurus)}) bundan ayrıca düşülür.`
               : '')

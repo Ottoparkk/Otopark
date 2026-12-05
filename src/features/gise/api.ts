@@ -759,9 +759,9 @@ export function useCikisDuzeltOnizle(
 /**
  * "Çıkışı düzelt" (095): payment method and Oto yıkama / Ticari of a closed,
  * paid ticket; 114: also the fee and the exit time. A Yönetici's applies at
- * once ('UYGULANDI': counter-entries + the new row, both in Onay); a
- * Personel's is a request ('BEKLIYOR') the Yönetici decides in Sorunlu
- * olaylar. Never retried, like every money call.
+ * once ('UYGULANDI': counter-entries + the new row, both in Onay); 119:
+ * a Personel's too — the Yönetici can undo it in Sorunlu olaylar ›
+ * Hareketler. Never retried, like every money call.
  */
 export function useCikisDuzelt() {
   const invalidate = useGiseInvalidate()
@@ -777,7 +777,7 @@ export function useCikisDuzelt() {
       ucret_kurus: number | null
       cikis_at: string | null
       sebep: string
-    }): Promise<'UYGULANDI' | 'BEKLIYOR'> => {
+    }): Promise<'UYGULANDI'> => {
       const { data, error } = await supabase.rpc('bilet_cikis_duzelt', {
         p_bilet_id: girdi.bilet_id,
         p_yikama: girdi.yikama,
@@ -789,8 +789,8 @@ export function useCikisDuzelt() {
         p_sebep: girdi.sebep,
       })
       if (error) throw error
-      const r = (data as { durum: 'UYGULANDI' | 'BEKLIYOR' }[] | null)?.[0]
-      return r?.durum ?? 'UYGULANDI'
+      void data
+      return 'UYGULANDI'
     },
     onSuccess: (_d, girdi) => {
       void qc.invalidateQueries({ queryKey: ['cikis_duzelt_talebi', girdi.bilet_id] })
@@ -808,8 +808,9 @@ export function useCikisDuzelt() {
 }
 
 /**
- * 114: the ticket's waiting Çıkış düzenlemesi request, if any (RLS: a
- * Personel sees only their own; the Yönetici all).
+ * 114: the ticket's waiting Çıkış düzenlemesi request, and its withdrawal.
+ * Unused since 119 (no request can wait any more); kept only because
+ * CikisDuzeltIstegi.tsx imports them — the file and these two can go.
  */
 export function useCikisDuzeltTalebi(biletId: string | undefined, enabled = true) {
   return useQuery({
@@ -828,7 +829,6 @@ export function useCikisDuzeltTalebi(biletId: string | undefined, enabled = true
   })
 }
 
-/** 114: the requester (or a Yönetici) withdraws a waiting request. */
 export function useCikisDuzeltGeriAl() {
   const qc = useQueryClient()
   return useMutation({
@@ -924,10 +924,10 @@ function useYikamaMutasyonu(rpc: 'bilet_yikama' | 'bilet_buyuk_yikama') {
 }
 
 /**
- * 108: the Otopark switch. Off: a Yönetici drops the parking fee at once
- * ('KAPALI'); a Personel's off is a request ('BEKLIYOR') the Yönetici decides
- * in Sorunlu olaylar. On: the fee is back, or a waiting request withdrawn.
- * Only with a wash — the server refuses the rest (`bilet_otopark`).
+ * 108: the Otopark switch. Off drops the parking fee at once ('KAPALI') —
+ * since 119 a Personel's too; the Yönetici can undo it in Sorunlu olaylar ›
+ * Hareketler. On: the fee is back. Only with a wash — the server refuses the
+ * rest (`bilet_otopark`).
  */
 export function useBiletOtopark() {
   const invalidate = useGiseInvalidate()
@@ -1051,27 +1051,9 @@ export function useBiletAnlasma() {
   })
 }
 
-/** 111: withdraw a Personel's Anlaşmalı fiyat request. */
-export function useAnlasmaGeriAl() {
-  const invalidate = useGiseInvalidate()
-  const qc = useQueryClient()
-  return useMutation({
-    retry: false,
-    mutationFn: async (biletId: string): Promise<void> => {
-      const { error } = await supabase.rpc('bilet_anlasma_geri_al', { p_bilet_id: biletId })
-      if (error) throw error
-    },
-    onSuccess: (_d, biletId) => {
-      invalidate()
-      void qc.invalidateQueries({ queryKey: ['bilet', biletId] })
-      void qc.invalidateQueries({ queryKey: ['sorunlu'] })
-    },
-  })
-}
-
 /**
- * 112: Değiştir's fee from a Personel — a request the Yönetici approves in
- * Sorunlu olaylar ('BEKLIYOR'); a Yönetici's applies at once ('UYGULANDI').
+ * 112: Değiştir's fee applies at once ('UYGULANDI') — since 119 a
+ * Personel's too; the Yönetici can undo it in Sorunlu olaylar › Hareketler.
  */
 export function useUcretIste() {
   const invalidate = useGiseInvalidate()
@@ -1096,8 +1078,8 @@ export function useUcretIste() {
   })
 }
 
-/** 112: withdraw a pending fee request, or remove an approved fee (no approval). */
-export function useUcretGeriAl(rpc: 'bilet_ucret_geri_al' | 'bilet_ucret_kaldir') {
+/** 112: remove a hand-set fee (no approval); the tariff is back. */
+export function useUcretGeriAl(rpc: 'bilet_ucret_kaldir') {
   const invalidate = useGiseInvalidate()
   const qc = useQueryClient()
   return useMutation({

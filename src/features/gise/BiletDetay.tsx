@@ -18,7 +18,6 @@ import {
   useYerKodlari,
   useTicariUcreti,
   useYikamaUcreti,
-  useCikisDuzeltTalebi,
 } from './api'
 import { PlakaInput } from '../../components/ui/PlakaInput'
 import { PlakaKontrol } from '../../components/ui/PlakaKontrol'
@@ -60,7 +59,7 @@ import { useFisBasimlari, useFisYazdirir, type FisTur } from '../fis/api'
 import { sonradanUcretsizMi } from '../../lib/ucretsiz'
 import { UcretsizCikisPencereleri, type UcretsizGonderim } from './UcretsizCikis'
 import { CikisDuzeltSayfasi } from './CikisDuzeltSayfasi'
-import { CikisDuzeltIstegi } from './CikisDuzeltIstegi'
+import { DegisimKutusu } from './DegisimKutusu'
 
 /**
  * Full history of one ticket. Reached from the vehicles list, Finans and
@@ -106,8 +105,6 @@ export default function BiletDetay() {
   const [fisSayfa, setFisSayfa] = useState<FisTur | null>(null)
   // 095: "Çıkışı düzelt" sheet.
   const [duzeltAcik, setDuzeltAcik] = useState(false)
-  // 114: a Personel's Çıkışı düzelt waiting for the Yönetici.
-  const { data: duzeltTalebi } = useCikisDuzeltTalebi(id, bilet?.durum === 'KAPALI')
   // An open ticket's stored fee is 0 until exit; the live price is the
   // server's, the same one Tahsilat shows. Not fetched for a closed ticket.
   const { data: canliUcret } = useUcretOnizleme(bilet?.durum === 'ACIK' ? bilet : null)
@@ -221,6 +218,9 @@ export default function BiletDetay() {
             caption="Süre"
           />
         </Card>
+
+        {/* 119 (owner 05.12): what was changed / waits, under the price. */}
+        {yonetici && <DegisimKutusu bilet={bilet} />}
 
         {/* 078: what the fee is made of, with the oto yıkama switch — only
             while the car is inside, and only when a wash is offered or
@@ -360,11 +360,9 @@ export default function BiletDetay() {
             wrong payment method or services. The exit stays; only those are
             corrected, then the exit fiş is printed again. Above "Araç
             çıkmadı", which undoes the exit itself. */}
-        {(duzeltilebilir || geriAlma || duzeltTalebi) && (
+        {(duzeltilebilir || geriAlma) && (
           <div className="space-y-2 border-t border-divider pt-4">
-            {/* 114: the waiting request; a Personel can't ask twice. */}
-            <CikisDuzeltIstegi bilet={bilet} />
-            {duzeltilebilir && (yonetici || !duzeltTalebi) && (
+            {duzeltilebilir && (
               <Button variant="soft" block onClick={() => setDuzeltAcik(true)}>
                 Çıkışı düzelt
               </Button>

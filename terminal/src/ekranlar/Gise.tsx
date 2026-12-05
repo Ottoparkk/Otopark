@@ -394,7 +394,6 @@ function IcerideSatir({
           </span>
         </span>
         <span class="kucuk-cipler" style={{ display: 'block' }}>
-          <span class="kucuk-cip ton-notr">İçeride</span>
           {fisIste && <span class="kucuk-cip ton-marka">Fiş ver</span>}
           {uzunKalan(b, esik) && <span class="kucuk-cip ton-uyari">Uzun kalış</span>}
           {anlasmaBittiUyarisi(b, Date.now()) && <span class="kucuk-cip ton-uyari">Anlaşma bitti</span>}

@@ -74,29 +74,43 @@ bridge is Python, in `tools/kamera-koprusu/`.
   person (`bilet_tahsil`), and every collection waits in Onay.
 - Otopark ücreti switch (108, owner 02.12): on Normal and Sabit ücretli
   open tickets only, and off only while an oto yıkama is on (then only the
-  wash is paid; Büyük araç goes with it). Yönetici: off at once. Personel:
-  a request (`otopark_talebi_at`) the Yönetici approves in **Sorunlu
-  olaylar** (`/sorunlu`, the Gişe button left of Giriş); the full fee
-  stands until then, and the request drops if the car leaves first. The
-  rules live in one trigger, `biletler_otopark_guard`; the price in
-  `bilet_ucreti`. Bilet iptali requests moved from Finans › Onay to Sorunlu
-  olaylar too.
+  wash is paid; Büyük araç goes with it). Off applies at once for everyone
+  (119). The rules live in one trigger, `biletler_otopark_guard`; the
+  price in `bilet_ucreti`. Bilet iptali requests moved from Finans › Onay
+  to **Sorunlu olaylar** (`/sorunlu`, the Gişe button left of Giriş).
 - "Sabit fiyatlı veya misafir" (109, owner 02.12): on a plain open ticket
   (no Abonman, Misafir, Peşin or indirim), Tahsilat sets a fixed price or 0
   with a reason (`bilet_misafir_iste`). Yönetici: applies at once and adds
   the plate to Misafirler. Personel: a request (`misafir_talebi_*`) the
   Yönetici approves in Sorunlu olaylar; the full fee stands until then.
   The terminal always sends a request.
-- Approval requests (owner 03.12), same shape as 109: Yönetici applies at
-  once, Personel's waits in Sorunlu olaylar (6 cards), the terminal always
-  sends a request.
-  - 111 Anlaşmalı fiyat (`bilet_anlasma`); removing a deal needs none.
-  - 112 Değiştir's fee (`bilet_ucret_iste`): an approved price
-    (`ucret_elle_kurus`) is the whole fee and locks the switches until
-    removed (`bilet_ucret_kaldir`, no approval). A Personel's
-    `p_ucret_override_kurus` at exit is refused.
-  - 114 Çıkışı düzelt (`bilet_cikis_duzelt`) also takes a fee and an exit
-    time; Personel's requests live in `cikis_duzeltme_talepleri`.
+- Sorunlu olaylar has two parts (owner 05.12, 119): **Onaylar** (Bilet
+  iptali, Misafir & Sabit fiyat — still approved) and **Hareketler**. Four
+  changes apply at once for everyone, Personel included (no approval):
+  - 108 Otopark ücreti off (`bilet_otopark`);
+  - 111 Anlaşmalı fiyat (`bilet_anlasma`);
+  - 112 Değiştir's fee (`bilet_ucret_iste`): the price (`ucret_elle_kurus`)
+    is the whole fee and locks the switches until removed
+    (`bilet_ucret_kaldir`). A Personel's `p_ucret_override_kurus` at exit
+    is refused;
+  - 114 Çıkışı düzelt (`bilet_cikis_duzelt`), with a fee and an exit time.
+
+  Their approve / reject / withdraw RPCs are open to nobody; the request
+  columns and `cikis_duzeltme_talepleri` stay as history. Hareketler
+  (`hareketler_listesi`, Yönetici, 7 days, everyone's changes) lists each
+  change from its audit row's `detay.once`; **İptal et**
+  (`hareket_geri_al`) puts the ticket back, after up to three warnings
+  (fiş printed, money collected, Emin misiniz). Only the newest change on
+  a ticket can be undone, never on an İPTAL ticket. On a closed ticket the
+  fee is recomputed and `tahsil_kurus` stays, so a shortfall is **debt**
+  (owner; only such a ticket may be part-paid — `fark_borcu`, set by a
+  trigger under `app.hareket_geri`, 121 — and Ödeme topla collects only
+  the rest, 120) and an excess is refunded by counter-entry; the maker is
+  notified (`HAREKET_GERI`). Removals (deal, elle fee, Otopark back on) are
+  not changes. A Yönetici sees a **Değişim** chip on Gişe cards
+  (`acik_bilet_ara.degisim`, `degisimVar`) and a box under the price on
+  Tahsilat and Bilet detay (`DegisimKutusu`); the terminal shows neither,
+  since it does not know the role. List cards have no İçeride chip.
 - Abonman approval (115, owner 03.12): a Personel's new abonman is
   `BEKLIYOR` (listed under Aktif as "Onay bekliyor", no benefit, no
   Tahsilat) until the Yönetici approves it in Finans › Onay › Abone
@@ -154,6 +168,12 @@ bridge is Python, in `tools/kamera-koprusu/`.
   single exact-guess card in 10 h, else 077 E2's 15-min card inside) opens
   the ticket from the card's time; a car seen inside with no ticket gets one,
   marked "girişi görülmedi". No new `ICERIDE_BILETSIZ` cards.
+- Camera plate correction (118, owner 04.12, 55TA530): bridge 1.4.9 sends
+  `duzelt_islem_id` when the same track reads a one-character-different plate
+  better than its one-view entry; `kamera_tek_kapi` (now a wrapper around
+  099's `kamera_tek_kapi_099`) corrects the plate only on an open, camera-
+  opened, unpaid ticket nobody touched (`kamera_plaka_duzelt`), notifies the
+  Yönetici, and answers YOKSAY / PLAKA_DUZELTILDI (PASS 210).
 
 **Migrations.**
 - Numbered, run by hand in the Supabase SQL editor, in order. There is no

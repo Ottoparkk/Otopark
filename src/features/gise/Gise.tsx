@@ -13,13 +13,7 @@ import { DonemSecici, MenuKart, useDonem } from '../yonetim/components'
 import { useDonemAralik, useRaporOzet } from '../finans/api'
 import { useAcikIstisnaSayisi } from '../istisna/api'
 import { useIptalTalepleri } from '../finans/api'
-import {
-  useAnlasmaTalepleri,
-  useCikisDuzeltTalepleri,
-  useMisafirTalepleri,
-  useOtoparkTalepleri,
-  useUcretTalepleri,
-} from '../sorunlu/api'
+import { useMisafirTalepleri } from '../sorunlu/api'
 import { cikisAramasi } from './cikisLink'
 import { formatTL } from '../../lib/money'
 import {
@@ -528,25 +522,15 @@ function GirisFab({ onClick }: { onClick: () => void }) {
 }
 
 /**
- * Sorunlu olaylar (108, 109, 111, 112, 114): what waits for the Yönetici —
- * Bilet iptali, Otopark ücreti, Misafir / Sabit fiyatlı, Anlaşmalı fiyat,
- * Ücret değişikliği and Çıkış düzenlemesi requests — with how many. Mounted
- * only for the Yönetici, so a Personel's screen never runs these queries.
+ * Sorunlu olaylar: the count is the Onaylar part only (owner 05.12) —
+ * Bilet iptali and Misafir / Sabit fiyat requests. Hareketler (119) wait for
+ * nothing, so they add no number. Mounted only for the Yönetici, so a
+ * Personel's screen never runs these queries.
  */
 function SorunluDugmesi({ onClick }: { onClick: () => void }) {
   const iptal = useIptalTalepleri()
-  const otopark = useOtoparkTalepleri()
   const misafir = useMisafirTalepleri()
-  const anlasma = useAnlasmaTalepleri()
-  const ucret = useUcretTalepleri()
-  const duzelt = useCikisDuzeltTalepleri()
-  const adet =
-    (iptal.data?.length ?? 0) +
-    (otopark.data?.length ?? 0) +
-    (misafir.data?.length ?? 0) +
-    (anlasma.data?.length ?? 0) +
-    (ucret.data?.length ?? 0) +
-    (duzelt.data?.length ?? 0)
+  const adet = (iptal.data?.length ?? 0) + (misafir.data?.length ?? 0)
   return (
     <button
       type="button"

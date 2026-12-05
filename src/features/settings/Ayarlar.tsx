@@ -14,7 +14,10 @@ import { IconAy, IconGunes, IconIleri, IconZil } from '../../components/ui/icons
 /**
  * The Yönetici's switches. No VARDIYA_KAPATMA: since 085 no screen files a
  * shift-close request, so it is never sent (owner, 30.11). The label stays in
- * BILDIRIM_ETIKET so an old row still reads right.
+ * BILDIRIM_ETIKET so an old row still reads right. Since 119 (owner 05.12)
+ * Otopark ücreti, Anlaşmalı fiyat, Ücret and Çıkışı düzelt requests are no
+ * longer sent either: those changes apply at once (UCRET_DEGISIKLIGI,
+ * ANLASMA, CIKIS_DUZELTILDI tell the Yönetici).
  */
 const TERCIH_TURLERI: BildirimTur[] = [
   'YENI_UYELIK',
@@ -23,11 +26,7 @@ const TERCIH_TURLERI: BildirimTur[] = [
   'ONAY_BEKLIYOR',
   'UCRET_DEGISIKLIGI',
   'BILET_IPTAL_TALEBI',
-  'OTOPARK_TALEBI',
   'MISAFIR_TALEBI',
-  'ANLASMA_TALEBI',
-  'UCRET_TALEBI',
-  'CIKIS_DUZELT_TALEBI',
   'BILET_IPTAL',
   'ABONMAN_BITIYOR',
   'YENI_ABONMAN',

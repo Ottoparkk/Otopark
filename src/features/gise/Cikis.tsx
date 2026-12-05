@@ -73,7 +73,8 @@ import {
   type OdemeYontemi,
   type UcretsizSebep,
 } from '../../lib/types'
-import { kapaliBiletIslemYapabilir, onayDurumu, uzunKalan, zatenKapandi } from '../../lib/bilet'
+import { DegisimKutusu } from './DegisimKutusu'
+import { degisimVar, kapaliBiletIslemYapabilir, onayDurumu, uzunKalan, zatenKapandi } from '../../lib/bilet'
 import { ICERIDE_SAYFA, grupluSirala, icerideGorunen } from './iceride'
 import { useVardiyaOzetim } from '../vardiya/api'
 import { ucretsizEtiket } from '../../lib/ucretsiz'
@@ -456,6 +457,7 @@ export function AracListesi({
                     yerKod={b.park_yeri_id ? (yerKodlari[b.park_yeri_id] ?? null) : null}
                     uzunKalanSaat={ayarlar?.terk_esik_saat}
                     fisIste={fisIste.has(b.id)}
+                    degisim={yonetici && Boolean(b.degisim)}
                     onClick={() => onSec(b)}
                   />
                 ))}
@@ -518,6 +520,7 @@ export function AracListesi({
                     adlar={adlar}
                     onay={yonetici ? onayDurumu(b) : null}
                     islem={kapaliBiletIslemYapabilir(b, yonetici, vardiyaOzet?.vardiya_id)}
+                    degisim={yonetici && degisimVar(b)}
                     // A closed ticket cannot be collected again — this opens the
                     // record instead of the payment screen.
                     onClick={() => navigate(`/gise/bilet/${b.id}`)}
@@ -986,8 +989,10 @@ export function Tahsilat({
           )}
         </BrandPanel>
 
-        {/* 112 (owner 03.12): Personel's Değiştir fee waits for the Yönetici;
-            an approved one is the whole fee, with Kaldır. */}
+        {/* 119 (owner 05.12): what was changed / waits, under the price. */}
+        {yonetici && tam && <DegisimKutusu bilet={tam} />}
+
+        {/* 112: an elle fee is the whole fee, with Kaldır. */}
         {tam && !kapandi && <UcretIstegi bilet={tam} />}
 
         {/* 109 (owner 02.12): right under the amount. Not on a card's exit. */}

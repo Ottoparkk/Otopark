@@ -29,7 +29,6 @@ import {
 import {
   anlasmaDurumu,
   anlasmaFormBaslangic,
-  anlasmaIstegi,
   anlasmaKaldirilabilir,
   anlasmaSaat,
   anlasmaSaatGecerli,
@@ -46,12 +45,11 @@ import {
   type DegistirTaslak,
   elleUcret,
   istanbulYerel,
-  ucretIstegi,
   yereldenISO,
 } from '../../../src/features/gise/degistir'
 import { ODEME_ETIKET, type Bilet as BiletTipi, type OdemeYontemi, type UcretsizSebep } from '../../../src/lib/types'
 import { kartCikisUyarisi, yeniBiletNotu, type KartCikisi, type KartCikisOnizleme } from '../../../src/features/istisna/cikisSaati'
-import type { BiletKapatSonuc, CikisDuzeltTalebi } from '../../../src/lib/types'
+import type { BiletKapatSonuc } from '../../../src/lib/types'
 import {
   AltBar,
   AltSayfa,
@@ -97,7 +95,6 @@ interface Yuk {
   /** 100: the card's row (card time + fee then); null = no longer valid. */
   kartSatir: KartCikisOnizleme | null
   /** 114: this Personel's Çıkış düzenlemesi waiting for the Yönetici. */
-  dzTalebi: CikisDuzeltTalebi | null
 }
 
 // The extras never block the ticket: a failed name or bay lookup shows less, not nothing.
@@ -121,7 +118,7 @@ async function yukle(s: EkranOzellik['s'], id: string, kart: KartCikisi | null):
   // 114: a closed ticket's Çıkışı düzelt offers the same switches as the main
   // app (the tarife's prices), so the prices load for it too — quietly.
   const kapali = bilet.durum === 'KAPALI'
-  const [ucret, yikamaTarife, buyukYikamaTarife, ticariTarife, vardiyam, fisler, adlar, dzTalebi] = await Promise.all([
+  const [ucret, yikamaTarife, buyukYikamaTarife, ticariTarife, vardiyam, fisler, adlar] = await Promise.all([
     acik ? (kart ? Promise.resolve(kartSatir ? kartSatir.ucret_kurus : null) : G.ucretOnizle(s, id)) : Promise.resolve(null),
     acik ? G.yikamaUcreti(s) : kapali ? sessiz(G.yikamaUcreti(s), null) : Promise.resolve(null),
     // 113: a failed lookup only hides the Büyük oto yıkama switch.
@@ -131,10 +128,8 @@ async function yukle(s: EkranOzellik['s'], id: string, kart: KartCikisi | null):
     acik ? Promise.resolve(null) : G.vardiyamId(s),
     sessiz(G.fisBasimlari(s, id), []),
     sessiz(G.adlar(s), new Map<string, string>()),
-    // 114: a failed lookup only hides the waiting-request box.
-    bilet.durum === 'KAPALI' ? sessiz(G.cikisDuzeltTalebi(s, id), null) : Promise.resolve(null),
   ])
-  return { bilet, ucret, yikamaTarife, buyukYikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir, dzTalebi }
+  return { bilet, ucret, yikamaTarife, buyukYikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir }
 }
 
 type Acik =
@@ -272,7 +267,7 @@ export function Bilet({
       </>,
     )
   }
-  const { bilet: b, ucret, yikamaTarife, buyukYikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir, dzTalebi } = y.veri
+  const { bilet: b, ucret, yikamaTarife, buyukYikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir } = y.veri
   const kartUyari = kartSatir
     ? kartCikisUyarisi(kartSatir, {
         saat: formatSaat,
@@ -337,8 +332,8 @@ export function Bilet({
         const g = taslak.girisYerel
         setBas((x) => (x ? { ...x, girisYerel: g } : x))
       }
-      // 112 (owner 03.12): the fee is a request the Yönetici approves (the
-      // server applies a Yönetici's at once) — never a local override here.
+      // 112 / 119: the server applies the fee at once (the Yönetici can undo
+      // it in Hareketler) — never a local override here.
       if (d.ucretKurus !== null) await G.ucretIste(s, b.id, d.ucretKurus, d.sebep || '')
     })
   }
@@ -519,8 +514,8 @@ export function Bilet({
     if (dzOnay && dzOn) {
       return (
         <Onay
-          baslik="Yönetici onayına gönderilsin mi?"
-          onayMetni="Onaya gönder"
+          baslik="Çıkış düzeltilsin mi?"
+          onayMetni="Düzelt"
           hata={hata}
           mesgul={mesgul}
           onVazgec={() => {
@@ -530,15 +525,10 @@ export function Bilet({
           onOnay={() => {
             if (girdi.hata !== null) return
             const g = { ucretKurus: girdi.ucretKurus, cikisISO: girdi.cikisISO }
-            let durum: 'UYGULANDI' | 'BEKLIYOR' = 'BEKLIYOR'
+            // 119: applies at once for everyone — then the exit fiş, as before.
             is(
-              () =>
-                G.cikisDuzelt(s, b.id, { ...dz, yontem: paraVar ? dz.yontem : null }, g).then((d) => {
-                  durum = d
-                }),
-              // 114: a request changes nothing yet — back to the ticket; an
-              // applied one goes to the exit fiş as before.
-              () => (durum === 'UYGULANDI' ? git({ ekran: 'cfis', biletId: b.id }) : bitir()),
+              () => G.cikisDuzelt(s, b.id, { ...dz, yontem: paraVar ? dz.yontem : null }, g),
+              () => git({ ekran: 'cfis', biletId: b.id }),
             )
           }}
         >
@@ -548,14 +538,14 @@ export function Bilet({
             {paraVar && dz.yontem ? ` · ${ODEME_ETIKET[dz.yontem]}` : ''}
           </p>
           {girdi.hata === null && girdi.cikisISO && <p>Çıkış {formatTam(girdi.cikisISO)}</p>}
-          <p>Onaylanana kadar bilet aynı kalır.</p>
+          <p>Eski ödeme karşı kayıtla düşer.</p>
         </Onay>
       )
     }
     return (
       <div class="panel">
         <p class="panel-baslik">Çıkışı düzelt</p>
-        <p class="bilgi">Değişiklik Yönetici onayına gider. Onaylanana kadar bilet aynı kalır.</p>
+        <p class="bilgi">Hizmet, ödeme, ücret ya da çıkış saati.</p>
         {yVar && (
           <label class="kart anahtar-satir">
             <span class="esnek">
@@ -635,7 +625,7 @@ export function Bilet({
         <Hata metin={dzOnHata || hata} />
         {eksik && eksik !== 'Tutar hesaplanıyor.' && !hata && <p class="kucuk">{eksik}</p>}
         <Dugme
-          metin="Onaya gönder"
+          metin="Düzelt"
           buyuk
           devreDisi={Boolean(eksik) || Boolean(dzOnHata) || !dzOn}
           onBas={() => {
@@ -738,7 +728,7 @@ export function Bilet({
             />
             {alanHatasi('ucret') || (
               <span class="alan-ipucu">
-                Hesaplanan ücret {formatTL(ucret || 0)}. Yönetici onayına gider.
+                Hesaplanan ücret {formatTL(ucret || 0)}.
                 {b.indirim_kurus > 0 ? ` Kullanılan puan (−${formatTL(b.indirim_kurus)}) bundan ayrıca düşülür.` : ''}
               </span>
             )}
@@ -946,29 +936,9 @@ export function Bilet({
         {biletKarti()}
         {/* Owner 29.11: at the bottom, under the card — beside the fiş button it was easy to tap by mistake. */}
         {/* 095: "Çıkışı düzelt" above it — the main app's order. */}
-        {acik === null && (duzeltilebilir || geriAlma || dzTalebi) && (
+        {acik === null && (duzeltilebilir || geriAlma) && (
           <div class="alt-bolum">
-            {/* 114: the waiting request; a Personel can't ask twice. */}
-            {dzTalebi && (
-              <Kart ton="uyari">
-                <p>
-                  <b>Çıkış düzenlemesi istendi · Onay bekliyor</b>
-                </p>
-                {(dzTalebi.cikis_at || dzTalebi.yeni_ucret_kurus != null) && (
-                  <p>
-                    {[
-                      dzTalebi.cikis_at ? `Çıkış ${formatTam(dzTalebi.cikis_at)}` : null,
-                      dzTalebi.yeni_ucret_kurus != null ? `Ücret ${formatTL(dzTalebi.yeni_ucret_kurus)}` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                )}
-                <p>{dzTalebi.sebep}</p>
-                <Dugme metin="İsteği geri al" ikincil mesgul={mesgul} onBas={() => is(() => G.cikisDuzeltGeriAl(s, dzTalebi.id))} />
-              </Kart>
-            )}
-            {duzeltilebilir && !dzTalebi && <Dugme metin="Çıkışı düzelt" yumusak onBas={duzeltAc} />}
+            {duzeltilebilir && <Dugme metin="Çıkışı düzelt" yumusak onBas={duzeltAc} />}
             {geriAlma && <Dugme metin="Araç çıkmadı" yumusak onBas={() => ac('geriAl')} />}
           </div>
         )}
@@ -1000,8 +970,6 @@ export function Bilet({
   const panelAcik = acik !== null && acik !== 'tahsil'
   const iptalBekliyor = Boolean(b.iptal_talebi_at)
   const kartGecersiz = kart !== null && !kartSatir
-  const anlasmaIstek = anlasmaIstegi(b)
-  const ucretIstek = ucretIstegi(b) // 112
   const elle = elleUcret(b)
   const anlasmaSuresi =
     b.anlasma_kurus != null && b.anlasma_bitis
@@ -1017,7 +985,7 @@ export function Bilet({
   /**
    * 080/111: the main app's deal block — price · length, the bar (green,
    * orange once over), time left and the end; tap to change. Kaldır below
-   * it (not on Peşin süre); a Personel's waiting deal under it.
+   * it (not on Peşin süre).
    */
   function anlasmaBlogu() {
     if (b.anlasma_kurus == null || !b.anlasma_bitis) return null
@@ -1027,7 +995,6 @@ export function Bilet({
         <button
           type="button"
           class={d.doldu ? 'anlasma-blok doldu' : 'anlasma-blok'}
-          disabled={Boolean(anlasmaIstek)}
           onClick={anlasmaAc}
         >
           <span class="anlasma-baslik">
@@ -1047,19 +1014,6 @@ export function Bilet({
         </button>
         {anlasmaKaldirilabilir(b) && <Dugme metin="Anlaşmayı kaldır" ikincil onBas={() => ac('anlasmaKaldir')} />}
       </>
-    )
-  }
-  function anlasmaIstekKutusu() {
-    if (!anlasmaIstek) return null
-    return (
-      <div class="anlasma-istek">
-        <p>
-          <b>
-            Anlaşma {formatTL(anlasmaIstek.kurus)} · {anlasmaSureEtiketi(anlasmaIstek.saat)} istendi · Onay bekliyor
-          </b>
-        </p>
-        <Dugme metin="İsteği geri al" ikincil mesgul={mesgul} onBas={() => is(() => G.anlasmaGeriAl(s, b.id))} />
-      </div>
     )
   }
   function cikisSor(sadece: boolean) {
@@ -1127,21 +1081,12 @@ export function Bilet({
           </p>
         )}
       </div>
-      {/* 112: Değiştir's fee waits for the Yönetici; an approved one is the
-          whole fee, with Kaldır — as on the main app's Tahsilat. */}
-      {ucretIstek && (
-        <Kart ton="uyari">
-          <p>
-            <b>Ücret {formatTL(ucretIstek.kurus)} istendi · Onay bekliyor</b>
-          </p>
-          {ucretIstek.sebep && <p>{ucretIstek.sebep}</p>}
-          <Dugme metin="İsteği geri al" ikincil mesgul={mesgul} onBas={() => is(() => G.ucretGeriAl(s, b.id))} />
-        </Kart>
-      )}
+      {/* 112: an elle fee is the whole fee, with Kaldır — as on the main
+          app's Tahsilat. */}
       {elle && !panelAcik && (
         <Kart ton="marka">
           <p>
-            <b>Elle ücret {formatTL(elle.kurus)} · Yönetici onayladı</b>
+            <b>Elle ücret {formatTL(elle.kurus)}</b>
           </p>
           {elle.sebep && <p>{elle.sebep}</p>}
           <Dugme metin="Kaldır" ikincil onBas={() => ac('ucretKaldir')} />
@@ -1214,12 +1159,9 @@ export function Bilet({
           {anlasmaSaatGecerli(anlasmaSaati) && (
             <p class="bilgi">Girişten sayılır · Bitiş: {bitisMetni(new Date(Date.parse(b.giris_at) + anlasmaSaati * 3_600_000))}</p>
           )}
-          <p class="bilgi">
-            {b.anlasma_kurus != null ? 'Onaylanana kadar şimdiki anlaşma geçerli.' : 'Onaylanana kadar tam ücret geçerli.'}
-          </p>
           <Hata metin={hata} />
           <Dugme
-            metin="Onaya gönder"
+            metin="Kaydet"
             mesgul={mesgul}
             buyuk
             onBas={() => {
@@ -1253,17 +1195,15 @@ export function Bilet({
             !otoparkKapali &&
             (b.anlasma_kurus != null ? (
               anlasmaBlogu()
-            ) : anlasmaIstek ? null : (
+            ) : (
               <button type="button" class="anahtar" onClick={anlasmaAc}>
                 <span>Anlaşmalı fiyat</span>
                 <strong>Ekle</strong>
               </button>
             ))}
-          {!b.abonman_id && !misafir && !otoparkKapali && anlasmaIstekKutusu()}
           {/* 108 (owner 02.12): Otopark is a switch on Normal and Sabit ücretli
-              tickets; it turns off only while a wash is on. A Personel's off
-              waits for the Yönetici ("Onay bekliyor"); tapping it again
-              withdraws the request. */}
+              tickets; it turns off only while a wash is on. 119: off applies
+              at once; the Yönetici can undo it in Sorunlu olaylar. */}
           {b.anlasma_kurus == null && otoparkD !== 'YOK' && (
             <>
               <HizmetAnahtari
@@ -1278,7 +1218,6 @@ export function Bilet({
                         ? '—'
                         : formatTL(otopark)
                 }
-                rozet={otoparkD === 'BEKLIYOR' ? <Cip metin="Onay bekliyor" ton="uyari" /> : null}
                 devreDisi={mesgul || otoparkD === 'KILITLI'}
                 onBas={() => {
                   setOverride(null)

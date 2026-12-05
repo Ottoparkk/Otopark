@@ -109,6 +109,8 @@ export type BildirimTur =
   | 'CIKIS_DUZELT_KARAR'
   // 115: the Yönetici's answer on a new abonman, to the Personel who added it.
   | 'ABONMAN_KARAR'
+  // 119: the Yönetici undid your change (Hareketler), to whoever made it.
+  | 'HAREKET_GERI'
 
 /** 065: why a car left free. Labels: src/lib/ucretsiz.ts. */
 export type UcretsizSebep = 'FIYAT_SORDU' | 'POLIS' | 'ACIL' | 'PERSONEL' | 'DIGER'
@@ -274,6 +276,8 @@ export const BILDIRIM_ETIKET: Record<BildirimTur, string> = {
   CIKIS_DUZELT_KARAR: 'Çıkış düzenlemesi kararı',
   // 115: a new abonman approved or rejected.
   ABONMAN_KARAR: 'Abonman kararı',
+  // 119: a change undone in Sorunlu olaylar › Hareketler.
+  HAREKET_GERI: 'Değişiklik geri alındı',
 }
 
 /* ------------------------------------------------------------------- rows */
@@ -786,6 +790,9 @@ export interface AcikBilet {
   /** 077 — the single-gate bridge last saw this car moving inside the yard.
    *  Optional: absent until 077 has run. */
   iceride_goruldu_at?: string | null
+  /** 119 — the fee was changed (Otopark ücreti off, anlaşma, elle ücret):
+   *  the Yönetici's "Değişim" chip. Optional: absent until 119 has run. */
+  degisim?: boolean
 }
 
 export interface GunlukOzet {
