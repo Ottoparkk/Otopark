@@ -8,7 +8,8 @@ import * as I from '../terminal/src/istisnaIslem.ts'
 import * as A from '../terminal/src/abonmanIslem.ts'
 import { cikisFisiBas } from '../terminal/src/fisIslem.ts'
 import { girisFisi, cikisFisi, sureMetni } from '../src/features/fis/fisIcerik.ts'
-import { fisTahminSecenekleri, parcala } from '../src/features/fis/fisSecenek.ts'
+import { fisTahminSecenekleri, parcala, onTahsilSecenekleri } from '../src/features/fis/fisSecenek.ts'
+import { onTahsilOnceden } from '../src/lib/bilet.ts'
 import { kademeAraliklari } from '../src/features/finans/kademe.ts'
 import { formatTL } from '../src/lib/money.ts'
 import { formatSaat, formatTam } from '../src/lib/dates.ts'
@@ -194,6 +195,36 @@ const PLAKA = { normalizePlaka, plakaGecerli }
   esit('ücret isteği sebepsiz', await hata(G.ucretIste(s, ID, 100, ' ')), 'Sebep yazın.')
   esit('ücret isteği eksi', await hata(G.ucretIste(s, ID, -1, 'x')), 'Geçerli bir ücret yazın.')
   esit('sebepsiz çağrı yok', s.kayit.length, 0)
+}
+// 122 (owner 05.12): Tahsilat al — the same RPC and arguments as the main
+// app (useOnTahsil): a range (minutes) or a typed price, never both.
+{
+  const s = sahte({ 'rpc:bilet_on_tahsil': 45000 })
+  esit('tahsilat al aralık', await G.onTahsil(s, ID, 120, null, 'NAKIT'), 45000)
+  await G.onTahsil(s, ID, null, 12345, 'HAVALE')
+  esit('tahsilat al çağrıları', s.kayit, [
+    ['rpc:bilet_on_tahsil', { p_bilet_id: ID, p_dakika: 120, p_kurus: null, p_yontem: 'NAKIT' }],
+    ['rpc:bilet_on_tahsil', { p_bilet_id: ID, p_dakika: null, p_kurus: 12345, p_yontem: 'HAVALE' }],
+  ])
+}
+// 122: the ranges come from the ticket's own tariff and are priced by
+// on_tahsil_fiyatlari (Sabit ücretli and deal tickets too); a range not above
+// what Peşin / points already paid is left out.
+{
+  const OY = { fisTahminSecenekleri, kademeAraliklari, sureMetni, parcala, onTahsilSecenekleri, onTahsilOnceden }
+  const s = sahte({
+    'sec:tarifeler': [{ id: 'T1', tur: 'KADEMELI', kademeler: [{ dakika: 120, kurus: 20000 }, { dakika: 240, kurus: 30000 }] }],
+    'rpc:on_tahsil_fiyatlari': [{ dakika: 120, kurus: 35000 }, { dakika: 240, kurus: 45000 }],
+  })
+  const l = await G.onTahsilAraliklari(s, { id: ID, tarife_id: 'T1', pesin_kurus: 35000, indirim_kurus: 0 }, OY)
+  esit('tahsilat al aralıklar', l.map((x) => [x.dakika, x.kurus]), [[240, 45000]])
+  esit('tahsilat al aralık çağrıları', s.kayit, [
+    ['sec:tarifeler', 'select=id,tur,kademeler&id=eq.T1'],
+    ['rpc:on_tahsil_fiyatlari', { p_bilet_id: ID, p_dakikalar: [120, 240] }],
+  ])
+  const t = sahte()
+  esit('tarifesiz bilet', await G.onTahsilAraliklari(t, { id: ID, tarife_id: null }, OY), [])
+  esit('tarifesiz çağrı yok', t.kayit.length, 0)
 }
 // 110 (owner 02.12): süre aşımı kalktı — the terminal neither previews nor
 // decides it (the server no longer lets anyone call those RPCs).

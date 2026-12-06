@@ -16,6 +16,8 @@ import { Istisnalar } from './ekranlar/Istisnalar'
 import { Abonman, AbonmanDetay } from './ekranlar/Abonman'
 import { Profil } from './ekranlar/Profil'
 import { Bildirimler } from './ekranlar/Bildirimler'
+import { KasaSayimi } from './ekranlar/KasaSayimi'
+import { Rapor, SayimDuzelt } from './ekranlar/Rapor'
 import { temaOku, temaUygula } from './tema'
 import { Sekmeler } from './parcalar'
 import './stil.css'
@@ -119,9 +121,15 @@ function Uygulama() {
   if (yol.ekran === 'pin') return <Pin key={sunucu.oturum()?.user_id ?? 'yok'} {...o} />
 
   // Signed in: the screen plus the main app's bottom tabs (Personel: Gişe,
-  // Abonman, Profil). Every other screen hangs off Gişe, as in the app.
+  // Rapor, Abonman, Profil). Every other screen hangs off Gişe, as in the app.
   const sekme =
-    yol.ekran === 'abonman' || yol.ekran === 'abonmanDetay' ? 'abonman' : yol.ekran === 'profil' || yol.ekran === 'bildirimler' ? 'profil' : 'gise'
+    yol.ekran === 'abonman' || yol.ekran === 'abonmanDetay'
+      ? 'abonman'
+      : yol.ekran === 'profil' || yol.ekran === 'bildirimler'
+        ? 'profil'
+        : yol.ekran === 'rapor' || yol.ekran === 'sayimDuzelt'
+          ? 'rapor'
+          : 'gise'
   return (
     <div class="kabuk">
       <Ekranlar yol={yol} o={o} />
@@ -152,6 +160,12 @@ function Ekranlar({ yol, o }: { yol: Yol; o: EkranOzellik }) {
       return <Profil {...o} />
     case 'bildirimler':
       return <Bildirimler {...o} />
+    case 'kasaSayimi':
+      return <KasaSayimi {...o} />
+    case 'rapor':
+      return <Rapor {...o} gun={yol.gun} />
+    case 'sayimDuzelt':
+      return <SayimDuzelt key={yol.id} {...o} id={yol.id} gun={yol.gun} />
     default:
       return <Gise {...o} />
   }

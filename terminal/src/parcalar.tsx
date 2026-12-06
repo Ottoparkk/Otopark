@@ -21,6 +21,7 @@ export function Dugme({
   devreDisi = false,
   buyuk = false,
   sari = false,
+  simge,
 }: {
   metin: string
   onBas: () => void
@@ -31,10 +32,13 @@ export function Dugme({
   buyuk?: boolean
   /** Misafir yellow (owner 03.12: the "Sabit fiyatlı veya misafir" button). */
   sari?: boolean
+  /** An icon before the text (owner 05.12: the Tahsilat bar). */
+  simge?: ComponentChildren
 }) {
   const sinif = ['dugme', sari ? 'dugme-sari' : yumusak ? 'dugme-yumusak' : ikincil ? 'dugme-ikincil' : 'dugme-ana', buyuk ? 'dugme-buyuk' : ''].join(' ')
   return (
     <button type="button" class={sinif} disabled={mesgul || devreDisi} onClick={onBas}>
+      {!mesgul && simge ? <span class="dugme-simge">{simge}</span> : null}
       {mesgul ? 'Bekleyin…' : metin}
     </button>
   )
@@ -93,9 +97,9 @@ export function Ekran({ baslik, children, ust }: { baslik: string; children: Com
 
 /* ---- Whole terminal (owner 28.11): parts for the Personel screens ---------- */
 
-/** Bottom tab bar, like the main app's for a Personel: Gişe, Abonman, Profil. */
-export function Sekmeler({ etkin, git }: { etkin: 'gise' | 'abonman' | 'profil' | null; git: (y: Yol) => void }) {
-  const s = (ad: 'gise' | 'abonman' | 'profil', metin: string) => (
+/** Bottom tab bar, like the main app's for a Personel: Gişe, Rapor, Abonman, Profil. */
+export function Sekmeler({ etkin, git }: { etkin: 'gise' | 'rapor' | 'abonman' | 'profil' | null; git: (y: Yol) => void }) {
+  const s = (ad: 'gise' | 'rapor' | 'abonman' | 'profil', metin: string) => (
     <button type="button" class={etkin === ad ? 'sekme etkin' : 'sekme'} onClick={() => git({ ekran: ad })}>
       {metin}
     </button>
@@ -103,6 +107,7 @@ export function Sekmeler({ etkin, git }: { etkin: 'gise' | 'abonman' | 'profil' 
   return (
     <nav class="sekmeler">
       {s('gise', 'Gişe')}
+      {s('rapor', 'Rapor')}
       {s('abonman', 'Abonman')}
       {s('profil', 'Profil')}
     </nav>

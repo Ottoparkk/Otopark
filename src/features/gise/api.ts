@@ -1156,6 +1156,42 @@ export function useBiletKapat() {
   })
 }
 
+/**
+ * "Tahsilat al" (122, owner 05.12): the final fee paid upfront while the car
+ * stays inside — a Giriş fişi range (`dakika`, priced by the server) or a
+ * typed price (`kurus`). The payment waits in Onay as "Tahsilat alındı";
+ * the exit then asks nothing more. Returns the amount taken.
+ */
+export function useOnTahsil() {
+  const invalidate = useGiseInvalidate()
+  const qc = useQueryClient()
+  return useMutation({
+    retry: false,
+    mutationFn: async (v: {
+      bilet_id: string
+      dakika: number | null
+      kurus: number | null
+      yontem: OdemeYontemi
+    }): Promise<number> => {
+      const { data, error } = await supabase.rpc('bilet_on_tahsil', {
+        p_bilet_id: v.bilet_id,
+        p_dakika: v.dakika,
+        p_kurus: v.kurus,
+        p_yontem: v.yontem,
+      })
+      if (error) throw error
+      return data as number
+    },
+    onSuccess: (_d, v) => {
+      invalidate()
+      void qc.invalidateQueries({ queryKey: ['bilet', v.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['ucret', v.bilet_id] })
+      void qc.invalidateQueries({ queryKey: ['onay'] })
+      void qc.invalidateQueries({ queryKey: ['onay_ozet'] })
+    },
+  })
+}
+
 export function useBiletIptal() {
   const invalidate = useGiseInvalidate()
   const qc = useQueryClient()

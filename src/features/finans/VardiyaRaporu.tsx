@@ -20,7 +20,7 @@ import {
   kisaTL,
 } from './raporParcalari'
 import { formatTL } from '../../lib/money'
-import { istanbulGun } from '../../lib/dates'
+import { vardiyaRaporGunu } from '../rapor/gun'
 import { sureMetni } from '../../lib/sure'
 
 const KAPANIS: Record<string, string> = {
@@ -79,7 +79,9 @@ export default function VardiyaRaporu() {
     <div className="pb-8">
       <ScreenHeader
         title={vardiyaEtiketi(v.acilis_at, v.kapanis_at, { kisa: true })}
-        back={ilkSayfa ? `/vardiya/gun/${istanbulGun(new Date(v.acilis_at))}` : true}
+        // The 21:00 day the shift ended in (an open one: today), not its
+        // opening calendar date (a shift closed after 21:00 is the next day).
+        back={ilkSayfa ? `/vardiya/gun/${vardiyaRaporGunu(v.kapanis_at, new Date())}` : true}
       />
 
       <div className="space-y-4 px-5">

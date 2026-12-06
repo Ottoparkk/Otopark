@@ -145,6 +145,8 @@ export function useVardiyaKapat() {
       void qc.invalidateQueries({ queryKey: ['vardiyalarim'] })
       // 085: closing opens the next shift at once, so the open row changes.
       void qc.invalidateQueries({ queryKey: ['acik_vardiya'] })
+      // 123: a Yönetici's close also writes the day's count (Rapor).
+      void qc.invalidateQueries({ queryKey: ['rapor_gunu'] })
     },
   })
 }

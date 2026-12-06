@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { Bilet } from '../../lib/types'
+import { useIptalTalepleri } from '../finans/api'
+import { useKasaSayimTalepleri } from '../rapor/api'
 import type { Hareket } from './hareketler'
 
 /**
@@ -26,6 +28,18 @@ export function useMisafirTalepleri(enabled = true) {
       return (data ?? []) as Bilet[]
     },
   })
+}
+
+/**
+ * Everything waiting in Sorunlu olaylar › Onaylar: Bilet iptali, Misafir &
+ * Sabit fiyat and Kasa sayımı. The Onaylar chip and Gişe's button read this,
+ * so the two numbers cannot drift. Yönetici screens only.
+ */
+export function useOnayBekleyenSayisi(): number {
+  const iptal = useIptalTalepleri()
+  const misafir = useMisafirTalepleri()
+  const kasa = useKasaSayimTalepleri()
+  return (iptal.data?.length ?? 0) + (misafir.data?.length ?? 0) + (kasa.data?.length ?? 0)
 }
 
 /** The photos (and plate) of the tickets behind decided requests. */

@@ -111,6 +111,12 @@ export type BildirimTur =
   | 'ABONMAN_KARAR'
   // 119: the Yönetici undid your change (Hareketler), to whoever made it.
   | 'HAREKET_GERI'
+  // 123: a Personel's kasa sayımı or its correction waits for approval.
+  // Yönetici-only.
+  | 'KASA_SAYIM'
+  // 123: the Yönetici's answer on a count or correction (or one that was
+  // dropped), to the Personel who made it. No fark in it.
+  | 'KASA_SAYIM_KARAR'
 
 /** 065: why a car left free. Labels: src/lib/ucretsiz.ts. */
 export type UcretsizSebep = 'FIYAT_SORDU' | 'POLIS' | 'ACIL' | 'PERSONEL' | 'DIGER'
@@ -278,6 +284,9 @@ export const BILDIRIM_ETIKET: Record<BildirimTur, string> = {
   ABONMAN_KARAR: 'Abonman kararı',
   // 119: a change undone in Sorunlu olaylar › Hareketler.
   HAREKET_GERI: 'Değişiklik geri alındı',
+  // 123: a Personel's count or correction, and the answer.
+  KASA_SAYIM: 'Kasa sayımı',
+  KASA_SAYIM_KARAR: 'Kasa sayımı kararı',
 }
 
 /* ------------------------------------------------------------------- rows */
@@ -521,6 +530,8 @@ export interface Bilet {
   /** 094: money taken while the car is inside (fixed fee); goes to Onay, never closes the ticket. */
   pesin_kurus?: number | null
   pesin_yontem?: OdemeYontemi | null
+  /** 122: the Peşin came from "Tahsilat al" — the final fee, paid upfront ("Tahsilat alındı"). */
+  on_tahsil?: boolean
   /** 094: print the Ticari araç line on the fiş (the price counts either way). */
   ticari_fiste?: boolean
   /** 082: past the first tier — 'TAM' full tariff price approved, 'ILK' first tier kept; null = not decided. */
@@ -793,6 +804,9 @@ export interface AcikBilet {
   /** 119 — the fee was changed (Otopark ücreti off, anlaşma, elle ücret):
    *  the Yönetici's "Değişim" chip. Optional: absent until 119 has run. */
   degisim?: boolean
+  /** 122 — "Tahsilat al": the final fee was paid upfront (the "Tahsilat
+   *  alındı" chip). Optional: absent until 122 has run. */
+  on_tahsil?: boolean
 }
 
 export interface GunlukOzet {

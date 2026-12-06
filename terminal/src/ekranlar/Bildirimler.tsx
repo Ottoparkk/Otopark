@@ -37,6 +37,8 @@ const TON: Record<BildirimTur, Ton> = {
   CIKIS_DUZELT_KARAR: 'marka',
   ABONMAN_KARAR: 'marka',
   HAREKET_GERI: 'uyari',
+  KASA_SAYIM: 'uyari',
+  KASA_SAYIM_KARAR: 'marka',
   ODEME_BEKLIYOR: 'uyari',
   KAMERA_GERI_ACILDI: 'uyari',
   CIKIS_DUZELTILDI: 'uyari',

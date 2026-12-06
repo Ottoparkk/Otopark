@@ -8,6 +8,11 @@ import type { AcikBilet, Bilet, BiletKapatSonuc, CikisDuzeltTalebi, GunlukOzet, 
 import type { DuzeltOnizleme, DuzeltSecimi } from '../../src/features/gise/duzelt'
 import type { normalizePlaka, plakaGecerli } from '../../src/lib/plaka'
 import type { Sunucu } from './sunucu'
+import type { Tarife } from '../../src/lib/types'
+import type { fisTahminSecenekleri, parcala, onTahsilSecenekleri } from '../../src/features/fis/fisSecenek'
+import type { kademeAraliklari } from '../../src/features/finans/kademe'
+import type { sureMetni } from '../../src/features/fis/fisIcerik'
+import type { onTahsilOnceden } from '../../src/lib/bilet'
 
 export interface PlakaAraclari {
   normalizePlaka: typeof normalizePlaka
@@ -342,6 +347,62 @@ export async function ucretGeriAl(s: Sunucu, id: string): Promise<void> {
 }
 
 /** 112: removing an approved fee needs no approval. */
+/**
+ * 122 Tahsilat al (owner 05.12): the final fee paid now — a Giriş fişi range
+ * (minutes) or a typed price, never both; the server prices the range and
+ * returns the amount (main app useOnTahsil).
+ */
+export async function onTahsil(
+  s: Sunucu,
+  id: string,
+  dakika: number | null,
+  kurus: number | null,
+  yontem: OdemeYontemi,
+): Promise<number> {
+  return s.rpc<number>('bilet_on_tahsil', { p_bilet_id: id, p_dakika: dakika, p_kurus: kurus, p_yontem: yontem })
+}
+
+/** Helpers passed in (Node checks cannot follow the app's value imports). */
+export interface OnTahsilYardimcilari {
+  fisTahminSecenekleri: typeof fisTahminSecenekleri
+  kademeAraliklari: typeof kademeAraliklari
+  sureMetni: typeof sureMetni
+  parcala: typeof parcala
+  onTahsilSecenekleri: typeof onTahsilSecenekleri
+  onTahsilOnceden: typeof onTahsilOnceden
+}
+
+/**
+ * 122 Tahsilat al's ranges (main app OnTahsilPenceresi): the ticket's own
+ * tariff bands, priced by the server (`on_tahsil_fiyatlari`: tariff + wash +
+ * Büyük araç, whatever deal or fixed price the ticket has). A range not
+ * above what Peşin / points already paid is left out.
+ */
+export async function onTahsilAraliklari(
+  s: Sunucu,
+  b: { id: string; tarife_id: string | null; pesin_kurus?: number | null; indirim_kurus?: number | null },
+  y: OnTahsilYardimcilari,
+): Promise<{ dakika: number; etiket: string; kurus: number }[]> {
+  if (!b.tarife_id) return []
+  const tarifeler = await s.sec<Pick<Tarife, 'id' | 'tur' | 'kademeler'>>(
+    'tarifeler',
+    `select=id,tur,kademeler&id=eq.${b.tarife_id}`,
+  )
+  const secenekler = y.fisTahminSecenekleri(tarifeler[0], { araliklar: y.kademeAraliklari, sure: y.sureMetni })
+  const fiyatlar: { dakika: number; kurus: number }[] = []
+  for (const parca of y.parcala(
+    secenekler.map((x) => x.dakika),
+    12,
+  )) {
+    const satirlar = await s.rpc<{ dakika: number; kurus: number }[]>('on_tahsil_fiyatlari', {
+      p_bilet_id: b.id,
+      p_dakikalar: parca,
+    })
+    for (const r of satirlar) fiyatlar.push(r)
+  }
+  return y.onTahsilSecenekleri(secenekler, fiyatlar, y.onTahsilOnceden(b))
+}
+
 export async function ucretKaldir(s: Sunucu, id: string): Promise<void> {
   await s.rpc('bilet_ucret_kaldir', { p_bilet_id: id })
 }

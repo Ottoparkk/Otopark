@@ -277,7 +277,9 @@ export function elleUcret(b: {
   abonman_id?: string | null
   ucret_elle_kurus?: number | null
   ucret_elle_sebep?: string | null
+  on_tahsil?: boolean | null
 }): { kurus: number; sebep: string } | null {
-  if (b.durum !== 'ACIK' || b.abonman_id || b.ucret_elle_kurus == null) return null
+  // 122: a Tahsilat al fee is no box with Kaldır (the server refuses it).
+  if (b.durum !== 'ACIK' || b.abonman_id || b.ucret_elle_kurus == null || b.on_tahsil) return null
   return { kurus: b.ucret_elle_kurus, sebep: b.ucret_elle_sebep ?? '' }
 }

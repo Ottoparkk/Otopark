@@ -42,11 +42,10 @@ export function AppShell() {
     // the same page now. No `end`, so /gise/giris and /gise/cikis keep the
     // tab lit instead of dropping the highlight the moment a mode is picked.
     { to: '/gise', label: 'Gişe', Icon: IconAraba },
-    // 085 (owner, 28.11): shifts run themselves — the PIN hand-over on the
-    // terminal is the shift change — so Personel no longer open or count
-    // anything. Vardiya is the Yönetici's (count, settings, report) —
-    // labelled "Rapor" since it became the daily report (owner 28.11).
-    ...(yonetici ? [{ to: '/vardiya', label: 'Rapor', Icon: IconVardiya }] : []),
+    // Rapor (owner 05.12): the 21:00 day's money and kasa sayımı, for both
+    // roles — Personel see the last 7 days, without onay / beklenen / fark
+    // (rapor_gunu enforces it). Personel order: Gişe, Rapor, Abonman, Profil.
+    { to: '/vardiya', label: 'Rapor', Icon: IconVardiya },
     // 062 (owner, 2026-11-15): Personel follow and collect abonmans, right
     // after Gişe. The Yönetici keeps it in the Yönetim menu (owner's
     // choice), so their row stays at four.

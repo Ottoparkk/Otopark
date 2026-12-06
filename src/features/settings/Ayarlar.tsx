@@ -27,6 +27,7 @@ const TERCIH_TURLERI: BildirimTur[] = [
   'UCRET_DEGISIKLIGI',
   'BILET_IPTAL_TALEBI',
   'MISAFIR_TALEBI',
+  'KASA_SAYIM',
   'BILET_IPTAL',
   'ABONMAN_BITIYOR',
   'YENI_ABONMAN',
@@ -47,14 +48,16 @@ const TERCIH_TURLERI: BildirimTur[] = [
 ]
 
 // Types sent to Personel: unread plates after the bridge's retries (045), a
-// camera exit waiting to be collected (054) and an abonman ending (083, owner
-// 27.11), and the shift-end reminder (085, owner 28.11). Every other type
-// above is Yönetici-only — a Personel switch for those would be a dead control.
+// camera exit waiting to be collected (054), an abonman ending (083, owner
+// 27.11), the shift-end reminder (085, owner 28.11) and the answer on their
+// kasa sayımı (123). Every other type above is Yönetici-only — a Personel
+// switch for those would be a dead control.
 const PERSONEL_TERCIH_TURLERI: BildirimTur[] = [
   'ISTISNA',
   'ODEME_BEKLIYOR',
   'ABONMAN_BITIYOR',
   'VARDIYA_DEGISIM',
+  'KASA_SAYIM_KARAR',
 ]
 
 export default function Ayarlar() {

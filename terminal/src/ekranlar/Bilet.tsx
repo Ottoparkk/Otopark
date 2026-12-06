@@ -12,9 +12,15 @@ import {
   kalanBorc,
   kapaliBiletIslemYapabilir,
   misafirIstegiDurumu,
+  hizmetDegisir,
+  onTahsilOlur,
+  onTahsilOnceden,
   otoparkDurumu,
+  pesinEtiketi,
   sureBitisi,
 } from '../../../src/lib/bilet'
+import { onTahsilSecenekleri } from '../../../src/features/fis/fisSecenek'
+import { Y as FIS_Y } from './Fis'
 import { UCRETSIZ_SEBEPLER, sonradanUcretsizMi, ucretsizEtiket, ucretsizHatasi } from '../../../src/lib/ucretsiz'
 import { otoparkKurus, ticariUygulanan } from '../../../src/features/gise/yikama'
 import {
@@ -76,6 +82,7 @@ import * as G from '../giseIslem'
 import * as I from '../istisnaIslem'
 import { Yapan } from './Gise'
 import { MusteriAlanlari } from './Giris'
+import { SimgeAraba, SimgeCikis, SimgeEtiket, SimgeKasa } from '../simgeler'
 import type { EkranOzellik } from '../main'
 
 const PLAKA = { normalizePlaka, plakaGecerli }
@@ -146,6 +153,7 @@ type Acik =
   | 'musteri'
   | 'duzelt'
   | 'misafir'
+  | 'onTahsil'
 
 /**
  * One ticket. Open: the main app's Tahsilat page (fee, Hizmetler,
@@ -190,6 +198,11 @@ export function Bilet({
   // 109: "Sabit fiyatlı veya misafir" — the kind and the price typed (TL).
   const [misafirTur, setMisafirTur] = useState<'SABIT' | 'MISAFIR'>('SABIT')
   const [misafirUcret, setMisafirUcret] = useState('')
+  // 122 Tahsilat al: the ranges (null = loading), the choice, the typed price.
+  const [otListe, setOtListe] = useState<{ dakika: number; etiket: string; kurus: number }[] | null>(null)
+  const [otHata, setOtHata] = useState<string | null>(null)
+  const [otSecim, setOtSecim] = useState<number | 'OZEL' | null>(null)
+  const [otOzel, setOtOzel] = useState('')
 
   // A panel opened from the bottom bar may be off-screen: bring it into view.
   useEffect(() => {
@@ -356,6 +369,102 @@ export function Bilet({
   }
 
   // --- the panels and sheets a button opens -------------------------------------------
+  /**
+   * 122 Tahsilat al (main app OnTahsilPenceresi): a Giriş fişi range
+   * (tariff + the ticket's wash and Büyük araç, priced by the server) or a
+   * typed price, then the method. Peşin already paid and points used are
+   * taken off. No fiş; the payment waits in Onay.
+   */
+  function onTahsilAc() {
+    ac('onTahsil')
+    setOtListe(null)
+    setOtHata(null)
+    setOtSecim(null)
+    setOtOzel('')
+    G.onTahsilAraliklari(s, b, {
+      fisTahminSecenekleri: FIS_Y.fisTahminSecenekleri,
+      kademeAraliklari: FIS_Y.kademeAraliklari,
+      sureMetni: FIS_Y.sureMetni,
+      parcala: FIS_Y.parcala,
+      onTahsilSecenekleri,
+      onTahsilOnceden,
+    }).then(
+      (liste) => setOtListe(liste),
+      () => {
+        setOtListe([])
+        setOtHata('Aralık fiyatları alınamadı.')
+      },
+    )
+  }
+  function onTahsilSayfasi() {
+    const ozelKurus = parseTLToKurus(otOzel)
+    const secili = otSecim !== null && otSecim !== 'OZEL' ? (otListe || []).filter((x) => x.dakika === otSecim)[0] : undefined
+    const tutar =
+      otSecim === 'OZEL' ? (ozelKurus !== null && ozelKurus > 0 ? ozelKurus : null) : secili ? secili.kurus : null
+    // Collected now: the price minus Peşin already paid and points used.
+    const onceden = onTahsilOnceden(b)
+    const alinan = tutar !== null && tutar > onceden ? tutar - onceden : null
+    const satir = (anahtar: number | 'OZEL', etiket: string, kurus: number | null) => (
+      <button
+        key={anahtar}
+        type="button"
+        class={otSecim === anahtar ? 'secenek secili' : 'secenek'}
+        onClick={() => {
+          setOtSecim(anahtar)
+          setHata(null)
+        }}
+      >
+        <span>{etiket}</span>
+        {kurus !== null && <span class="secenek-fiyat">{formatTL(kurus)}</span>}
+      </button>
+    )
+    return (
+      <Onay
+        baslik="Tahsilat alınsın mı?"
+        onayMetni={alinan !== null ? `${formatTL(alinan)} Tahsil Et` : 'Tahsil Et'}
+        hata={hata}
+        mesgul={mesgul}
+        onayKapali={tutar === null || !yontem}
+        onVazgec={() => ac(null)}
+        onOnay={() => {
+          if (tutar === null || !yontem) return
+          if (alinan === null) {
+            setHata(`Fiyat ${formatTL(onceden)} üstünde olmalı.`)
+            return
+          }
+          const ozel = otSecim === 'OZEL'
+          const yt = yontem
+          is(() => G.onTahsil(s, b.id, ozel ? null : (otSecim as number), ozel ? tutar : null, yt))
+        }}
+      >
+        <p class="buyuk-plaka">{formatPlaka(b.plaka)}</p>
+        <p>Bu tutar son ücret olur; Yönetici onayına gider.</p>
+        {(b.pesin_kurus || 0) > 0 && <p>Peşin ödenen {formatTL(b.pesin_kurus || 0)} düşülür.</p>}
+        {(b.indirim_kurus || 0) > 0 && <p>Kullanılan puan {formatTL(b.indirim_kurus || 0)} düşülür.</p>}
+        <div class="onay-liste">
+          <div class="secenekler">
+            {(otListe || []).map((x) => satir(x.dakika, x.etiket, x.kurus))}
+            {satir('OZEL', 'Özel fiyat', null)}
+          </div>
+          {otListe === null && <p class="kucuk">Ücret hesaplanıyor…</p>}
+          <Hata metin={otHata} />
+          {otSecim === 'OZEL' && (
+            <Alan
+              etiket="Fiyat (₺)"
+              inputMode="decimal"
+              autoComplete="off"
+              value={otOzel}
+              onInput={(e) => {
+                setOtOzel(e.currentTarget.value)
+                setHata(null)
+              }}
+            />
+          )}
+          <YontemSecici deger={yontem} sec={setYontem} />
+        </div>
+      </Onay>
+    )
+  }
   function tahsilSayfasi(kapali: boolean) {
     return (
       <Onay
@@ -405,7 +514,7 @@ export function Bilet({
               : b.misafir_kurus === 0
                 ? 'Misafir — ücretsiz çıkış.'
                 : pesin
-                ? `Peşin ödendi (${formatTL(pesin)}) — çıkış verilecek.`
+                ? `${pesinEtiketi(b)} (${formatTL(pesin)}) — çıkış verilecek.`
                 : 'Ödenecek ücret yok — çıkış verilecek.'}
           </p>
         )}
@@ -792,7 +901,7 @@ export function Bilet({
         {!acikBilet && ticariUygulanan(b) ? <Satir k="Büyük araç" v={formatTL(ticariUygulanan(b))} /> : null}
         {b.odeme_yontemi && <Satir k="Ödeme" v={<OdemeCip yontem={b.odeme_yontemi} etiket={ODEME_ETIKET[b.odeme_yontemi]} />} />}
         {/* 094: paid on the entry fiş (the car may still be inside). */}
-        {pesin ? <Satir k="Peşin ödeme" v={`${formatTL(pesin)}${b.pesin_yontem ? ` · ${ODEME_ETIKET[b.pesin_yontem]}` : ''}`} /> : null}
+        {pesin ? <Satir k={b.on_tahsil ? 'Tahsilat alındı' : 'Peşin ödeme'} v={`${formatTL(pesin)}${b.pesin_yontem ? ` · ${ODEME_ETIKET[b.pesin_yontem]}` : ''}`} /> : null}
         <Satir k="Girişi yapan" v={<Yapan id={b.giris_by} kaynak={b.giris_kaynak} adlar={adlar} />} />
         {b.cikis_at && <Satir k="Çıkışı yapan" v={<Yapan id={b.cikis_by} kaynak={b.cikis_kaynak} adlar={adlar} />} />}
         {ucretsiz && <Satir k="Ücretsiz çıkış" v={`${ucretsiz}${b.ucretsiz_not ? ' — ' + b.ucretsiz_not : ''}`} />}
@@ -967,7 +1076,7 @@ export function Bilet({
     (Boolean(b.ticari_kurus) || ticariTarife !== null)
   const anlasmaSaati = anlasmaSaat(Number(anlasmaSayi) || 0, anlasmaBirim)
   const otopark = ucret === null ? null : otoparkKurus(ucret, b.yikama_kurus, ticariUygulanan(b))
-  const panelAcik = acik !== null && acik !== 'tahsil'
+  const panelAcik = acik !== null && acik !== 'tahsil' && acik !== 'onTahsil'
   const iptalBekliyor = Boolean(b.iptal_talebi_at)
   const kartGecersiz = kart !== null && !kartSatir
   const elle = elleUcret(b)
@@ -1070,7 +1179,7 @@ export function Bilet({
         {/* 094: prepaid on the entry fiş; the amount above is what is left. */}
         {pesin > 0 && (
           <p class="not">
-            Peşin ödendi · {b.pesin_yontem ? `${ODEME_ETIKET[b.pesin_yontem]} · ` : ''}
+            {pesinEtiketi(b)} · {b.pesin_yontem ? `${ODEME_ETIKET[b.pesin_yontem]} · ` : ''}
             {formatTL(pesin)}
             {net > 0 ? ` · Toplam ${formatTL(toplam)}` : ''}
           </p>
@@ -1129,10 +1238,12 @@ export function Bilet({
       )}
       {acik === 'misafir' && misafirPaneli()}
       {/* Owner 29.11: the entry fiş right under the amount. */}
-      {!panelAcik && !kart && fisDugmesi('GIRIS')}
+      {/* 122: Tahsilat al prints no fiş, and a Giriş fişi would reprice it. */}
+      {!panelAcik && !kart && !b.on_tahsil && fisDugmesi('GIRIS')}
 
       {acik === 'tahsil' && tahsilSayfasi(false)}
       {acik === 'sadece' && sadeceSayfasi()}
+      {acik === 'onTahsil' && onTahsilSayfasi()}
       {acik === 'ucretsiz' && ucretsizPaneli()}
       {acik === 'iptal' &&
         metinPaneli('İptal İste', 'İptal sebebi', 'Yönetici onayına gönderilir.', 'İsteği gönder', () => G.iptalIste(s, b.id, metin))}
@@ -1185,7 +1296,8 @@ export function Bilet({
         </div>
       )}
 
-      {!panelAcik && yikamaVar && (
+      {/* 122: not once Tahsilat al was taken (Çıkışı düzelt after the exit). */}
+      {!panelAcik && yikamaVar && hizmetDegisir(b) && (
         <Kart>
           <p class="kart-baslik">HİZMETLER</p>
           {/* 02.12 (owner): Anlaşmalı fiyat first, as in the main app. 108: none
@@ -1299,18 +1411,24 @@ export function Bilet({
             <Dugme
               metin={odemeGerekli ? `${formatTL(net)} Tahsil Et ve Çıkış Ver` : pesin ? 'Çıkış Ver' : 'Çıkışı Kaydet'}
               buyuk
+              simge={<SimgeCikis boyut={24} />}
               devreDisi={kartGecersiz}
               onBas={() => cikisSor(false)}
             />
+            {/* 122 (owner 05.12): right under it, as in the main app. */}
+            {!kart && override === null && onTahsilOlur(b) && (
+              <Dugme metin="Tahsilat al" ikincil simge={<SimgeKasa boyut={20} />} devreDisi={mesgul} onBas={onTahsilAc} />
+            )}
             {/* "Sadece çıkış ver" (027; back, owner 30.11) and "Ücretsiz" (065), side by side. */}
             {/* 094: a prepaid fee cannot be waived (bilet_kapat / the guard refuse it). */}
             {odemeGerekli && (
               <div class="dugme-cifti">
-                <Dugme metin="Sadece çıkış ver" ikincil devreDisi={kartGecersiz} onBas={() => cikisSor(true)} />
+                <Dugme metin="Sadece çıkış ver" ikincil simge={<SimgeAraba boyut={18} />} devreDisi={kartGecersiz} onBas={() => cikisSor(true)} />
                 {!pesin && (
                   <Dugme
                     metin="Ücretsiz"
                     ikincil
+                    simge={<SimgeEtiket boyut={18} />}
                     devreDisi={kartGecersiz}
                     onBas={() => (b.indirim_kurus > 0 ? setHata('Önce kullanılan puanı geri alın.') : ac('ucretsiz'))}
                   />

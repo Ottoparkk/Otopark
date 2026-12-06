@@ -27,7 +27,8 @@ import { uyariAl } from './Giris'
 import { yeniBiletNotuAl } from '../istisnaIslem'
 import type { EkranOzellik } from '../main'
 
-const Y: FisYardimcilari = {
+/** Also used by Bilet's Tahsilat al (122) to load the same ranges. */
+export const Y: FisYardimcilari = {
   fis: { tl: formatTLFis, saat: formatSaat, tam: formatTam, ucretsizEtiket, plaka: formatPlaka },
   girisFisi,
   cikisFisi,

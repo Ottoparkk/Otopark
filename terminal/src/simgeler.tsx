@@ -49,6 +49,13 @@ export const SimgeKasa = ({ boyut }: B) => (
   </Simge>
 )
 
+export const SimgeEtiket = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="M20.5 12.7 12.8 20.4a2 2 0 0 1-2.8 0l-6.4-6.4a2 2 0 0 1-.6-1.4V4.9a2 2 0 0 1 2-2h7.7a2 2 0 0 1 1.4.6l6.4 6.4a2 2 0 0 1 0 2.8Z" />
+    <circle cx="8.2" cy="8.2" r="1.4" />
+  </Simge>
+)
+
 export const SimgeYikama = ({ boyut = 13 }: B) => (
   <Simge boyut={boyut}>
     <path d="M12 3.5s-6 6.6-6 10.5a6 6 0 0 0 12 0c0-3.9-6-10.5-6-10.5Z" />
@@ -93,5 +100,19 @@ export const SimgeKamera = ({ boyut = 16 }: B) => (
     </g>
     <path d="M9 12.8 9.4 17H4.5" />
     <path d="M4.5 14.5v5" />
+  </Simge>
+)
+
+/** A bare tick: "done" (the main app's IconTik). */
+export const SimgeTik = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="m4.5 12.5 5 5 10-11" />
+  </Simge>
+)
+
+export const SimgeKalem = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="M15.2 4.8a2.1 2.1 0 0 1 3 3L8.5 17.5 4.5 18.5l1-4 9.7-9.7Z" />
+    <path d="M13.5 6.5l3 3" />
   </Simge>
 )

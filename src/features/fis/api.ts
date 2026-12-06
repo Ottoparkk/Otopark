@@ -96,6 +96,31 @@ export function useGirisFisiFiyatlari(biletId: string | undefined, dakikalar: nu
   })
 }
 
+/**
+ * 122: "Tahsilat al" range prices (`on_tahsil_fiyatlari`: tariff + oto
+ * yıkama + Büyük araç, whatever deal or fixed price the ticket has) — the
+ * amount `bilet_on_tahsil` charges. Map minute → kuruş. Up to 12 per call.
+ */
+export function useOnTahsilFiyatlari(biletId: string | undefined, dakikalar: number[], enabled: boolean) {
+  return useQuery({
+    queryKey: ['on_tahsil_fiyatlari', biletId, dakikalar],
+    enabled: enabled && Boolean(biletId) && dakikalar.length > 0,
+    staleTime: 60_000,
+    queryFn: async (): Promise<Map<number, number>> => {
+      const m = new Map<number, number>()
+      for (const parca of parcala(dakikalar, 12)) {
+        const { data, error } = await supabase.rpc('on_tahsil_fiyatlari', {
+          p_bilet_id: biletId!,
+          p_dakikalar: parca,
+        })
+        if (error) throw error
+        for (const r of data as { dakika: number; kurus: number }[]) m.set(r.dakika, r.kurus)
+      }
+      return m
+    },
+  })
+}
+
 export interface GirisBasimSonucu {
   basim: number
   ayni: boolean

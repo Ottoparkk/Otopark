@@ -39,6 +39,7 @@ import {
   cikisDuzeltilebilir,
   cikisGeriAlma,
   gosterilenUcret,
+  hizmetDegisir,
   kalanBorc,
   kapaliBiletIslemYapabilir,
   sureBitisi,
@@ -155,7 +156,9 @@ export default function BiletDetay() {
   const fisTuru: FisTur | null = !yazici
     ? null
     : acik
-      ? 'GIRIS'
+      ? bilet.on_tahsil
+        ? null // 122: Tahsilat al prints no fiş, and a Giriş fişi would reprice it.
+        : 'GIRIS'
       : bilet.durum === 'KAPALI' && !borcluKapali
         ? 'CIKIS'
         : null
@@ -227,7 +230,8 @@ export default function BiletDetay() {
             already on this ticket (owner chose this card, "B2"). */}
         {/* 080: the card also carries the deal, so it shows for every open
             non-abonman ticket, with or without a wash price in the tariff. */}
-        {acik && (!bilet.abonman_id || yikamaTarife !== null || bilet.yikama_kurus) ? (
+        {/* 122: not once Tahsilat al was taken (Çıkışı düzelt after the exit). */}
+        {acik && hizmetDegisir(bilet) && (!bilet.abonman_id || yikamaTarife !== null || bilet.yikama_kurus) ? (
           <HizmetlerKarti
             bilet={bilet}
             toplamKurus={canliUcret}

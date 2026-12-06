@@ -31,6 +31,7 @@ import {
   type CikanBilet,
   type OdemeFiltre,
 } from '../giseIslem'
+import { SayimKarti } from './KasaSayimi'
 import type { EkranOzellik } from '../main'
 
 // Çözülmemiş kayıtlar → "Çıkış" opens Gişe with the plate already searched.
@@ -190,6 +191,8 @@ export function Gise({ s, git }: EkranOzellik) {
       <p class="serit">{ben ? `Vardiyada: ${ben.ad_soyad}` : 'Vardiya'}</p>
       <Hata metin={benHata} />
       <KameraSeridi serit={girisKapaliSeridi(kameraKapali.veri)} />
+      {/* 123/124: the 21:00 count reminder, 20:45–23:59, until that day is counted. */}
+      <SayimKarti s={s} git={git} />
       {o && (
         <Kart ton="marka">
           <p class="kart-baslik">Doluluk</p>
@@ -394,6 +397,8 @@ function IcerideSatir({
           </span>
         </span>
         <span class="kucuk-cipler" style={{ display: 'block' }}>
+          {/* 122: the final fee was paid up front (Tahsilat al). */}
+          {b.on_tahsil && <span class="kucuk-cip ton-basari">Tahsilat alındı</span>}
           {fisIste && <span class="kucuk-cip ton-marka">Fiş ver</span>}
           {uzunKalan(b, esik) && <span class="kucuk-cip ton-uyari">Uzun kalış</span>}
           {anlasmaBittiUyarisi(b, Date.now()) && <span class="kucuk-cip ton-uyari">Anlaşma bitti</span>}

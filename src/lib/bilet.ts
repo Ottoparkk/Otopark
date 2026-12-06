@@ -269,10 +269,15 @@ type DegisimBileti = {
   anlasma_kurus?: number | null
   ucret_elle_kurus?: number | null
   ucret_elle_sebep?: string | null
+  on_tahsil?: boolean | null
 }
+
+/** The fee "Tahsilat al" set (122) — not a change: its own line shows it. */
+const TAHSILAT_ALINDI = 'Tahsilat alındı'
 
 export function degisimler(b: DegisimBileti): DegisimSatiri[] {
   if (b.durum === 'IPTAL') return []
+  const onTahsilUcreti = !!b.on_tahsil
   const s: DegisimSatiri[] = []
   if (b.iptal_talebi_at) {
     s.push({ tur: 'BEKLIYOR', baslik: 'Bilet iptali', kurus: null, sebep: b.iptal_talebi_sebep ?? null })
@@ -293,8 +298,10 @@ export function degisimler(b: DegisimBileti): DegisimSatiri[] {
     s.push({ tur: 'DEGISIM', baslik: 'Anlaşmalı fiyat', kurus: b.anlasma_kurus, sebep: null })
   }
   if (b.ucret_elle_kurus != null) {
-    s.push({ tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: b.ucret_elle_kurus, sebep: b.ucret_elle_sebep ?? null })
-  } else if (b.ucret_degistirildi) {
+    if (!(onTahsilUcreti && b.ucret_elle_sebep === TAHSILAT_ALINDI)) {
+      s.push({ tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: b.ucret_elle_kurus, sebep: b.ucret_elle_sebep ?? null })
+    }
+  } else if (b.ucret_degistirildi && !(onTahsilUcreti && b.ucret_sebep === TAHSILAT_ALINDI)) {
     s.push({ tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: null, sebep: b.ucret_sebep ?? null })
   }
   return s
@@ -303,4 +310,52 @@ export function degisimler(b: DegisimBileti): DegisimSatiri[] {
 /** The Değişim chip on Gişe cards: something on the ticket was changed. */
 export function degisimVar(b: DegisimBileti): boolean {
   return degisimler(b).some((x) => x.tur === 'DEGISIM')
+}
+
+/**
+ * The "Tahsilat al" button on Tahsilat (owner 05.12, 122): the customer pays
+ * a final fee upfront while the car stays inside. On every open ticket but
+ * Abonman and Misafir (0 ₺) (owner 05.12) — Sabit ücretli, anlaşma, a
+ * hand-set fee, Otopark ücreti off, points and Peşin included; not twice,
+ * and not while an İptal / Misafir request waits. The server checks the same
+ * (`bilet_on_tahsil`).
+ */
+export function onTahsilOlur(b: {
+  durum: string
+  abonman_id?: string | null
+  misafir_kurus?: number | null
+  on_tahsil?: boolean | null
+  iptal_talebi_at?: string | null
+  misafir_talebi_at?: string | null
+}): boolean {
+  return (
+    b.durum === 'ACIK' &&
+    !b.abonman_id &&
+    b.misafir_kurus !== 0 &&
+    !b.on_tahsil &&
+    !b.iptal_talebi_at &&
+    !b.misafir_talebi_at
+  )
+}
+
+/**
+ * What "Tahsilat al" takes off the price (122): what Peşin already paid and
+ * the points used. Only the rest is collected; the price must exceed this.
+ */
+export function onTahsilOnceden(b: { pesin_kurus?: number | null; indirim_kurus?: number | null }): number {
+  return (b.pesin_kurus ?? 0) + (b.indirim_kurus ?? 0)
+}
+
+/** The name of a ticket's prepaid line: "Tahsilat al" (122) or Giriş fişi's Peşin (094). */
+export function pesinEtiketi(b: { on_tahsil?: boolean | null }): string {
+  return b.on_tahsil ? TAHSILAT_ALINDI : 'Peşin ödendi'
+}
+
+/**
+ * 122 (owner 05.12): once Tahsilat al is taken nothing changes while the car
+ * is inside (the server locks the switches and the deal); a correction is
+ * Çıkışı düzelt after the exit. So no Hizmetler card on such a ticket.
+ */
+export function hizmetDegisir(b: { on_tahsil?: boolean | null }): boolean {
+  return !b.on_tahsil
 }

@@ -46,3 +46,24 @@ export function parcala<T>(liste: readonly T[], boyut: number): T[][] {
   for (let i = 0; i < liste.length; i += boyut) parcalar.push(liste.slice(i, i + boyut))
   return parcalar
 }
+
+/**
+ * "Tahsilat al" (122): Giriş fişi's ranges priced as the final fee by the
+ * server (`on_tahsil_fiyatlari`: tariff + oto yıkama + Büyük araç, the same
+ * total `bilet_on_tahsil` charges). A range whose price has not come back,
+ * that costs nothing, or that is not above what was already paid (Peşin +
+ * points, `onceden`) is left out.
+ */
+export function onTahsilSecenekleri(
+  secenekler: readonly FisTahminSecenegi[],
+  fiyatlar: readonly { dakika: number; kurus: number }[] | undefined,
+  onceden: number,
+): { dakika: number; etiket: string; kurus: number }[] {
+  if (!fiyatlar) return []
+  const liste: { dakika: number; etiket: string; kurus: number }[] = []
+  for (const s of secenekler) {
+    const f = fiyatlar.find((x) => x.dakika === s.dakika)
+    if (f && f.kurus > 0 && f.kurus > onceden) liste.push({ dakika: s.dakika, etiket: s.etiket, kurus: f.kurus })
+  }
+  return liste
+}

@@ -32,6 +32,7 @@ import { IconAyar, IconCop, IconVardiya } from '../../components/ui/icons'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
 import type { Vardiya as VardiyaSatiri } from '../../lib/types'
+import { kapanisRaporu } from '../rapor/gun'
 
 /** The real money helpers, handed to the pure settings module (see vardiyaAyar.ts). */
 const PARA = { parseTLToKurus, kurusToInput }
@@ -78,6 +79,9 @@ export default function Vardiya() {
   // opens the moment this one closes. Empty = the Açılış nakdi setting.
   const [birakilan, setBirakilan] = useState('')
   const [hata, setHata] = useState<string | null>(null)
+  // 123: a close at 21:00–23:59 is the count of the day that just ended
+  // ("Dün" on Rapor by then), so back goes to that day, not the new Bugün.
+  const [geri, setGeri] = useState('/vardiya')
   const [sonuc, setSonuc] = useState<{
     beklenen: number
     sayilan: number
@@ -103,7 +107,7 @@ export default function Vardiya() {
       <ScreenHeader
         title="Kasa"
         subtitle="Açık vardiyanın kasası"
-        back="/vardiya"
+        back={geri}
         right={
           yonetici ? (
             // Icon only, at the owner's request; the label lives in
@@ -299,6 +303,7 @@ export default function Vardiya() {
             })
             .then((r) => {
               setKapatModal(false)
+              setGeri(kapanisRaporu(new Date()))
               setSonuc({
                 beklenen: r.beklenen_kurus,
                 sayilan: r.sayilan_kurus,

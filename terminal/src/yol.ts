@@ -15,18 +15,30 @@ export type Yol =
   | { ekran: 'abonman' }
   | { ekran: 'profil' }
   | { ekran: 'bildirimler' }
+  | { ekran: 'kasaSayimi' }
   | { ekran: 'cfis'; biletId: string }
   | { ekran: 'bilet'; biletId: string }
   | { ekran: 'abonmanDetay'; id: string }
+  // Rapor (owner 06.12): Personel's 21:00 day (none = today) and the pen's
+  // correction, which carries its day like the main app's ?gun=.
+  | { ekran: 'rapor'; gun?: string }
+  | { ekran: 'sayimDuzelt'; id: string; gun: string }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const TEK = ['kurulum', 'pin', 'gise', 'giris', 'kayip', 'istisnalar', 'abonman', 'profil', 'bildirimler'] as const
+const GUN = /^\d{4}-\d{2}-\d{2}$/
+const TEK = ['kurulum', 'pin', 'gise', 'giris', 'kayip', 'istisnalar', 'abonman', 'profil', 'bildirimler', 'kasaSayimi', 'rapor'] as const
 
 /** '#/fis/<uuid>' → {ekran:'fis', biletId}; anything unknown → null. */
 export function yolOku(hash: string): Yol | null {
   const parca = hash.replace(/^#\/?/, '').split('/')
   const [ad, id, fazla] = parca
+  if (ad === 'duzelt') {
+    return parca.length === 3 && id && UUID.test(id) && fazla && GUN.test(fazla)
+      ? { ekran: 'sayimDuzelt', id, gun: fazla }
+      : null
+  }
   if (fazla !== undefined) return null
+  if (ad === 'rapor' && id !== undefined) return GUN.test(id) ? { ekran: 'rapor', gun: id } : null
   if (ad === 'fis') return id && UUID.test(id) ? { ekran: 'fis', biletId: id } : null
   if (ad === 'cfis') return id && UUID.test(id) ? { ekran: 'cfis', biletId: id } : null
   if (ad === 'bilet') return id && UUID.test(id) ? { ekran: 'bilet', biletId: id } : null
@@ -44,6 +56,10 @@ export function yolYaz(y: Yol): string {
       return `#/${y.ekran}/${y.biletId}`
     case 'abonmanDetay':
       return `#/abonman/${y.id}`
+    case 'rapor':
+      return y.gun ? `#/rapor/${y.gun}` : '#/rapor'
+    case 'sayimDuzelt':
+      return `#/duzelt/${y.id}/${y.gun}`
     default:
       return `#/${y.ekran}`
   }

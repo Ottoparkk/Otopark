@@ -59,7 +59,10 @@ esit('aksiyon: ücret onay', kararAksiyonu('UCRET', 'ONAY'), 'bilet_ucret_onay')
 esit('aksiyon: ücret ret', kararAksiyonu('UCRET', 'RET'), 'bilet_ucret_ret')
 esit('aksiyon: çıkış düzelt onay', kararAksiyonu('CIKIS_DUZELT', 'ONAY'), 'bilet_cikis_duzelt_onay')
 esit('aksiyon: çıkış düzelt ret', kararAksiyonu('CIKIS_DUZELT', 'RET'), 'bilet_cikis_duzelt_ret')
-esit('aksiyon: altı tür (vardiya yok)', Object.keys(KARAR_AKSIYONLARI), ['BILET_IPTAL', 'OTOPARK', 'MISAFIR', 'ANLASMA', 'UCRET', 'CIKIS_DUZELT'])
+esit('aksiyon: yedi tür (vardiya yok)', Object.keys(KARAR_AKSIYONLARI), ['BILET_IPTAL', 'OTOPARK', 'MISAFIR', 'ANLASMA', 'UCRET', 'CIKIS_DUZELT', 'KASA_SAYIM'])
+// 123: kasa sayımı kararları (sayım ve düzeltme aynı aksiyon adını yazar).
+esit('aksiyon: kasa onay', kararAksiyonu('KASA_SAYIM', 'ONAY'), 'kasa_sayim_onay')
+esit('aksiyon: kasa ret', kararAksiyonu('KASA_SAYIM', 'RET'), 'kasa_sayim_ret')
 
 // ---- 2. Tam satırlar --------------------------------------------------------
 // 050 bilet_iptal_onayla
@@ -167,6 +170,46 @@ esit('otopark doğrudan → null', kararSatiri(satir('bilet_otopark', { acik: fa
 // ---- 3. Vardiya kararları artık kart değil -----------------------------------
 esit('vardiya onay → null', kararSatiri(satir('vardiya_kapatma_onay', { sayilan: 1, fark: 0 })), null)
 esit('vardiya ret → null', kararSatiri(satir('vardiya_kapatma_ret', { sebep: 'x' })), null)
+
+// ---- 3b. Kasa sayımı (123) ----------------------------------------------------
+// Düzeltme onayı: önceki / yeni / beklenen / fark ve isteyen kartta.
+esit(
+  'kasa düzeltme onay',
+  kararSatiri(satir('kasa_sayim_onay', {
+    tur: 'DUZELTME', gun: '2026-12-04', talep_eden: PER, sayilan: 740000, onceki: 735000,
+    yeni: 740000, beklenen: 740000, fark: 0, sebep: '50 ₺ çekmecede kalmış', ret_sebep: null,
+  })),
+  {
+    id: '42', tur: 'KASA_SAYIM', sonuc: 'ONAY', karar_at: AT, karar_veren: YON, satir_id: ROW,
+    talep_eden: PER, plaka: null, sebep: '50 ₺ çekmecede kalmış', ret_sebep: null, kurus: null, saat: null, cikis: null,
+    kasa_tur: 'DUZELTME', gun: '2026-12-04', sayilan: 740000, onceki: 735000, yeni: 740000, beklenen: 740000, fark: 0,
+  },
+)
+// Sayım reddi: ret sebebi var; eksi fark geçerlidir.
+esit(
+  'kasa sayım ret',
+  kararSatiri(satir('kasa_sayim_ret', {
+    tur: 'SAYIM', gun: '2026-12-05', talep_eden: PER, sayilan: 700000, onceki: null, yeni: null,
+    beklenen: 735000, fark: -35000, sebep: null, ret_sebep: 'Tekrar sayın',
+  })),
+  {
+    id: '42', tur: 'KASA_SAYIM', sonuc: 'RET', karar_at: AT, karar_veren: YON, satir_id: ROW,
+    talep_eden: PER, plaka: null, sebep: null, ret_sebep: 'Tekrar sayın', kurus: null, saat: null, cikis: null,
+    kasa_tur: 'SAYIM', gun: '2026-12-05', sayilan: 700000, onceki: null, yeni: null, beklenen: 735000, fark: -35000,
+  },
+)
+// Bozuk detay: boş alanlar, patlamaz.
+esit(
+  'kasa: bozuk detay → null alanlar',
+  kararSatiri(satir('kasa_sayim_onay', { tur: 'X', gun: 5, sayilan: '7', onceki: -1, yeni: 1.5, beklenen: {}, fark: 'a' })),
+  {
+    id: '42', tur: 'KASA_SAYIM', sonuc: 'ONAY', karar_at: AT, karar_veren: YON, satir_id: ROW,
+    talep_eden: null, plaka: null, sebep: null, ret_sebep: null, kurus: null, saat: null, cikis: null,
+    kasa_tur: null, gun: null, sayilan: null, onceki: null, yeni: null, beklenen: null, fark: null,
+  },
+)
+esit('kasa: detay yok', kararSatiri({ id: 1, actor: YON, action: 'kasa_sayim_ret', row_id: ROW, created_at: AT }).kasa_tur, null)
+esit('kasa: istek (talebi) karar değil', kararSatiri(satir('kasa_sayim_talebi', { tur: 'SAYIM' })), null)
 
 // ---- 4. Bozuk / eksik satırlar asla patlamaz -------------------------------
 const BOS_IPTAL = {

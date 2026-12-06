@@ -122,6 +122,19 @@ bridge is Python, in `tools/kamera-koprusu/`.
   `PlakaNotu` (terminal): soft warning only.
 - An abonman ticket pays only its car wash (`bilet_ucreti`, 078; 112 lost
   it, 116 put it back — PASS 102c, 208).
+- Tahsilat al (122, owner 05.12): on every open ticket except Abonman and
+  Misafir (`onTahsilOlur`; also not twice, nor with a pending iptal /
+  misafir request), the customer pays the **final fee** now — a Giriş fişi
+  range (`on_tahsil_fiyatlari`: tariff + wash + Büyük araç, whatever deal
+  or price the ticket had) or a typed price — and the car stays inside
+  (`bilet_on_tahsil`). It is 112's `ucret_elle_kurus` (sebep "Tahsilat
+  alındı") + a peşin row waiting in Onay + `biletler.on_tahsil`; a Peşin
+  already paid and points used are deducted, only the rest is collected
+  and the price must be above them (`onTahsilOnceden`); the exit collects
+  nothing more. No fiş; not a Değişim; Hizmetler and Kaldır are hidden
+  (`hizmetDegisir`, `elleUcret`); changes after exit go through Çıkışı
+  düzelt. Rejecting it in Onay puts back the fee the ticket had before
+  (audit `once_elle`) (PASS 218–223).
 - Büyük oto yıkama (113, owner 03.12): its own tarife price
   (`buyuk_yikama_kurus`), a second switch (one on turns the other off), the
   price copied into `yikama_kurus` (`yikama_buyuk` marks it); the fiş still
@@ -174,6 +187,33 @@ bridge is Python, in `tools/kamera-koprusu/`.
   099's `kamera_tek_kapi_099`) corrects the plate only on an open, camera-
   opened, unpaid ticket nobody touched (`kamera_plaka_duzelt`), notifies the
   Yönetici, and answers YOKSAY / PLAKA_DUZELTILDI (PASS 210).
+- Rapor's day (124, owner 05.12): `gun` D = D−1 21:00 → D 21:00 Istanbul;
+  at 21:00 a new day starts at 0 ₺. One rule, client `src/features/rapor/gun.ts`
+  (terminal copy in `terminal/src/sayimIslem.ts`, checked equal) and server
+  `rapor_gunu_an`. Rapor (`/vardiya`, both roles, `rapor_gunu`) shows the
+  total (approved + waiting, REDDEDILDI left out) and the split by ödeme
+  yöntemi; `gun_raporu` (Günün ayrıntıları) is on the same window. Finans ›
+  Raporlar stays on 00:00–24:00 and is not this.
+- Personel's Rapor (owner 05.12): the last 7 days only (`rapor_gunu` refuses
+  older), no "onay bekliyor", no Günün ayrıntıları, and never the till's
+  "olması gereken" or the difference — not in any RPC answer.
+  The terminal has the same Rapor (owner 06.12): a Personel feature always
+  goes into `terminal/src/` too.
+- Kasa sayımı (123, owner 05.12): one live count a day (`kasa_sayimlari`),
+  "Kasa sayımı, 21:00". It records, never moves money or closes a shift.
+  - Personel counts (`kasa_say`) only 20:30–23:59 Istanbul, for that calendar
+    date; the Gişe card "Kasa sayımı zamanı" shows 20:45–23:59 until it is
+    saved (main app and terminal). The count waits (BEKLIYOR) for the
+    Yönetici in Sorunlu olaylar › Onaylar › Kasa sayımı.
+  - The Yönetici's Kasayı say stays `vardiya_kapat` (close + count); between
+    20:30 and 23:59 it also writes the day's count, approved.
+  - The pen corrects a count afterwards (`kasa_sayim_duzelt`): only the
+    counted amount changes; Personel's waits for approval, the Yönetici's
+    applies at once; the old amount stays in history. Reddet on a count
+    makes the day "Sayılmadı" again (recount only inside that date's window).
+  - The terminal's amount field (`tutarKurus`, `sayimIslem.ts`) reads "7.350"
+    as 7.350 ₺ (a dot before exactly three digits groups thousands); the main
+    app's `parseTLToKurus` refuses it. Known difference, left as is.
 
 **Migrations.**
 - Numbered, run by hand in the Supabase SQL editor, in order. There is no
@@ -188,6 +228,10 @@ bridge is Python, in `tools/kamera-koprusu/`.
   one transaction and rolls back, so tests must not assume the car park is
   empty or that a test user still has the role its name suggests — read state
   at the moment you check it.
+- The SQL editor refuses a query over about 1 MB ("Query is too large").
+  972 KB ran, 1.07 MB did not. So the smoke test gets one `--` title line
+  per PASS and no other comments; the explanation goes in the migration.
+  Keep the file under 950 KB.
 
 **UI.**
 - Follow *Refactoring UI*. Every colour is a token from `src/styles/index.css`
@@ -200,7 +244,8 @@ bridge is Python, in `tools/kamera-koprusu/`.
   main app's design and placement: same order, cards, chips, buttons and
   words, with only what Chrome 56 cannot do left out. So a main-app change
   that touches a screen the terminal also has (Gişe, Tahsilat, Bilet,
-  Çözülmemiş kayıtlar, Abonman, Kayıp bilet, fiş, Profil) is made in
+  Çözülmemiş kayıtlar, Abonman, Kayıp bilet, fiş, Profil, Rapor, Kasa
+  sayımı, Sayımı düzelt) is made in
   `terminal/src/` in the same change, then checked in the Chromium 56 bench
   (`tools/cihaz-testi/`). Never invent a terminal-only layout.
   One owner-made exception (03.12): the terminal's "Sabit fiyatlı veya

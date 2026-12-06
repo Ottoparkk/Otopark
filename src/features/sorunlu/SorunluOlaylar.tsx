@@ -14,7 +14,7 @@ import {
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { FiltreChip } from '../../components/ui/FiltreChip'
 import { KimSatirlari } from '../../components/ui/KimSatirlari'
-import { IconCarpi, IconMisafir } from '../../components/ui/icons'
+import { IconCarpi, IconKasa, IconMisafir } from '../../components/ui/icons'
 import {
   useBiletIptalOnayla,
   useBiletIptalReddet,
@@ -22,6 +22,7 @@ import {
   useKararlar,
 } from '../finans/api'
 import { type Karar } from '../finans/kararlar'
+import { useKasaSayimTalepleri } from '../rapor/api'
 import { BiletFoto } from '../gise/components'
 import { useUcretOnizleme } from '../gise/api'
 import { useAdlar } from '../yonetim/api'
@@ -34,8 +35,10 @@ import { type Bilet, type OnayDurum } from '../../lib/types'
 import { gunlereBol } from './gunler'
 import { GunluListe, Satir } from './parcalar'
 import { Hareketler } from './HareketListesi'
+import { KasaKararKarti, KasaSayimBekleyen } from './KasaSayimOnayi'
 import {
   useKararBiletleri,
+  useOnayBekleyenSayisi,
   useMisafirOnayla,
   useMisafirReddet,
   useMisafirTalepleri,
@@ -51,16 +54,18 @@ import {
  *    - Misafir & Sabit fiyat: Personel's requests to make the car a Misafir
  *      (free) or Sabit fiyatlı (109). Approval prices the ticket and adds the
  *      plate to Misafirler; until then the full fee stands.
+ *    - Kasa sayımı (123): Personel's daily till count and its corrections.
  *  - Hareketler (119) — Otopark ücreti, Anlaşmalı fiyat, Ücret değişikliği
  *    and Çıkışı düzelt, which apply at once; the Yönetici can undo one.
  *
  * `?bolum=hareketler` (the change notifications) opens Hareketler. Yönetici
  * only — the route guard says so and every RPC behind it re-checks.
  */
-type OnayTur = 'BILET_IPTAL' | 'MISAFIR'
+type OnayTur = 'BILET_IPTAL' | 'MISAFIR' | 'KASA_SAYIM'
+type BiletTur = Exclude<OnayTur, 'KASA_SAYIM'>
 type Bolum = 'ONAYLAR' | 'HAREKETLER'
 
-const TURLER: OnayTur[] = ['BILET_IPTAL', 'MISAFIR']
+const TURLER: OnayTur[] = ['BILET_IPTAL', 'MISAFIR', 'KASA_SAYIM']
 
 export default function SorunluOlaylar() {
   const [params, setParams] = useSearchParams()
@@ -74,9 +79,7 @@ export default function SorunluOlaylar() {
     setParams(p, { replace: true })
   }, [params, setParams, setBolum])
 
-  const iptaller = useIptalTalepleri()
-  const misafirler = useMisafirTalepleri()
-  const bekleyenSayi = (iptaller.data?.length ?? 0) + (misafirler.data?.length ?? 0)
+  const bekleyenSayi = useOnayBekleyenSayisi()
 
   return (
     <div className="md:mx-auto md:max-w-[760px]">
@@ -101,6 +104,7 @@ export default function SorunluOlaylar() {
 function Onaylar() {
   const iptaller = useIptalTalepleri()
   const misafirler = useMisafirTalepleri()
+  const kasalar = useKasaSayimTalepleri()
   const adlar = useAdlar()
   const ad = (id: string | null | undefined) => (id ? (adlar.get(id) ?? 'Bilinmiyor') : 'Bilinmiyor')
 
@@ -117,7 +121,7 @@ function Onaylar() {
   const iptalReddet = useBiletIptalReddet()
   const misafirOnayla = useMisafirOnayla()
   const misafirReddet = useMisafirReddet()
-  const [soru, setSoru] = useState<{ b: Bilet; tur: OnayTur; karar: 'ONAY' | 'RET' } | null>(null)
+  const [soru, setSoru] = useState<{ b: Bilet; tur: BiletTur; karar: 'ONAY' | 'RET' } | null>(null)
   const [sebep, setSebep] = useState('')
   const [hata, setHata] = useState<string | null>(null)
 
@@ -128,6 +132,7 @@ function Onaylar() {
   }
 
   function sor(b: Bilet, karar: 'ONAY' | 'RET') {
+    if (tur === 'KASA_SAYIM') return
     setSebep('')
     setHata(null)
     setSonuc(null)
@@ -136,7 +141,7 @@ function Onaylar() {
 
   const sorgu = tur === 'BILET_IPTAL' ? iptaller : misafirler
   const tarih = (b: Bilet) => (tur === 'BILET_IPTAL' ? b.iptal_talebi_at : b.misafir_talebi_at)
-  const gunler = gunlereBol<Bilet>(sorgu.data ?? [], tarih)
+  const gunler = gunlereBol<Bilet>(tur === 'KASA_SAYIM' ? [] : (sorgu.data ?? []), tarih)
 
   const sayi = (q: { error: unknown; isPending: boolean; data?: unknown[] }) =>
     q.error ? null : q.isPending ? undefined : (q.data?.length ?? 0)
@@ -187,6 +192,16 @@ function Onaylar() {
             setSonuc(null)
           }}
         />
+        <KategoriKarti
+          etiket="Kasa sayımı"
+          icon={<IconKasa size={18} />}
+          sayi={sayi(kasalar)}
+          secili={tur === 'KASA_SAYIM'}
+          onClick={() => {
+            setTur('KASA_SAYIM')
+            setSonuc(null)
+          }}
+        />
       </div>
 
       <SegmentedControl<OnayDurum>
@@ -206,6 +221,8 @@ function Onaylar() {
 
       {!bekleyen ? (
         <KararListesi tur={tur} sonuc={sekme === 'ONAYLANDI' ? 'ONAY' : 'RET'} ad={ad} />
+      ) : tur === 'KASA_SAYIM' ? (
+        <KasaSayimBekleyen ad={ad} onSonuc={setSonuc} />
       ) : (
         <ListeDurumu
           pending={sorgu.isPending}
@@ -327,7 +344,10 @@ function KararListesi({
 }) {
   const q = useKararlar(tur, sonuc)
   const kararlar = q.data ?? []
-  const biletler = useKararBiletleri(kararlar.map((k) => k.satir_id).filter((x): x is string => Boolean(x)))
+  // A Kasa sayımı decision's row is a count, not a ticket: no photos to fetch.
+  const biletler = useKararBiletleri(
+    tur === 'KASA_SAYIM' ? [] : kararlar.map((k) => k.satir_id).filter((x): x is string => Boolean(x)),
+  )
   const gunler = gunlereBol(kararlar, (k) => k.karar_at)
   return (
     <ListeDurumu
@@ -345,9 +365,13 @@ function KararListesi({
       <GunluListe
         gunler={gunler}
         anahtar={(k) => k.id}
-        satir={(k) => (
+        satir={(k) =>
+          k.tur === 'KASA_SAYIM' ? (
+            <KasaKararKarti k={k} ad={ad} />
+          ) : (
           <KararKarti k={k} ad={ad} bilet={k.satir_id ? biletler.data?.get(k.satir_id) : undefined} />
-        )}
+          )
+        }
       />
       {kararlar.length >= 50 && (
         <p className="pt-3 text-center text-label text-faint">Son 50 karar gösteriliyor.</p>
@@ -359,24 +383,27 @@ function KararListesi({
 const TUR_ADI: Record<OnayTur, string> = {
   BILET_IPTAL: 'Bilet iptali',
   MISAFIR: 'Misafir & Sabit fiyatlı',
+  KASA_SAYIM: 'Kasa sayımı',
 }
 
 const TUR_IKONU: Record<OnayTur, ReactNode> = {
   BILET_IPTAL: <IconCarpi size={22} />,
   MISAFIR: <IconMisafir size={22} />,
+  KASA_SAYIM: <IconKasa size={22} />,
 }
 
 const BOS_BASLIK: Record<OnayTur, string> = {
   BILET_IPTAL: 'İptal isteği yok',
   MISAFIR: 'Misafir isteği yok',
+  KASA_SAYIM: 'Sayım isteği yok',
 }
 
-const ONAY_SONUCU: Record<OnayTur, string> = {
+const ONAY_SONUCU: Record<BiletTur, string> = {
   BILET_IPTAL: 'Bilet iptal edildi.',
   MISAFIR: 'Onaylandı, plaka Misafirler listesine eklendi.',
 }
 
-const RET_SONUCU: Record<OnayTur, string> = {
+const RET_SONUCU: Record<BiletTur, string> = {
   BILET_IPTAL: 'İptal isteği reddedildi, bilet açık kaldı.',
   MISAFIR: 'İstek reddedildi, tam ücret alınacak.',
 }

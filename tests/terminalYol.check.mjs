@@ -39,8 +39,21 @@ esit('abonman detay', yolOku(`#/abonman/${ID}`), { ekran: 'abonmanDetay', id: ID
 esit('abonman uuid değil', yolOku('#/abonman/abc'), null)
 esit('kayip id ile', yolOku(`#/kayip/${ID}`), null)
 
+// Rapor (owner 06.12): Personel's 21:00 day and the count's correction.
+const GUN = '2026-12-05'
+esit('rapor', yolOku('#/rapor'), { ekran: 'rapor' })
+esit('rapor günü', yolOku(`#/rapor/${GUN}`), { ekran: 'rapor', gun: GUN })
+esit('rapor gün bozuk', yolOku('#/rapor/2026-12-5'), null)
+esit('rapor fazla', yolOku(`#/rapor/${GUN}/x`), null)
+esit('sayım düzelt', yolOku(`#/duzelt/${ID}/${GUN}`), { ekran: 'sayimDuzelt', id: ID, gun: GUN })
+esit('sayım düzelt gün yok', yolOku(`#/duzelt/${ID}`), null)
+esit('sayım düzelt uuid değil', yolOku(`#/duzelt/abc/${GUN}`), null)
+esit('sayım düzelt gün bozuk', yolOku(`#/duzelt/${ID}/x`), null)
+esit('sayım düzelt fazla', yolOku(`#/duzelt/${ID}/${GUN}/x`), null)
+esit('yolYaz rapor günsüz', yolYaz({ ekran: 'rapor' }), '#/rapor')
+
 for (const h of ['#/kurulum', '#/pin', '#/gise', '#/giris', `#/fis/${ID}`, '#/kayip', '#/istisnalar', '#/abonman', '#/profil', '#/bildirimler',
-  `#/cfis/${ID}`, `#/bilet/${ID}`, `#/abonman/${ID}`]) {
+  `#/cfis/${ID}`, `#/bilet/${ID}`, `#/abonman/${ID}`, '#/rapor', `#/rapor/${GUN}`, `#/duzelt/${ID}/${GUN}`]) {
   esit(`gidiş-dönüş ${h}`, yolYaz(yolOku(h)), h)
 }
 

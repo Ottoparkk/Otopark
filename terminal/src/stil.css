@@ -1072,6 +1072,15 @@ textarea.alan-girdi {
   color: var(--faint);
   font-size: 14px;
 }
+.dugme-simge {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: middle;
+  line-height: 0;
+}
+.dugme-simge svg {
+  vertical-align: middle;
+}
 .dugme-cifti {
   display: -webkit-flex;
   display: flex;
@@ -1080,6 +1089,14 @@ textarea.alan-girdi {
   -webkit-flex: 1;
   flex: 1;
   margin-right: 8px;
+}
+/* Owner 05.12: with an icon, "Sadece çıkış ver" stays on one line at 360 px. */
+.dugme-cifti > .dugme {
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.dugme-cifti .dugme-simge {
+  margin-right: 6px;
 }
 .dugme-cifti > .dugme:last-child {
   margin-right: 0;
@@ -1244,6 +1261,12 @@ textarea.alan-girdi {
   border-radius: 16px 16px 0 0;
   background: var(--surface);
   color: var(--ink);
+}
+/* 122 Tahsilat al: a long range list scrolls; the buttons stay in view. */
+.onay-liste {
+  max-height: 50vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 .onay-baslik {
   margin: 0 0 8px;
@@ -1668,4 +1691,552 @@ textarea.alan-girdi {
 }
 .hizmet-not {
   margin: 6px 0 0;
+}
+
+/* ---- Kasa sayımı (Task 8; the main app's SayimKarti / KasaSayimi) -------- */
+.kart .sayim-kart-baslik {
+  margin: 0 0 4px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+}
+.kart .sayim-kart-alt {
+  margin: 0;
+  color: var(--soft);
+}
+.sayim-kart-dugme .dugme {
+  margin: 12px 0 0;
+}
+.sayim-gun {
+  margin: 0 0 12px;
+  color: var(--soft);
+}
+.sayim-kutu {
+  padding: 16px;
+}
+.sayim-tutar {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: baseline;
+  align-items: baseline;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--field);
+}
+.sayim-tutar-girdi {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 32px;
+  font-weight: 700;
+}
+.sayim-tl {
+  margin-left: 6px;
+  color: var(--soft);
+  font-size: 22px;
+  font-weight: 600;
+}
+.sayim-soluk {
+  color: var(--faint);
+  font-weight: 400;
+}
+.sayim-alt {
+  margin: 0;
+  color: var(--faint);
+  font-size: 13px;
+  text-align: center;
+}
+.sayim-bitti {
+  padding-top: 72px;
+}
+.sayim-tik {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--success-soft);
+  color: var(--success);
+}
+.sayim-bitti-baslik {
+  margin: 20px 0 8px;
+  font-size: 26px;
+  font-weight: 700;
+}
+.sayim-bitti-tutar {
+  margin: 0 0 12px;
+  color: var(--soft);
+  font-size: 18px;
+}
+.sayim-don {
+  margin-top: 28px;
+  min-height: 52px;
+  color: var(--accent);
+}
+
+/* ---- Rapor (owner 06.12; the main app's Personel Rapor) -----------------
+   Flex rows and margins only: no gap, no grid, no clamp() (Chrome 56). */
+.rapor-sayfa {
+  max-width: 560px;
+  margin: 0 auto;
+}
+.rapor-sayfalayici {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin: 0 0 16px;
+}
+.rapor-ok {
+  -webkit-flex: none;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--soft);
+  font: inherit;
+  font-size: 24px;
+  line-height: 1;
+}
+.rapor-ok:active,
+.rapor-gun:active,
+.rapor-kalem:active,
+.rapor-say:active {
+  background: var(--field);
+}
+.rapor-ok:disabled {
+  opacity: 0.35;
+}
+.rapor-gun {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: center;
+}
+.rapor-gun-ad,
+.rapor-gun-alt {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rapor-gun-ad {
+  font-size: 22px;
+  font-weight: 700;
+}
+.rapor-gun-alt {
+  color: var(--faint);
+  font-size: 13px;
+}
+.rapor-iz {
+  margin: 0 0 16px;
+}
+.rapor-iz-cizgi {
+  position: relative;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+}
+.rapor-iz-cizgi.dolu,
+.rapor-iz-dolu {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent);
+}
+.rapor-iz-nokta {
+  position: absolute;
+  top: -5px;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: var(--accent);
+}
+.rapor-iz-etiketler {
+  position: relative;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  margin: 8px 0 0;
+  color: var(--faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rapor-iz-etiketler .gizli {
+  visibility: hidden;
+}
+.rapor-iz-kapandi {
+  color: var(--ink);
+  font-weight: 600;
+}
+.rapor-iz-saat {
+  position: absolute;
+  top: 0;
+  color: var(--accent);
+  font-weight: 700;
+}
+.rapor-iz-saat.orta {
+  -webkit-transform: translateX(-50%);
+  transform: translateX(-50%);
+}
+.rapor-kutu {
+  padding: 22px 20px 8px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.rapor-hero {
+  display: inline-block;
+  max-width: 100%;
+}
+.rapor-tutar {
+  color: var(--ink);
+  font-size: 13vw;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  word-wrap: break-word;
+}
+@media (max-width: 338px) {
+  .rapor-tutar {
+    font-size: 44px;
+  }
+}
+@media (min-width: 447px) {
+  .rapor-tutar {
+    font-size: 58px;
+  }
+}
+.rapor-tutar-tl {
+  margin-left: 4px;
+  color: var(--soft);
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.rapor-tutar.soluk,
+.rapor-tutar.soluk .rapor-tutar-tl {
+  color: var(--faint);
+}
+.rapor-serit,
+.rapor-serit-bos {
+  height: 8px;
+  margin: 10px 0 0;
+}
+.rapor-serit {
+  display: -webkit-flex;
+  display: flex;
+}
+.rapor-serit-bos {
+  border-radius: 999px;
+  background: var(--field);
+}
+.rapor-serit-parca {
+  min-width: 0;
+  margin-right: 3px;
+  border-radius: 999px;
+}
+.rapor-serit-parca:last-child {
+  margin-right: 0;
+}
+.renk-NAKIT {
+  background: var(--nakit);
+}
+.renk-KREDI_KARTI {
+  background: var(--kart);
+}
+.renk-HAVALE {
+  background: var(--havale);
+}
+.rapor-gecen {
+  margin: 14px 0 0;
+  color: var(--soft);
+  font-size: 13px;
+}
+.rapor-gecen b {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rapor-ok-yon {
+  margin-left: 4px;
+  font-weight: 700;
+}
+.rapor-ok-yon.artti {
+  color: var(--success);
+}
+.rapor-ok-yon.azaldi {
+  color: var(--danger);
+}
+.rapor-satirlar {
+  margin: 14px 0 0;
+}
+.rapor-satir {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-height: 56px;
+  border-top: 1px solid var(--border);
+}
+.rapor-satir-renk {
+  -webkit-flex: none;
+  flex: none;
+  width: 10px;
+  height: 28px;
+  margin-right: 12px;
+  border-radius: 3px;
+}
+.rapor-satir-sol {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+.rapor-satir-sag {
+  -webkit-flex: none;
+  flex: none;
+  margin-left: 12px;
+  text-align: right;
+}
+.rapor-satir-ad,
+.rapor-satir-tutar,
+.rapor-satir-alt {
+  display: block;
+}
+.rapor-satir-ad {
+  font-weight: 600;
+}
+.rapor-satir-tutar {
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rapor-satir-alt {
+  color: var(--faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rapor-kasa {
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+}
+.rapor-kasa-ust {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  min-height: 24px;
+  margin-right: -10px;
+}
+.rapor-kasa-ad {
+  -webkit-flex: 1;
+  flex: 1;
+  color: var(--ink);
+  font-weight: 600;
+}
+.rapor-kasa-soluk {
+  margin-right: 10px;
+  color: var(--faint);
+}
+.rapor-kasa-tutar {
+  margin: 0 10px 0 8px;
+  color: var(--ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.rapor-kasa-tutar + .rapor-kalem {
+  margin-left: -10px;
+}
+.rapor-kasa-eski {
+  color: var(--faint);
+  font-weight: 400;
+}
+.rapor-kalem {
+  -webkit-flex: none;
+  flex: none;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--accent);
+}
+.rapor-kasa-kim {
+  margin: 8px 0 0;
+  color: var(--faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rapor-kasa-kim .cip-durum {
+  display: inline-block;
+  margin: 0 8px 6px 0;
+  font-size: 13px;
+}
+/* One piece, like a flex item in the main app's row: it wraps whole. */
+.rapor-kasa-kisi {
+  display: inline-block;
+  margin: 0 0 6px;
+}
+.rapor-say {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin: 8px 0 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+}
+.rapor-say-buyuk {
+  min-height: 48px;
+  margin-top: 16px;
+}
+.rapor-bos-metin {
+  margin: 14px 0 12px;
+  color: var(--soft);
+}
+.rapor-yukleniyor {
+  padding: 40px 0;
+  text-align: center;
+}
+.rapor-hata {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--danger-soft);
+}
+.rapor-hata-baslik {
+  margin: 0;
+  color: var(--danger);
+  font-weight: 600;
+}
+.rapor-hata-detay {
+  margin: 4px 0 0;
+  color: var(--soft);
+  font-size: 13px;
+}
+.rapor-hata-dugme {
+  min-height: 44px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+/* Gün seç: the main app's GunSecici. */
+.takvim .alt-sayfa-kapat {
+  min-height: 44px;
+}
+.takvim-ay {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin: 8px 0 0;
+}
+.takvim-ay-ad {
+  -webkit-flex: 1;
+  flex: 1;
+  margin: 0;
+  font-weight: 600;
+  text-align: center;
+}
+.takvim-satir {
+  display: -webkit-flex;
+  display: flex;
+  margin: 0 0 2px;
+}
+.takvim-hucre {
+  -webkit-flex: 1 1 0;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 1px;
+  text-align: center;
+}
+.takvim-hafta {
+  margin: 4px 0;
+  color: var(--faint);
+  font-size: 13px;
+}
+.takvim-gun {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.takvim-gun:active {
+  background: var(--field);
+}
+.takvim-gun.bugun {
+  color: var(--accent);
+  font-weight: 600;
+}
+.takvim-gun.secili {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.takvim-gun:disabled {
+  color: var(--faint);
+  opacity: 0.45;
+}
+.takvim-not {
+  margin: 10px 4px 0;
+  color: var(--faint);
+  font-size: 13px;
+}
+.duzelt-kaydedilen {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-justify-content: space-between;
+  justify-content: space-between;
+  margin: 0 0 12px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
 }

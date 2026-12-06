@@ -229,6 +229,12 @@ export function BiletKart({
               Değişim
             </Chip>
           )}
+          {/* 122: the final fee was paid up front (Tahsilat al). */}
+          {bilet.on_tahsil && (
+            <Chip size="sm" tone="success" className="shrink-0">
+              Tahsilat alındı
+            </Chip>
+          )}
           {/* 088: "Gişe asks to print" — tap the row, then "Giriş fişi yazdır". */}
           {fisIste && (
             <Chip size="sm" tone="accent" className="shrink-0">
@@ -611,7 +617,7 @@ export function BiletBilgileri({ bilet, yerKod }: { bilet: Bilet; yerKod?: strin
       {/* 094: paid on the entry fiş (the car may still be inside). */}
       {bilet.pesin_kurus ? (
         <Satir
-          k="Peşin ödeme"
+          k={bilet.on_tahsil ? 'Tahsilat alındı' : 'Peşin ödeme'}
           v={`${formatTL(bilet.pesin_kurus)}${bilet.pesin_yontem ? ` · ${ODEME_ETIKET[bilet.pesin_yontem]}` : ''}`}
         />
       ) : null}

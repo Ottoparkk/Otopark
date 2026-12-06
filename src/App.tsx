@@ -43,7 +43,11 @@ const Kasa = lazy(() => import('./features/finans/Kasa'))
 const Onay = lazy(() => import('./features/finans/Onay'))
 const SorunluOlaylar = lazy(() => import('./features/sorunlu/SorunluOlaylar'))
 const Biletler = lazy(() => import('./features/finans/Biletler'))
-const Vardiyalar = lazy(() => import('./features/finans/Vardiyalar'))
+// Vardiyalar.tsx (the calendar-day list) stays on disk, unrouted since the
+// 21:00 Rapor (Task 5) — a candidate for the owner to delete.
+const Rapor = lazy(() => import('./features/rapor/Rapor'))
+const KasaSayimi = lazy(() => import('./features/rapor/KasaSayimi'))
+const SayimDuzelt = lazy(() => import('./features/rapor/SayimDuzelt'))
 const VardiyaRaporu = lazy(() => import('./features/finans/VardiyaRaporu'))
 const GunRaporu = lazy(() => import('./features/finans/GunRaporu'))
 const AbonmanListe = lazy(() => import('./features/abonman/AbonmanListe'))
@@ -174,13 +178,22 @@ export default function App() {
                 block so a Personel following one lands on the page too. */}
             <Route path="/yonetim/abonman" element={<Navigate to="/abonman" replace />} />
             <Route path="/yonetim/abonman/:id" element={<EskiAbonmanLinki />} />
+            {/* Rapor (owner 05.12): the 21:00 day, for both roles. Personel
+                see only today and the 6 days before, and never onay /
+                beklenen / fark — rapor_gunu enforces both. The count, the
+                day's details and shift reports below stay Yönetici-only. */}
+            <Route path="/vardiya" element={<Rapor />} />
+            {/* Personel's 21:00 count and the count correction, both roles
+                (a Yönetici landing on the count is sent to /vardiya/kasa). */}
+            <Route path="/kasa-sayimi" element={<KasaSayimi />} />
+            <Route path="/kasa-sayimi/duzelt/:id" element={<SayimDuzelt />} />
 
             {/* Yönetici only. The guard mirrors RLS for UX; RLS and the RPCs
                 are what actually refuse a Personel who types the URL. */}
             <Route element={<YoneticiRotalari />}>
-              {/* 085/086: Personel no longer open, count or close shifts.
-                  The Yönetici's tab is the report list; the count is Kasa. */}
-              <Route path="/vardiya" element={<Vardiyalar />} />
+              {/* 085/086: Personel no longer open or close shifts; the
+                  Yönetici's "Kasayı say" is the close (and, 123, the day's
+                  count). /vardiya itself is above, open to both roles. */}
               <Route path="/vardiya/kasa" element={<Vardiya />} />
               <Route path="/vardiya/gun/:gun" element={<GunRaporu />} />
               <Route path="/vardiya/:id" element={<VardiyaRaporu />} />

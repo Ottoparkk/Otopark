@@ -46,6 +46,14 @@ esit('eski iptal bildirimi', bildirimLinki('BILET_IPTAL_TALEBI', '/finans/onay')
 esit('yeni iptal bildirimi', bildirimLinki('BILET_IPTAL_TALEBI', '/sorunlu'), '/sorunlu')
 esit('tahsilat Onay ekranında kalır', bildirimLinki('ONAY_BEKLIYOR', '/finans/onay'), '/finans/onay')
 esit('başka bağlantı', bildirimLinki('BILET_IPTAL_KARAR', '/gise/bilet/x'), '/gise/bilet/x')
+esit('sayım bildirimi Sorunlu olaylar', bildirimLinki('KASA_SAYIM', '/vardiya'), '/sorunlu')
+esit('sayım kararı Rapor', bildirimLinki('KASA_SAYIM_KARAR', '/sorunlu'), '/vardiya')
+// Karar sayılan günün Rapor'unu açar (123 bağlantıya günü yazar); 21:00'den
+// sonra gelen karar "Dün"ün sayımıdır, "Bugün" değil.
+esit('sayım kararı sayılan gün', bildirimLinki('KASA_SAYIM_KARAR', '/vardiya?gun=2026-12-05'), '/vardiya?gun=2026-12-05')
+esit('sayım kararı gün yok', bildirimLinki('KASA_SAYIM_KARAR', '/vardiya'), '/vardiya')
+esit('sayım kararı bozuk gün', bildirimLinki('KASA_SAYIM_KARAR', '/vardiya?gun=x'), '/vardiya')
+esit('sayım kararı başka yol', bildirimLinki('KASA_SAYIM_KARAR', '//kotu.example/vardiya?gun=2026-12-05'), '/vardiya')
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 process.exit(kalan === 0 ? 0 : 1)

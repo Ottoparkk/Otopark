@@ -12,9 +12,9 @@ import { isYonetici } from '../../lib/rbac'
 import { DonemSecici, MenuKart, useDonem } from '../yonetim/components'
 import { useDonemAralik, useRaporOzet } from '../finans/api'
 import { useAcikIstisnaSayisi } from '../istisna/api'
-import { useIptalTalepleri } from '../finans/api'
-import { useMisafirTalepleri } from '../sorunlu/api'
+import { useOnayBekleyenSayisi } from '../sorunlu/api'
 import { cikisAramasi } from './cikisLink'
+import { SayimKarti } from '../rapor/SayimKarti'
 import { formatTL } from '../../lib/money'
 import {
   IconAraba,
@@ -204,6 +204,8 @@ export default function Gise() {
         {yonetici && <KameraSeridi />}
         {/* 099 N3 (owner 30.11): Personel see that camera input is off. */}
         {!yonetici && <GirisKapaliSeridi />}
+        {/* 21:00 count reminder (123/124): Personel only, 20:45–23:59. */}
+        {!yonetici && <SayimKarti />}
         {ozet && (
           <BrandPanel>
             <div className="flex items-end justify-between gap-3">
@@ -523,14 +525,12 @@ function GirisFab({ onClick }: { onClick: () => void }) {
 
 /**
  * Sorunlu olaylar: the count is the Onaylar part only (owner 05.12) —
- * Bilet iptali and Misafir / Sabit fiyat requests. Hareketler (119) wait for
+ * Bilet iptali, Misafir / Sabit fiyat and Kasa sayımı. Hareketler (119) wait for
  * nothing, so they add no number. Mounted only for the Yönetici, so a
  * Personel's screen never runs these queries.
  */
 function SorunluDugmesi({ onClick }: { onClick: () => void }) {
-  const iptal = useIptalTalepleri()
-  const misafir = useMisafirTalepleri()
-  const adet = (iptal.data?.length ?? 0) + (misafir.data?.length ?? 0)
+  const adet = useOnayBekleyenSayisi()
   return (
     <button
       type="button"

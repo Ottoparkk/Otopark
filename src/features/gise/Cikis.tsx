@@ -60,8 +60,10 @@ import {
   IconAraba,
   IconCikis,
   IconCop,
+  IconEtiket,
   IconFis,
   IconKalem,
+  IconKasa,
   IconAsagi,
   IconTik,
 } from '../../components/ui/icons'
@@ -74,7 +76,16 @@ import {
   type UcretsizSebep,
 } from '../../lib/types'
 import { DegisimKutusu } from './DegisimKutusu'
-import { degisimVar, kapaliBiletIslemYapabilir, onayDurumu, uzunKalan, zatenKapandi } from '../../lib/bilet'
+import {
+  degisimVar,
+  kapaliBiletIslemYapabilir,
+  hizmetDegisir,
+  onTahsilOlur,
+  onayDurumu,
+  pesinEtiketi,
+  uzunKalan,
+  zatenKapandi,
+} from '../../lib/bilet'
 import { ICERIDE_SAYFA, grupluSirala, icerideGorunen } from './iceride'
 import { useVardiyaOzetim } from '../vardiya/api'
 import { ucretsizEtiket } from '../../lib/ucretsiz'
@@ -86,6 +97,7 @@ import { useGecikmeli } from '../../lib/useGecikmeli'
 import { FisSayfasi } from '../fis/FisSayfasi'
 import { MisafirIstegi } from './MisafirIstegi'
 import { UcretIstegi } from './UcretIstegi'
+import { OnTahsilPenceresi } from './OnTahsil'
 import { useFisYazdirir, useGirisFisleri } from '../fis/api'
 import { fisAdaylari } from '../fis/fisIste'
 
@@ -636,6 +648,8 @@ export function Tahsilat({
   const [kapandi, setKapandi] = useState(false)
   const yazici = useFisYazdirir()
   const [girisFisAcik, setGirisFisAcik] = useState(false)
+  // 122 (owner 05.12): "Tahsilat al" — the final fee paid now, the car stays.
+  const [onTahsilAcik, setOnTahsilAcik] = useState(false)
   const [sonuc, setSonuc] = useState<{ tahsil: number; ucret: number; indirim: number } | null>(
     null,
   )
@@ -954,10 +968,11 @@ export function Tahsilat({
             </p>
           )}
 
-          {/* 094: prepaid on the entry fiş; the amount above is what is left. */}
+          {/* 094: prepaid on the entry fiş; the amount above is what is left.
+              122: "Tahsilat alındı" when it came from Tahsilat al. */}
           {tam?.pesin_kurus ? (
             <p className="mt-3 rounded-field bg-success-soft px-3 py-2 text-body text-success tnum">
-              Peşin ödendi · {tam.pesin_yontem ? `${ODEME_ETIKET[tam.pesin_yontem]} · ` : ''}
+              {pesinEtiketi(tam)} · {tam.pesin_yontem ? `${ODEME_ETIKET[tam.pesin_yontem]} · ` : ''}
               {formatTL(tam.pesin_kurus)}
               {odenecekKurus > 0 ? ` · Toplam ${formatTL(netKurus)}` : ''}
             </p>
@@ -1001,7 +1016,8 @@ export function Tahsilat({
         {/* 088: the entry fiş for a car already inside — Gişe marks camera
             entries that still have none ("Fiş"). Personel only (the P2).
             Owner 29.11: right under the amount. */}
-        {yazici && !kapandi && !kart && (
+        {/* 122: not once Tahsilat al was taken — the fiş would undo it (the server refuses). */}
+        {yazici && !kapandi && !kart && !tam?.on_tahsil && (
           <Button variant="secondary" block onClick={() => setGirisFisAcik(true)}>
             <IconFis size={18} />
             Giriş fişi yazdır
@@ -1010,7 +1026,8 @@ export function Tahsilat({
 
         {/* 078: the same Hizmetler card as the ticket detail, right under the
             amount — the last chance to add a wash before the money is taken. */}
-        {tam && !kapandi && (!tam.abonman_id || yikamaTarife !== null || tam.yikama_kurus) ? (
+        {/* 122: not once Tahsilat al was taken (Çıkışı düzelt after the exit). */}
+        {tam && !kapandi && hizmetDegisir(tam) && (!tam.abonman_id || yikamaTarife !== null || tam.yikama_kurus) ? (
           <HizmetlerKarti
             bilet={tam}
             toplamKurus={onizleme}
@@ -1126,12 +1143,30 @@ export function Tahsilat({
             disabled={kapandi || (kart !== null && !kartSatir)}
             onClick={() => tahsilSor()}
           >
+            {/* Owner 05.12: an icon on each of the bar's buttons. */}
+            {!(cikisBekliyor && !sadeceOnay) && <IconCikis size={22} />}
             {odemeGerekli
               ? `${formatTL(odenecekKurus)} Tahsil Et ve Çıkış Ver`
               : pesinKurus
                 ? 'Çıkış Ver'
                 : 'Çıkışı Kaydet'}
           </Button>
+          {/* 122 (owner 05.12): right under it — the customer pays the final
+              fee now and the car stays inside. A plain, unpaid ticket only. */}
+          {tam && !kart && !kapandi && override === null && onTahsilOlur(tam) && (
+            <Button
+              variant="secondary"
+              block
+              disabled={cikisBekliyor}
+              onClick={() => {
+                setHata(null)
+                setOnTahsilAcik(true)
+              }}
+            >
+              <IconKasa size={20} />
+              Tahsilat al
+            </Button>
+          )}
           {/* Secondary, and only when there is money owed: "Sadece çıkış ver"
               lets the car go with the fee owed (027; removed 2026-11-23, back
               by the owner 30.11), "Ücretsiz" waives it with a reason (065). */}
@@ -1142,16 +1177,17 @@ export function Tahsilat({
             <div className="flex gap-2">
               <Button
                 variant="secondary"
-                className="flex-1 whitespace-nowrap"
+                className="flex-1 gap-1.5 whitespace-nowrap px-3"
                 disabled={cikisBekliyor || ucretsiz.isPending || kapandi || (kart !== null && !kartSatir)}
                 onClick={() => tahsilSor(true)}
               >
+                <IconAraba size={18} />
                 Sadece çıkış ver
               </Button>
               {!pesinKurus && (
                 <Button
                   variant="secondary"
-                  className="flex-1 whitespace-nowrap"
+                  className="flex-1 gap-1.5 whitespace-nowrap px-3"
                   disabled={cikisBekliyor || ucretsiz.isPending || kapandi || (kart !== null && !kartSatir)}
                   onClick={() => {
                     setHata(null)
@@ -1164,6 +1200,7 @@ export function Tahsilat({
                     setUcretsizAcik(true)
                   }}
                 >
+                  <IconEtiket size={18} />
                   Ücretsiz
                 </Button>
               )}
@@ -1231,7 +1268,7 @@ export function Tahsilat({
                   : tam?.misafir_kurus === 0
                     ? 'Misafir — ücretsiz çıkış.'
                     : pesinKurus
-                    ? `Peşin ödendi (${formatTL(pesinKurus)}) — çıkış verilecek.`
+                    ? `${tam ? pesinEtiketi(tam) : 'Peşin ödendi'} (${formatTL(pesinKurus)}) — çıkış verilecek.`
                     : 'Ödenecek ücret yok — çıkış verilecek.'}
               </span>
             )}
@@ -1245,6 +1282,8 @@ export function Tahsilat({
       >
         {odemeGerekli && <YontemSecici value={yontem} onChange={setYontem} />}
       </ConfirmDialog>
+
+      {onTahsilAcik && tam && <OnTahsilPenceresi bilet={tam} onKapat={() => setOnTahsilAcik(false)} />}
 
       {/* ---- free exit (065; form + box shared with 066) ------------- */}
       {ucretsizAcik && (

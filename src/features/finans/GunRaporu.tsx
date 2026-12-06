@@ -14,7 +14,8 @@ import {
   IconUyari,
 } from '../../components/ui/icons'
 import { HalkaGrafik } from './charts'
-import { useGunRaporu, useGunToplamlari, type GunRaporuVardiya } from './api'
+import { useGunRaporu, type GunRaporuVardiya } from './api'
+import { useRaporGunu } from '../rapor/api'
 import { useProfiller } from '../yonetim/api'
 import { gecenGunMetni, gunEtiketi, vardiyaEtiketi, vardiyaTuru, yuzdeFark } from './vardiyaEtiket'
 import {
@@ -27,15 +28,16 @@ import {
   Satir,
   kisaTL,
 } from './raporParcalari'
-import { istanbulGun } from '../../lib/dates'
+import { raporGunu } from '../rapor/gun'
+import { gunAdi, gunKaydir } from '../rapor/takvim'
 
 const GUN_RE = /^\d{4}-\d{2}-\d{2}$/
 
 type Sayfa = 'araclar' | 'dikkat' | null
 
 /**
- * One calendar day, 00:00–24:00 Istanbul (087; owner 28.11: "how the whole
- * day went"). The same Rocket Money shape as the shift report: one number
+ * One day (087; owner 28.11: "how the whole day went"). Since 124 the day is
+ * the Rapor's 21:00 day, D−1 21:00 → D 21:00 Istanbul; the heading says so. The same Rocket Money shape as the shift report: one number
  * with a comparison, one chart, short rows, and the day's shifts — each
  * opening its own report, where the cash count lives.
  */
@@ -44,11 +46,15 @@ export default function GunRaporu() {
   const gun = param && GUN_RE.test(param) ? param : undefined
   const navigate = useNavigate()
   const { data: r, isPending, error, refetch } = useGunRaporu(gun)
-  const { data: toplamlar } = useGunToplamlari(gun ?? '', gun ?? '')
+  // The week-ago figure comes from rapor_gunu: the same 21:00 window as
+  // gun_raporu's total (gun_toplamlari is a calendar day — mixing the two
+  // compared different windows).
+  const { data: rapor } = useRaporGunu(gun)
   const { data: profiller = [] } = useProfiller()
   const [sayfa, setSayfa] = useState<Sayfa>(null)
 
-  const bugun = istanbulGun()
+  // The Rapor's today: after 21:00 it is already tomorrow's date.
+  const bugun = raporGunu(new Date())
   const ad = (pid: string | null) =>
     pid === null ? 'Sistem' : profiller.find((p) => p.id === pid)?.ad_soyad || 'Bilinmiyor'
 
@@ -77,12 +83,17 @@ export default function GunRaporu() {
   }
 
   const buGun = gun === bugun
-  const satir = toplamlar?.get(gun)
-  const kars = satir ? yuzdeFark(r.toplam.toplam, satir.onceki) : null
+  const kars = rapor ? yuzdeFark(r.toplam.toplam, rapor.onceki_toplam) : null
+  // Back to the Rapor on this same day (no param = today, which rolls over).
+  const geri = buGun ? '/vardiya' : `/vardiya?gun=${gun}`
 
   return (
     <div className="pb-8">
-      <ScreenHeader title={gunEtiketi(gun, bugun)} back="/vardiya" />
+      <ScreenHeader
+        title={gunEtiketi(gun, bugun)}
+        subtitle={`${gunAdi(gunKaydir(gun, -1))} 21:00 → ${gunAdi(gun)} 21:00`}
+        back={geri}
+      />
 
       <div className="space-y-4 px-5">
         {/* ---- hero: the day's number and the week-ago comparison */}

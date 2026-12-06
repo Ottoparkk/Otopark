@@ -612,7 +612,7 @@ export function useOnayListesi(durum: OnayDurum, enabled = true) {
  * reject cannot drift into refreshing different parts of the screen.
  */
 function onayTazele(qc: ReturnType<typeof useQueryClient>) {
-  for (const k of ['onay', 'onay_ozet', 'rapor_ozet', 'rapor_gunluk', 'rapor_detay', 'yontem_ozet']) {
+  for (const k of ['onay', 'onay_ozet', 'rapor_ozet', 'rapor_gunluk', 'rapor_detay', 'yontem_ozet', 'rapor_gunu']) {
     void qc.invalidateQueries({ queryKey: [k] })
   }
 }

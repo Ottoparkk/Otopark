@@ -18,11 +18,11 @@
  * No runtime imports (tests/kararlar.check.mjs imports this file directly).
  */
 
-export type KararTur = 'BILET_IPTAL' | 'OTOPARK' | 'MISAFIR' | 'ANLASMA' | 'UCRET' | 'CIKIS_DUZELT'
+export type KararTur = 'BILET_IPTAL' | 'OTOPARK' | 'MISAFIR' | 'ANLASMA' | 'UCRET' | 'CIKIS_DUZELT' | 'KASA_SAYIM'
 export type KararSonuc = 'ONAY' | 'RET'
 export type OnayKategori = 'BILET' | 'BILET_IPTAL'
 
-/** The action names the RPCs write (050, 108, 109, 111, 112, 114). One place, so a typo cannot hide history. */
+/** The action names the RPCs write (050, 108, 109, 111, 112, 114, 123). One place, so a typo cannot hide history. */
 export const KARAR_AKSIYONLARI: Record<KararTur, Record<KararSonuc, string>> = {
   BILET_IPTAL: { ONAY: 'bilet_iptal_onay', RET: 'bilet_iptal_ret' },
   // 108: Personel's request to drop the parking fee when a wash is on.
@@ -35,6 +35,8 @@ export const KARAR_AKSIYONLARI: Record<KararTur, Record<KararSonuc, string>> = {
   UCRET: { ONAY: 'bilet_ucret_onay', RET: 'bilet_ucret_ret' },
   // 114: Personel's Çıkışı düzelt on a closed ticket (fee, time, services).
   CIKIS_DUZELT: { ONAY: 'bilet_cikis_duzelt_onay', RET: 'bilet_cikis_duzelt_ret' },
+  // 123: Personel's daily till count and its correction (one action name for both).
+  KASA_SAYIM: { ONAY: 'kasa_sayim_onay', RET: 'kasa_sayim_ret' },
 }
 
 export function kararAksiyonu(tur: KararTur, sonuc: KararSonuc): string {
@@ -72,6 +74,17 @@ export interface Karar {
   saat: number | null
   /** 114: the asked exit time; null when unchanged or on other kinds. */
   cikis: string | null
+  /**
+   * 123, KASA_SAYIM only (absent on the other kinds): SAYIM or DUZELTME, the
+   * Istanbul day 'YYYY-MM-DD', and the amounts in kuruş. `fark` may be negative.
+   */
+  kasa_tur?: 'SAYIM' | 'DUZELTME' | null
+  gun?: string | null
+  sayilan?: number | null
+  onceki?: number | null
+  yeni?: number | null
+  beklenen?: number | null
+  fark?: number | null
 }
 
 function nesne(v: unknown): Record<string, unknown> {
@@ -86,6 +99,15 @@ function metin(v: unknown): string | null {
 
 function kurus(v: unknown): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null
+}
+
+/** Any whole number: a count's difference can be below zero. */
+function tam(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) ? v : null
+}
+
+function gunMetni(v: unknown): string | null {
+  return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null
 }
 
 function saat(v: unknown): number | null {
@@ -106,6 +128,18 @@ export function kararSatiri(r: AuditSatiri): Karar | null {
   const c = cozumle(r.action)
   if (!c) return null
   const d = nesne(r.detay)
+  const kasa =
+    c.tur === 'KASA_SAYIM'
+      ? {
+          kasa_tur: d.tur === 'SAYIM' ? ('SAYIM' as const) : d.tur === 'DUZELTME' ? ('DUZELTME' as const) : null,
+          gun: gunMetni(d.gun),
+          sayilan: kurus(d.sayilan),
+          onceki: kurus(d.onceki),
+          yeni: kurus(d.yeni),
+          beklenen: kurus(d.beklenen),
+          fark: tam(d.fark),
+        }
+      : {}
   return {
     id: String(r.id),
     tur: c.tur,
@@ -122,6 +156,7 @@ export function kararSatiri(r: AuditSatiri): Karar | null {
     kurus: kurus(d.kurus) ?? kurus(d.yeni_ucret),
     saat: saat(d.saat),
     cikis: metin(d.cikis),
+    ...kasa,
   }
 }
 

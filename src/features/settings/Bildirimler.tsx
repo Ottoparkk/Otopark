@@ -71,6 +71,9 @@ const TON: Record<BildirimTur, string> = {
   ABONMAN_KARAR: 'bg-accent-soft text-accent',
   // 119: your change was undone — worth a look, like a reopened exit.
   HAREKET_GERI: 'bg-warn-soft text-warn',
+  // 123: like the other requests and their answers.
+  KASA_SAYIM: 'bg-warn-soft text-warn',
+  KASA_SAYIM_KARAR: 'bg-accent-soft text-accent',
 }
 
 export default function Bildirimler() {

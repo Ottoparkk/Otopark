@@ -303,7 +303,7 @@ export default function Onay() {
                           {k.etiket ? formatPlaka(k.etiket) : 'Kaydı silinmiş'}
                           <span className="ml-2 text-label font-medium text-faint">
                             {/* 094: a prepayment on the entry fiş — the car may still be inside. */}
-                            {k.tur === 'ABONMAN' ? 'Abonman' : k.aciklama?.startsWith('Peşin ödeme') ? 'Peşin' : k.aciklama === 'Çıkış düzeltildi' ? 'Düzeltme' : 'Bilet'}
+                            {k.tur === 'ABONMAN' ? 'Abonman' : k.aciklama === 'Tahsilat alındı' ? 'Tahsilat alındı' : k.aciklama?.startsWith('Peşin ödeme') ? 'Peşin' : k.aciklama === 'Çıkış düzeltildi' ? 'Düzeltme' : 'Bilet'}
                           </span>
                         </p>
                         {/* 117 (owner 03.12): the method as its chip, as in
@@ -324,7 +324,8 @@ export default function Onay() {
                             onay_at: k.onay_at,
                           })}
                         />
-                        {k.aciklama && <p className="mt-0.5 text-label text-faint">{k.aciklama}</p>}
+                        {/* 122: the kind already says "Tahsilat alındı". */}
+                        {k.aciklama && k.aciklama !== 'Tahsilat alındı' && <p className="mt-0.5 text-label text-faint">{k.aciklama}</p>}
                         {k.onay_notu && (
                           <p className="mt-0.5 text-label text-danger">{k.onay_notu}</p>
                         )}
