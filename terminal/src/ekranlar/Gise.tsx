@@ -32,6 +32,7 @@ import {
   type OdemeFiltre,
 } from '../giseIslem'
 import { SayimKarti } from './KasaSayimi'
+import { okutDosyaKoy } from './Okut'
 import type { EkranOzellik } from '../main'
 
 // Çözülmemiş kayıtlar → "Çıkış" opens Gişe with the plate already searched.
@@ -344,6 +345,25 @@ export function Gise({ s, git }: EkranOzellik) {
       <button type="button" class="bag" onClick={() => git({ ekran: 'kayip' })}>
         Kaydı olmayan araç — kayıp bilet ücreti al
       </button>
+      {/* Okut (owner 09.12, terminal only): the camera opens at once. */}
+      <label class="fab fab-okut">
+        <SimgeKamera boyut={20} />
+        <span class="fab-okut-metin">Okut</span>
+        <input
+          type="file"
+          accept="image/*"
+          capture="environment"
+          class="gizli-dosya"
+          onChange={(e) => {
+            const girdi = e.currentTarget
+            const d = girdi.files && girdi.files[0]
+            girdi.value = ''
+            if (!d) return
+            okutDosyaKoy(d)
+            git({ ekran: 'okut' })
+          }}
+        />
+      </label>
       <button type="button" class="fab" onClick={() => git({ ekran: 'giris' })}>
         + Giriş
       </button>

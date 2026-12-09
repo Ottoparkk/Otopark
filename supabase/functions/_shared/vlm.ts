@@ -396,6 +396,28 @@ export function ikinciGorusGerekir(
 export const OKUMA_BUTCE_MS = 20_000
 
 /**
+ * The phone / terminal read (plaka-oku) gets less (09.12): the P2 gives up
+ * after 15 s (terminal/src/sunucu.ts), so a read that ran on past that was
+ * billed while the operator saw a timeout. 11 s leaves room for the database
+ * work before and the log write after, and still fits a second opinion after
+ * a typical 2.5 s first read (IKINCI_GORUS_EN_AZ_MS).
+ */
+export const TELEFON_OKUMA_BUTCE_MS = 11_000
+
+/**
+ * Adds the read's step timings to its raw answer before it is logged
+ * (`ham_yanit.sure`). `model` and `usage` stay at the top, where the cost and
+ * speed queries read them.
+ */
+export function sureEkle(raw: unknown, sure: Record<string, number>): Record<string, unknown> {
+  const taban =
+    typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : { yanit: raw }
+  return { ...taban, sure }
+}
+
+/**
  * The second opinion is asked only if at least this much of the budget is
  * left (a Sonnet read takes several seconds). Otherwise the first read is
  * kept — a manual entry, never an error.

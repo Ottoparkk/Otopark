@@ -251,6 +251,14 @@ bridge is Python, in `tools/kamera-koprusu/`.
   One owner-made exception (03.12): the terminal's "Sabit fiyatlı veya
   misafir" button is Misafir yellow (`dugme-sari`); the main app's stays
   grey. Leave both as they are.
+  Second owner exception (09.12): **Okut**, terminal only. The Gişe
+  button left of "+ Giriş" opens the camera; `plaka-oku` reads the plate
+  (speed = the model in Ayarlar). An open ticket with exactly that plate
+  opens its Tahsilat; anything else (one character off included) opens a
+  MOBIL ticket at once, at the server's time, then its Giriş fişi. A weak
+  read asks for the plate (`terminal/src/okutIslem.ts`,
+  `tests/terminalOkut.check.mjs`). The terminal fiş keeps Yazdır in a
+  bottom bar (then Tekrar yazdır + Gişe'ye dön).
 
 **Working style.**
 - Keep it simple (SOLID / DRY / KISS / YAGNI). Small, reviewable changes.

@@ -426,6 +426,73 @@ body {
   font-size: 18px;
   font-weight: 700;
 }
+/* Okut (owner 09.12): left of + Giriş, outlined so Giriş stays the main one. */
+.fab-okut {
+  right: 152px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 20px;
+  border: 2px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent);
+  line-height: 52px;
+  white-space: nowrap;
+}
+.fab-okut svg {
+  vertical-align: -3px;
+}
+.fab-okut-metin {
+  margin-left: 8px;
+}
+.okut-foto {
+  position: relative;
+  margin: 0 0 8px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--field);
+}
+.okut-foto img {
+  display: block;
+  width: 100%;
+  max-height: 46vh;
+  object-fit: contain;
+}
+.okut-perde {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+}
+/* The one animation on the terminal (owner 09.12: a spinner on the photo). */
+.okut-donen {
+  display: block;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 12px;
+  border: 4px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: okut-don 0.9s linear infinite;
+}
+@keyframes okut-don {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.okut-metin {
+  font-size: 18px;
+  font-weight: 700;
+}
+.okut-saat {
+  margin: 0 0 12px;
+}
 .kart {
   margin: 0 0 12px;
   padding: 14px 16px;

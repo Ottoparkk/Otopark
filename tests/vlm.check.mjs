@@ -25,6 +25,8 @@ import {
   OkumaSuresiDoldu,
   sureliCagri,
   ikinciGorusSuresiVar,
+  TELEFON_OKUMA_BUTCE_MS,
+  sureEkle,
 } from '../supabase/functions/_shared/vlm.ts'
 import { PLAKA_MODELLERI } from '../src/lib/plakaModelleri.ts'
 
@@ -283,6 +285,22 @@ async function sureliDene(ad, bitisMs, is) {
   esit('süreli: süre geçmişse hemen hata', gecmis.hata instanceof OkumaSuresiDoldu, true)
   esit('süreli: süre geçmişse istek hiç gitmez', cagrildi, false)
   esit('süreli: hata metni Türkçe', /süresi doldu/.test(String(gecmis.hata?.message)), true)
+}
+
+// --- telefon okuması: süre notu ve bütçe (09.12, hız turu 1) -----------------
+{
+  const ham = { model: 'claude-haiku-5-5', usage: { input_tokens: 4400, output_tokens: 72 }, content: [] }
+  const sure = { hazirlik_ms: 210, model_ms: 2100, toplam_ms: 2400, goruntu_kb: 310 }
+  const n = sureEkle(ham, sure)
+  esit('süre notu eklenir', n.sure, sure)
+  esit('model üstte kalır', n.model, 'claude-haiku-5-5')
+  esit('usage üstte kalır', n.usage, ham.usage)
+  esit('ham yanıt değişmez', 'sure' in ham, false)
+  esit('nesne olmayan sarılır', sureEkle('metin', sure), { yanit: 'metin', sure })
+  esit('null sarılır', sureEkle(null, sure), { yanit: null, sure })
+  esit('telefon bütçesi terminalin 15 sn sınırından önce biter', TELEFON_OKUMA_BUTCE_MS <= 11_000, true)
+  esit('telefon bütçesi ikinci görüşe yer bırakır', TELEFON_OKUMA_BUTCE_MS >= IKINCI_GORUS_EN_AZ_MS + 3_000, true)
+  esit('kamera bütçesi aynı kalır', OKUMA_BUTCE_MS, 20_000)
 }
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)

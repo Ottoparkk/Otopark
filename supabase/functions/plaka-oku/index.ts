@@ -17,7 +17,14 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.112.3'
 import { z } from 'npm:zod@4.6.7'
 import { corsHeaders, json } from '../_shared/http.ts'
-import { normalizeImage, okumaGuvenilir, plakaOku, tidyPlaka } from '../_shared/ocr.ts'
+import {
+  normalizeImage,
+  okumaGuvenilir,
+  plakaOku,
+  sureEkle,
+  TELEFON_OKUMA_BUTCE_MS,
+  tidyPlaka,
+} from '../_shared/ocr.ts'
 
 const DAKIKA_LIMIT = 20 // reads per user per minute
 const GUN_LIMIT = 500 // reads per user per day
@@ -45,6 +52,9 @@ Deno.serve(async (req: Request) => {
   let admin: SupabaseClient | null = null
   let saglayiciAdi: string | null = null
   let userId: string | null = null
+  // Step timings (09.12), so a failed read is split too.
+  let modelBasladi: number | null = null
+  let goruntuKb = 0
 
   try {
     const authHeader = req.headers.get('Authorization') ?? ''
@@ -57,55 +67,58 @@ Deno.serve(async (req: Request) => {
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
       { auth: { persistSession: false } },
     )
+    const db = admin
 
-    const { data: userData, error: userErr } = await admin.auth.getUser(
-      authHeader.replace('Bearer ', ''),
-    )
+    // Speed (09.12): the steps that do not depend on each other run together.
+    // Stage A: who is calling, the settings row and the body. The gateway has
+    // already verified the JWT (verify_jwt = true), so reading the body before
+    // our own checks exposes nothing; the refusals below keep their order.
+    const [kim, ayarY, govde] = await Promise.all([
+      db.auth.getUser(authHeader.replace('Bearer ', '')),
+      db.from('otopark_ayarlari').select('plaka_saglayici, plaka_model').eq('id', 1).single(),
+      req.json().then(
+        (j) => IstekSchema.safeParse(j),
+        () => null,
+      ),
+    ])
+    const { data: userData, error: userErr } = kim
     if (userErr || !userData.user) return json({ hata: 'Oturum geçersiz.' }, 401, origin)
-    userId = userData.user.id
+    const uid = userData.user.id
+    userId = uid
 
-    // A valid JWT is not enough — the account must be approved and active.
-    const { data: profile } = await admin
-      .from('profiles')
-      .select('rol, durum')
-      .eq('id', userId)
-      .single()
-    if (!profile || profile.rol === null || profile.durum !== 'ACTIVE') {
-      return json({ hata: 'Yetkiniz yok.' }, 403, origin)
-    }
-
+    // Stage B: the account must be approved and active, and under its limits.
     // The read log doubles as the rate-limit counter, so the audit trail and
     // the throttle are the same rows and cannot disagree.
     const birDakika = new Date(Date.now() - 60_000).toISOString()
     const birGun = new Date(Date.now() - 86_400_000).toISOString()
-    const [dakika, gun] = await Promise.all([
-      admin
+    const say = (beri: string) =>
+      db
         .from('plaka_okuma_log')
         .select('id', { count: 'exact', head: true })
-        .eq('operator_id', userId)
-        .gte('created_at', birDakika),
-      admin
-        .from('plaka_okuma_log')
-        .select('id', { count: 'exact', head: true })
-        .eq('operator_id', userId)
-        .gte('created_at', birGun),
+        .eq('operator_id', uid)
+        .gte('created_at', beri)
+    const [profilY, dakika, gun] = await Promise.all([
+      db.from('profiles').select('rol, durum').eq('id', uid).single(),
+      say(birDakika),
+      say(birGun),
     ])
+    // A valid JWT is not enough — the account must be approved and active.
+    const profile = profilY.data
+    if (!profile || profile.rol === null || profile.durum !== 'ACTIVE') {
+      return json({ hata: 'Yetkiniz yok.' }, 403, origin)
+    }
     if ((dakika.count ?? 0) >= DAKIKA_LIMIT || (gun.count ?? 0) >= GUN_LIMIT) {
       return json({ hata: 'Çok fazla okuma isteği. Biraz bekleyin.' }, 429, origin)
     }
 
-    const istek = IstekSchema.safeParse(await req.json())
-    if (!istek.success) return json({ hata: 'Geçersiz istek gövdesi.' }, 400, origin)
+    if (!govde || !govde.success) return json({ hata: 'Geçersiz istek gövdesi.' }, 400, origin)
+    const istek = govde
 
     const { data: image, bytes } = normalizeImage(istek.data.foto_base64)
     if (bytes > MAX_BYTES) return json({ hata: 'Görsel çok büyük.' }, 413, origin)
+    goruntuKb = Math.round(bytes / 1024)
 
-    const { data: ayar } = await admin
-      .from('otopark_ayarlari')
-      .select('plaka_saglayici, plaka_model')
-      .eq('id', 1)
-      .single()
-
+    const ayar = ayarY.data
     if ((ayar?.plaka_saglayici ?? 'KAPALI') === 'KAPALI') {
       return json({ hata: 'Plaka okuma kapalı.', kapali: true }, 409, origin)
     }
@@ -113,12 +126,16 @@ Deno.serve(async (req: Request) => {
     // From here on a throw is a PROVIDER failure worth logging. Before this
     // point the refusals are ours (401/403/429/400) and already returned.
     saglayiciAdi = ayar!.plaka_model ?? ayar!.plaka_saglayici
+    modelBasladi = Date.now()
+    // The phone budget ends the read before the P2 gives up at 15 s.
     const sonuc = await plakaOku(
       ayar!.plaka_saglayici,
       ayar!.plaka_model,
       image,
       istek.data.media_type,
+      TELEFON_OKUMA_BUTCE_MS,
     )
+    const modelBitti = Date.now()
 
     const temiz = tidyPlaka(sonuc.parsed.plaka)
     // One shared judgement, so the phone and the camera cannot rate the same
@@ -126,15 +143,23 @@ Deno.serve(async (req: Request) => {
     // to be much more confident to be offered at all.
     const guvenilir = okumaGuvenilir(temiz, sonuc.parsed.guven, sonuc.parsed.okunamadi)
 
-    const { data: log } = await admin
+    // Awaited on purpose: bilet_okuma_bagla links the ticket to this row and
+    // sets plaka_supheli from it (029), so the row must exist on reply.
+    const toplam = Date.now() - started
+    const { data: log } = await db
       .from('plaka_okuma_log')
       .insert({
         saglayici: sonuc.saglayici,
-        ham_yanit: sonuc.raw as Record<string, unknown>,
+        ham_yanit: sureEkle(sonuc.raw, {
+          hazirlik_ms: modelBasladi - started,
+          model_ms: modelBitti - modelBasladi,
+          toplam_ms: toplam,
+          goruntu_kb: goruntuKb,
+        }),
         guven: sonuc.parsed.guven,
         onerilen: temiz || null,
-        operator_id: userId,
-        gecen_ms: Date.now() - started,
+        operator_id: uid,
+        gecen_ms: toplam,
       })
       .select('id')
       .single()
@@ -168,7 +193,17 @@ Deno.serve(async (req: Request) => {
       try {
         await admin.from('plaka_okuma_log').insert({
           saglayici: saglayiciAdi,
-          ham_yanit: { hata: String(err).slice(0, 500) },
+          ham_yanit: sureEkle(
+            { hata: String(err).slice(0, 500) },
+            modelBasladi === null
+              ? { toplam_ms: Date.now() - started, goruntu_kb: goruntuKb }
+              : {
+                  hazirlik_ms: modelBasladi - started,
+                  model_ms: Date.now() - modelBasladi,
+                  toplam_ms: Date.now() - started,
+                  goruntu_kb: goruntuKb,
+                },
+          ),
           guven: null,
           onerilen: null,
           operator_id: userId ?? null,

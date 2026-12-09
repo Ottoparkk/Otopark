@@ -48,6 +48,8 @@ export {
   aracYokMu,
   okumaGuvenilir,
   plakaBicimiUygun,
+  sureEkle,
+  TELEFON_OKUMA_BUTCE_MS,
   tidyPlaka,
 } from './vlm.ts'
 

@@ -8,6 +8,8 @@ export type Yol =
   | { ekran: 'pin' }
   | { ekran: 'gise' }
   | { ekran: 'giris' }
+  // Okut (owner 09.12): photo → plate → ticket.
+  | { ekran: 'okut' }
   | { ekran: 'fis'; biletId: string }
   // Whole terminal (owner 28.11): the rest of the Personel app.
   | { ekran: 'kayip' }
@@ -26,7 +28,7 @@ export type Yol =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const GUN = /^\d{4}-\d{2}-\d{2}$/
-const TEK = ['kurulum', 'pin', 'gise', 'giris', 'kayip', 'istisnalar', 'abonman', 'profil', 'bildirimler', 'kasaSayimi', 'rapor'] as const
+const TEK = ['kurulum', 'pin', 'gise', 'giris', 'okut', 'kayip', 'istisnalar', 'abonman', 'profil', 'bildirimler', 'kasaSayimi', 'rapor'] as const
 
 /** '#/fis/<uuid>' → {ekran:'fis', biletId}; anything unknown → null. */
 export function yolOku(hash: string): Yol | null {

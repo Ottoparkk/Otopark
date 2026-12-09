@@ -21,7 +21,7 @@ import { formatSaat, formatTam } from '../../../src/lib/dates'
 import { ucretsizEtiket } from '../../../src/lib/ucretsiz'
 import { formatPlaka } from '../../../src/lib/plaka'
 import { ODEME_ETIKET, type GirisModu } from '../../../src/lib/types'
-import { Alan, Bilgi, Dugme, Ekran, Hata, Onay, YontemSecici } from '../parcalar'
+import { Alan, AltBar, Bilgi, Dugme, Ekran, Hata, Onay, YontemSecici } from '../parcalar'
 import { cikisFisiBas, fisVerisi, girisFisiBas, type FisVerisi, type FisYardimcilari } from '../fisIslem'
 import { uyariAl } from './Giris'
 import { yeniBiletNotuAl } from '../istisnaIslem'
@@ -385,10 +385,19 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
         <Hata metin={hata} />
         {fiyatBekliyor && <Bilgi metin="Ücret hesaplanıyor…" />}
         {basildi && <Bilgi metin="Fiş yazdırıldı. Kâğıt çıkmadıysa tekrar yazdırın." />}
-        {veri && !onizlemeHata && (
-          <Dugme metin={basildi ? 'Tekrar yazdır' : 'Yazdır'} onBas={yazdirSor} mesgul={mesgul} devreDisi={fiyatBekliyor} buyuk />
+        {/* Owner 09.12 (terminal): Yazdır stays in reach at the bottom, so
+            Belirsiz is one tap; after printing, Tekrar yazdır and Gişe. */}
+        {veri && (
+          <AltBar>
+            {!basildi && !onizlemeHata && <Dugme metin="Yazdır" onBas={yazdirSor} mesgul={mesgul} devreDisi={fiyatBekliyor} buyuk />}
+            {(basildi || onizlemeHata) && (
+              <div class="dugme-cifti">
+                {!onizlemeHata && <Dugme metin="Tekrar yazdır" onBas={yazdirSor} mesgul={mesgul} devreDisi={fiyatBekliyor} ikincil />}
+                <Dugme metin="Gişe'ye dön" onBas={() => git({ ekran: 'gise' })} />
+              </div>
+            )}
+          </AltBar>
         )}
-        {veri && <Dugme metin="Gişe'ye dön" onBas={() => git({ ekran: 'gise' })} ikincil />}
       </Ekran>
       {soru && (
         <Onay

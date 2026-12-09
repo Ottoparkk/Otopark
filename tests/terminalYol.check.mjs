@@ -24,6 +24,8 @@ esit('kurulum', yolOku('#/kurulum'), { ekran: 'kurulum' })
 esit('pin', yolOku('#/pin'), { ekran: 'pin' })
 esit('gise', yolOku('#/gise'), { ekran: 'gise' })
 esit('giris', yolOku('#/giris'), { ekran: 'giris' })
+esit('okut', yolOku('#/okut'), { ekran: 'okut' })
+esit('okut id ile', yolOku(`#/okut/${ID}`), null)
 esit('fiş uuid', yolOku(`#/fis/${ID}`), { ekran: 'fis', biletId: ID })
 esit('fiş uuid değil', yolOku('#/fis/abc'), null)
 esit('fiş id yok', yolOku('#/fis'), null)
@@ -52,7 +54,7 @@ esit('sayım düzelt gün bozuk', yolOku(`#/duzelt/${ID}/x`), null)
 esit('sayım düzelt fazla', yolOku(`#/duzelt/${ID}/${GUN}/x`), null)
 esit('yolYaz rapor günsüz', yolYaz({ ekran: 'rapor' }), '#/rapor')
 
-for (const h of ['#/kurulum', '#/pin', '#/gise', '#/giris', `#/fis/${ID}`, '#/kayip', '#/istisnalar', '#/abonman', '#/profil', '#/bildirimler',
+for (const h of ['#/kurulum', '#/pin', '#/gise', '#/giris', '#/okut', `#/fis/${ID}`, '#/kayip', '#/istisnalar', '#/abonman', '#/profil', '#/bildirimler',
   `#/cfis/${ID}`, `#/bilet/${ID}`, `#/abonman/${ID}`, '#/rapor', `#/rapor/${GUN}`, `#/duzelt/${ID}/${GUN}`]) {
   esit(`gidiş-dönüş ${h}`, yolYaz(yolOku(h)), h)
 }

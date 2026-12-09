@@ -9,6 +9,7 @@ import { Kurulum } from './ekranlar/Kurulum'
 import { Pin } from './ekranlar/Pin'
 import { Gise } from './ekranlar/Gise'
 import { Giris } from './ekranlar/Giris'
+import { Okut } from './ekranlar/Okut'
 import { Fis } from './ekranlar/Fis'
 import { Bilet } from './ekranlar/Bilet'
 import { Kayip } from './ekranlar/Kayip'
@@ -142,6 +143,8 @@ function Ekranlar({ yol, o }: { yol: Yol; o: EkranOzellik }) {
   switch (yol.ekran) {
     case 'giris':
       return <Giris {...o} />
+    case 'okut':
+      return <Okut {...o} />
     case 'fis':
       return <Fis key={yol.biletId} {...o} biletId={yol.biletId} />
     case 'cfis':

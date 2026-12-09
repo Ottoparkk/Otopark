@@ -16,6 +16,10 @@ const GIRIS_ARACLARI = { normalizePlaka, plakaGecerli, fotoYolu: (yon: 'giris', 
 
 // The upload / wash warning travels to the fiş screen with the ticket.
 let bekleyenUyari: string | null = null
+/** Okut opens its ticket elsewhere and hands its warning over the same way. */
+export function uyariKoy(u: string | null) {
+  bekleyenUyari = u
+}
 export function uyariAl(): string | null {
   const u = bekleyenUyari
   bekleyenUyari = null
