@@ -10,6 +10,7 @@ import type { FisAraclari, FisBileti, FisOtopark, FisSatiri, cikisFisi, girisFis
 import type { FisTahminSecenegi, fisTahminSecenekleri, parcala } from '../../src/features/fis/fisSecenek'
 import type { FisAyari, GirisSecimi, rpcGirdisi, yikamaTuruCagrisi } from '../../src/features/fis/girisModu'
 import type { kademeAraliklari } from '../../src/features/finans/kademe'
+import type { qrKodu } from '../../src/features/fis/qrKod'
 import type { Tarife } from '../../src/lib/types'
 import type { Sunucu } from './sunucu'
 
@@ -23,6 +24,7 @@ export interface FisYardimcilari {
   kademeAraliklari: typeof kademeAraliklari
   rpcGirdisi: typeof rpcGirdisi
   yikamaTuruCagrisi: typeof yikamaTuruCagrisi
+  qrKodu: typeof qrKodu
 }
 
 export type FisBiletSatiri = FisBileti & { tarife_id: string | null; durum: string }
@@ -122,13 +124,38 @@ export async function girisFisiBas(
     y.rpcGirdisi(v.bilet.id, v.secim),
   )
   const sonuc = r && r[0] ? r[0] : { basim: 1, ayni: false }
-  const bilet = await biletOku(s, v.bilet.id)
+  const [bilet, qr] = await Promise.all([biletOku(s, v.bilet.id), girisQr(s, v.bilet.id, y.qrKodu)])
   return {
-    satirlar: y.girisFisi({ otopark: v.otopark, bilet, basimAt: simdi() }, y.fis),
+    satirlar: y.girisFisi({ otopark: v.otopark, bilet, basimAt: simdi(), qr }, y.fis),
     basim: sonuc.basim,
     ayni: sonuc.ayni,
     bilet,
   }
+}
+
+/**
+ * 125: this print's QR code (`giris_fisi_qr`), asked once the print is
+ * recorded. Each print gets a new code, so an older paper stops opening the
+ * ticket. A failure prints the fiş without a QR rather than not at all.
+ */
+export async function girisQr(s: Pick<Sunucu, 'rpc'>, biletId: string, kodu: typeof qrKodu): Promise<string | null> {
+  try {
+    return kodu(await s.rpc<string | null>('giris_fisi_qr', { p_bilet_id: biletId }))
+  } catch (e) {
+    return null
+  }
+}
+
+/** The entry fiş without choices (Abonman, Misafir): record the print, then its QR. */
+export async function girisFisiYalin(
+  s: Sunucu,
+  v: { bilet: FisBileti; otopark: FisOtopark },
+  simdi: () => string,
+  y: FisYardimcilari,
+): Promise<FisSatiri[]> {
+  await s.rpc<number>('fis_basildi', { p_bilet_id: v.bilet.id, p_tur: 'GIRIS', p_tahmin_dk: null })
+  const qr = await girisQr(s, v.bilet.id, y.qrKodu)
+  return y.girisFisi({ otopark: v.otopark, bilet: v.bilet, basimAt: simdi(), qr }, y.fis)
 }
 
 /** The exit fiş: the server refuses a number while money is owed (088 / 094). */

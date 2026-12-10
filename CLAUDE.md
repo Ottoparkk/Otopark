@@ -43,6 +43,14 @@ bridge is Python, in `tools/kamera-koprusu/`.
   closed ticket (collect, free exit, "Araç çıkmadı") stays own shift only.
 - New signups are `PENDING` with `rol = NULL` and see zero rows — keep that
   case tested.
+- Fiş QR (125, owner 10.12): every Giriş fişi print gets a fresh code
+  (`giris_fisi_qr`, table `bilet_qr`, one row per ticket, so a reprint
+  kills the old code); the QR is plain text `OT1:` + 32 hex, never a URL,
+  so another phone's scanner shows only that text. `bilet_qr_ac` returns
+  the ticket id only if the caller may see the ticket (067's rule), else
+  the same null for every miss, and audits each scan (tablo `bilet_qr`, not
+  `biletler`, so Hareketler never sees it). `bilet_qr` is closed to every
+  role; only the two RPCs touch it (PASS 235–237). The exit fiş has no QR.
 - New function: `revoke all ... from public` **and** `from anon,
   authenticated, service_role`, then grant narrowly, then assert with
   `has_function_privilege` in the migration's own `do $$` block. PASS 41
@@ -259,6 +267,16 @@ bridge is Python, in `tools/kamera-koprusu/`.
   read asks for the plate (`terminal/src/okutIslem.ts`,
   `tests/terminalOkut.check.mjs`). The terminal fiş keeps Yazdır in a
   bottom bar (then Tekrar yazdır + Gişe'ye dön).
+  Third (owner 10.12, terminal first): **Fiş okut**, the QR button inside
+  Gişe's search box. The camera reads the fiş QR (qr-scanner / jsQR,
+  no BarcodeDetector on Chrome 56) and opens the ticket at once; a foreign
+  QR says "Bu kod otopark fişi değil.", no camera falls back to Fotoğraf
+  çek, and Plakayı yaz goes back to Gişe (`terminal/src/qrIslem.ts`,
+  `tests/terminalQr.check.mjs`). Both apps print the QR.
+  Terminal size budget (`tests/terminalDerleme.check.mjs`): only the two
+  start files in `index.html` count (≤ 100 KB gzip); each lazy chunk
+  ≤ 20 KB and all lazy chunks together ≤ 35 KB. New heavy code goes behind
+  `import()` (the QR reader, the QR drawer), never into the start files.
 
 **Working style.**
 - Keep it simple (SOLID / DRY / KISS / YAGNI). Small, reviewable changes.

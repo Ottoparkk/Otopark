@@ -376,6 +376,11 @@ body {
   border: 0;
   border-top: 1px dashed currentColor;
 }
+/* 125: the Giriş fişi's QR, centred under the text (size set in mm by FisQr). */
+.fis-qr {
+  display: block;
+  margin: 6px auto;
+}
 .fis-baski {
   display: none;
 }
@@ -1234,6 +1239,116 @@ textarea.alan-girdi {
 }
 .arama-girdi {
   padding-left: 44px !important;
+}
+/* 125: Fiş okut — the QR button sits inside the search box, on the right. */
+.arama-qr {
+  position: relative;
+}
+.arama-girdi-qr {
+  padding-right: 60px !important;
+}
+.arama-qr-dugme {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  width: 52px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+/* The live viewfinder: video fills it, a square shows where to hold the fiş. */
+.qr-vizor {
+  position: relative;
+  height: 62vw;
+  max-height: 320px;
+  margin: 0 0 8px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--field);
+}
+.qr-vizor-kapali {
+  height: 0;
+  margin: 0;
+}
+.qr-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.qr-kare {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 56%;
+  height: 0;
+  padding-bottom: 56%;
+  max-width: 200px;
+  -webkit-transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%);
+  border: 3px solid var(--accent);
+  border-radius: 12px;
+}
+.qr-perde {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.qr-perde .okut-donen {
+  margin: 0;
+}
+.qr-not {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 15px;
+}
+.qr-not-duz {
+  position: static;
+  margin: 0 0 12px;
+}
+.qr-ipucu {
+  text-align: center;
+}
+.qr-sonuc {
+  margin: 0 0 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.qr-sonuc-baslik {
+  margin: 0;
+  font-weight: 700;
+}
+.qr-sonuc-alt {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 15px;
 }
 .cip-simge {
   display: -webkit-inline-flex;

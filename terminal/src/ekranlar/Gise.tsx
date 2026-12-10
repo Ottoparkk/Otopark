@@ -12,7 +12,7 @@ import { ICERIDE_SAYFA, grupluSirala, icerideGorunen } from '../../../src/featur
 import { fisAdaylari } from '../../../src/features/fis/fisIste'
 import { girisKapaliSeridi } from '../../../src/features/gise/kameraSeridi'
 import { ODEME_DURUM_ETIKET, ODEME_ETIKET, type AcikBilet, type Kaynak } from '../../../src/lib/types'
-import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeUyari, SimgeYikama } from '../simgeler'
+import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeQr, SimgeUyari, SimgeYikama } from '../simgeler'
 import { Bilgi, Ekran, Geri, Hata, Kart, Rozet, misafirRozeti, useYukle } from '../parcalar'
 import { benKimim, type Ben } from '../oturumIslem'
 import { giseDurumu, giseDurumunuSifirla, type GiseDonem, type GiseFiltre } from '../giseDurum'
@@ -240,12 +240,13 @@ export function Gise({ s, git }: EkranOzellik) {
       </button>
 
       {aramaOdak.current && <p class="serit-vurgu">Çıkan aracı listeden seçin.</p>}
+      <div class="arama-qr">
       <label class="arama">
         <span class="arama-simge">
           <SimgeAra boyut={20} />
         </span>
         <input
-          class="alan-girdi arama-girdi"
+          class="alan-girdi arama-girdi arama-girdi-qr"
           value={sorgu}
           aria-label="Plaka ara"
           placeholder="Plaka ara — son rakamlar da yeterli"
@@ -256,6 +257,11 @@ export function Gise({ s, git }: EkranOzellik) {
           onInput={(e) => aramaYaz(e.currentTarget.value.toUpperCase())}
         />
       </label>
+      {/* 125 (owner 10.12): one tap from Gişe to the fiş's QR. */}
+      <button type="button" class="arama-qr-dugme" aria-label="Fiş okut" onClick={() => git({ ekran: 'fisOkut' })}>
+        <SimgeQr boyut={24} />
+      </button>
+      </div>
 
       <div class="cipler">
         <button type="button" class={filtre === 'ICERIDE' ? 'cip cip-simge secili' : 'cip cip-simge'} onClick={() => setFiltre('ICERIDE')}>

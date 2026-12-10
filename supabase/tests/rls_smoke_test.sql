@@ -17337,6 +17337,134 @@ perform pg_temp.logout();
 
 raise notice 'PASS 234: gun_raporu aynı biçimle 21:00 gününde, toplamı redsiz; rapor_gunu ve gun_raporu yalnızca authenticated, rapor_gunu_an kimseye açık değil; rapor_gunu now() ile bugünün 21:00 günü, Personel''de 7 gün ve onaysız, karşılaştırma yalnızca Bugün''de; rolsüz / kapalı kullanıcı hiçbirini alamaz (124)';
 
+--  PASS 235  Giriş fişi QR kodu: her basımda yeni, eskisi ölür; yalnızca içerideki bilete (125)
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ235QR', gen_random_uuid());
+v_txt := public.giris_fisi_qr(v_bilet);
+if v_txt is null or v_txt !~ '^OT1:[0-9A-F]{32}$' then
+  raise exception 'FAIL 235a: QR kodu biçimi yanlış (%)', v_txt;
+end if;
+v_txt2 := public.giris_fisi_qr(v_bilet);
+if v_txt2 is null or v_txt2 = v_txt then
+  raise exception 'FAIL 235b: tekrar basımda yeni kod üretilmedi (% / %)', v_txt, v_txt2;
+end if;
+if public.bilet_qr_ac(v_txt) is not null or public.bilet_qr_ac(v_txt2) is distinct from v_bilet then
+  raise exception 'FAIL 235b: eski kod hâlâ açıyor ya da yenisi açmıyor';
+end if;
+begin
+  select count(*) into v_n from public.bilet_qr;
+  raise exception 'FAIL 235e: Personel bilet_qr tablosunu doğrudan okudu (%)', v_n;
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlstate <> '42501' then raise exception 'FAIL 235e: beklenmeyen hata: %', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+insert into public.biletler (islem_id, plaka, giris_at, cikis_at, tarife_id, durum, cikis_kaynak)
+values (gen_random_uuid(), 'ZZ235KPL', now() - interval '2 hours', now() - interval '1 hour', v_tarife_yeni, 'KAPALI', 'KAMERA')
+returning id into v_bilet2;
+perform pg_temp.login(u_personel);
+begin
+  perform public.giris_fisi_qr(v_bilet2);
+  raise exception 'FAIL 235d: çıkmış bilete QR kodu üretildi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%içerideki araca%' then raise exception 'FAIL 235d: beklenmeyen hata: %', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+perform pg_temp.login(u_pending);
+begin
+  perform public.giris_fisi_qr(v_bilet);
+  raise exception 'FAIL 235c: rolsüz kullanıcı QR kodu üretti';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Yetkiniz yok%' then raise exception 'FAIL 235c: beklenmeyen hata: %', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+raise notice 'PASS 235: giris_fisi_qr her basımda OT1: + 32 onaltılık yeni kod verir, eskisi açmaz; çıkmış bilete vermez; rolsüz kullanıcıya kapalı; bilet_qr tablosu doğrudan okunmaz (125)';
+
+--  PASS 236  QR ile bilet açma: biçim, görünürlük (067), çıkıştan sonra, her okuma kayıtlı (125)
+select count(*) into v_n from public.audit_log where actor = u_personel and action = 'bilet_qr_okundu';
+perform pg_temp.login(u_personel);
+if public.bilet_qr_ac('https://ornek.com/' || v_txt2) is not null
+   or public.bilet_qr_ac('') is not null
+   or public.bilet_qr_ac(null) is not null
+   or public.bilet_qr_ac(left(v_txt2, 35)) is not null
+   or public.bilet_qr_ac('OT1:' || repeat('0', 32)) is not null then
+  raise exception 'FAIL 236a: biçimsiz ya da bilinmeyen kod bilet açtı';
+end if;
+if public.bilet_qr_ac(lower(v_txt2)) is distinct from v_bilet
+   or public.bilet_qr_ac('  ' || v_txt2 || ' ') is distinct from v_bilet then
+  raise exception 'FAIL 236a: küçük harf ya da boşluklu geçerli kod açmadı';
+end if;
+perform pg_temp.logout();
+select count(*) into v_n2 from public.audit_log where actor = u_personel and action = 'bilet_qr_okundu';
+if v_n2 - v_n <> 7 then
+  raise exception 'FAIL 236d: her okuma kayıt yazmadı (% / 7)', v_n2 - v_n;
+end if;
+select * into v_rec from public.audit_log where actor = u_personel and action = 'bilet_qr_okundu' order by id desc limit 1;
+if v_rec.tablo is distinct from 'bilet_qr' or v_rec.row_id is distinct from v_bilet
+   or (v_rec.detay ->> 'bulundu') is distinct from 'true' then
+  raise exception 'FAIL 236d: okuma kaydı yanlış (%)', row_to_json(v_rec);
+end if;
+perform pg_temp.login(u_personel);
+perform * from public.bilet_kapat(v_bilet, null, null, null, null, 'MOBIL', false);
+if public.bilet_qr_ac(v_txt2) is distinct from v_bilet then
+  raise exception 'FAIL 236e: çıkıştan sonra Personel kendi biletini QR ile açamıyor';
+end if;
+perform pg_temp.logout();
+
+insert into public.biletler (islem_id, plaka, giris_at, cikis_at, tarife_id, durum, cikis_kaynak)
+values (gen_random_uuid(), 'ZZ236ESK', now() - interval '10 days 1 hour', now() - interval '10 days', v_tarife_yeni, 'KAPALI', 'KAMERA')
+returning id into v_bilet2;
+v_txt := 'OT1:' || upper(replace(gen_random_uuid()::text, '-', ''));
+insert into public.bilet_qr (bilet_id, kod) values (v_bilet2, v_txt);
+perform pg_temp.login(u_personel);
+if public.bilet_qr_ac(v_txt) is not null then
+  raise exception 'FAIL 236b: Personel 3 günden eski başka vardiya biletini QR ile açtı';
+end if;
+perform pg_temp.logout();
+select * into v_rec from public.audit_log where actor = u_personel and action = 'bilet_qr_okundu' order by id desc limit 1;
+if v_rec.row_id is not null or (v_rec.detay ->> 'bulundu') is distinct from 'false' then
+  raise exception 'FAIL 236b: görünmeyen bilet kayda yazıldı (%)', row_to_json(v_rec);
+end if;
+perform pg_temp.login(u_yonetici);
+if public.bilet_qr_ac(v_txt) is distinct from v_bilet2 then
+  raise exception 'FAIL 236b: Yönetici eski bileti QR ile açamıyor';
+end if;
+perform pg_temp.login(u_pending);
+begin
+  perform public.bilet_qr_ac(v_txt);
+  raise exception 'FAIL 236c: rolsüz kullanıcı QR ile bilet aradı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%Yetkiniz yok%' then raise exception 'FAIL 236c: beklenmeyen hata: %', sqlerrm; end if;
+end;
+perform pg_temp.logout();
+
+raise notice 'PASS 236: bilet_qr_ac yalnızca OT1: + 32 onaltılık kodu kabul eder (küçük harf ve boşluk olur), bulunmayan ile görünmeyene aynı boş cevap; Personel 067 penceresinde açar, çıkıştan sonra da; Yönetici hepsini; her okuma bilet_qr kaydı yazar; rolsüz kullanıcıya kapalı (125)';
+
+--  PASS 237  QR fonksiyonları ve tablosu: yalnızca authenticated, tablo kimseye açık değil (125)
+foreach v_txt in array array['public.giris_fisi_qr(uuid)', 'public.bilet_qr_ac(text)'] loop
+  if not has_function_privilege('authenticated', v_txt, 'execute')
+     or has_function_privilege('anon', v_txt, 'execute')
+     or has_function_privilege('service_role', v_txt, 'execute') then
+    raise exception 'FAIL 237a: % yalnızca authenticated''a açık olmalı', v_txt;
+  end if;
+end loop;
+foreach v_txt in array array['anon', 'authenticated', 'service_role'] loop
+  if has_table_privilege(v_txt, 'public.bilet_qr', 'select, insert, update, delete') then
+    raise exception 'FAIL 237b: bilet_qr % rolüne açık', v_txt;
+  end if;
+end loop;
+if not (select relrowsecurity from pg_class where oid = 'public.bilet_qr'::regclass) then
+  raise exception 'FAIL 237b: bilet_qr RLS kapalı';
+end if;
+
+raise notice 'PASS 237: giris_fisi_qr ve bilet_qr_ac yalnızca authenticated''a açık; bilet_qr tablosu anon, authenticated ve service_role''a kapalı, RLS açık (125)';
+
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';
 

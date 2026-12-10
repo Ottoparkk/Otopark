@@ -81,9 +81,26 @@ if (htmlVar) {
   }
 
   const gz = (liste) => liste.reduce((t, f) => t + gzipSync(readFileSync(f)).length, 0)
-  const jsBoyut = gz(js)
+  // 125 (owner 10.12): what loads at start (the scripts index.html names)
+  // keeps the 100 KB limit, so Gişe opens as fast as before. The QR reader
+  // (Fiş okut) and the QR drawer (Giriş fişi) are chunks loaded only on
+  // those screens, each with its own small limit.
+  const baslangicAdi = new Set([...html.matchAll(/(?:src|data-src)="\/Otopark\/terminal\/([^"]+\.js)"/g)].map((m) => m[1]))
+  const baslangic = js.filter((f) => baslangicAdi.has(f.slice(kokYol.length).split('\\').join('/')))
+  const tembel = js.filter((f) => !baslangic.includes(f))
+  esit('başlangıç betikleri bulundu (polyfill + giriş)', baslangic.length, 2)
+  const jsBoyut = gz(baslangic)
   const cssBoyut = gz(css)
-  esit(`JS ≤ 100 KB gzip (${jsBoyut})`, jsBoyut <= 102400, true)
+  esit(`başlangıç JS ≤ 100 KB gzip (${jsBoyut})`, jsBoyut <= 102400, true)
+  for (const f of tembel) {
+    const b = gz([f])
+    esit(`sonradan yüklenen parça ≤ 20 KB gzip: ${basename(f)} (${b})`, b <= 20480, true)
+  }
+  const tembelBoyut = gz(tembel)
+  esit(`sonradan yüklenenler toplam ≤ 35 KB gzip (${tembelBoyut})`, tembelBoyut <= 35840, true)
+  const tembelJs = tembel.map((f) => readFileSync(f, 'utf8')).join(' ')
+  esit('QR okuyucu sonradan yüklenen bir parçada', /BarcodeDetector/.test(tembelJs), true)
+  esit('QR okuyucu başlangıçta yok', baslangic.some((f) => /BarcodeDetector/.test(readFileSync(f, 'utf8'))), false)
   esit(`CSS ≤ 15 KB gzip (${cssBoyut})`, cssBoyut <= 15360, true)
 
   // Owner 29.11: no parking spots on the terminal (the main app keeps them for now).

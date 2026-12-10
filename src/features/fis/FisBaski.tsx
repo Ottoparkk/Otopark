@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom'
 import type { FisSatiri } from './fisIcerik'
+import { QR_MODUL_MM, qrCiz } from './qrCiz'
 
 /**
  * Draws a fiş's lines. The same markup is the on-screen preview (inside the
@@ -37,7 +38,27 @@ function FisSatir({ s }: { s: FisSatiri }) {
       return <hr className="fis-cizgi my-1.5 border-0 border-t border-dashed border-current" />
     case 'not':
       return <p className="fis-not text-center">{s.metin}</p>
+    case 'qr':
+      return <FisQr veri={s.veri} />
   }
+}
+
+/** 125 (owner 10.12): the Giriş fişi's QR, ~25 mm, centred (qrCiz). */
+function FisQr({ veri }: { veri: string }) {
+  const c = qrCiz(veri)
+  const mm = `${c.kenar * QR_MODUL_MM}mm`
+  return (
+    <svg
+      className="fis-qr mx-auto my-1.5 block"
+      viewBox={`0 0 ${c.kenar} ${c.kenar}`}
+      width={mm}
+      height={mm}
+      shapeRendering="crispEdges"
+      aria-hidden
+    >
+      <path d={c.yol} fill="currentColor" />
+    </svg>
+  )
 }
 
 /** The paper copy: rendered only while a fiş is ready to print. */

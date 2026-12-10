@@ -5,6 +5,7 @@ import { useGiseInvalidate } from '../gise/api'
 import { fisYazdirir } from './fisIste'
 import { parcala } from './fisSecenek'
 import { rpcGirdisi, yikamaTuruCagrisi, type FisAyari, type GirisSecimi } from './girisModu'
+import { qrKodu } from './qrKod'
 import type { Bilet, Tarife } from '../../lib/types'
 
 /** Whether this account gets the fiş buttons (Personel, owner 28.11). */
@@ -165,6 +166,20 @@ export function useGirisFisiBas() {
       void qc.invalidateQueries({ queryKey: ['onay_ozet'] })
     },
   })
+}
+
+/**
+ * 125 (owner 10.12): this Giriş fişi print's QR code (`giris_fisi_qr`), asked
+ * once the print is recorded; each print gets a new code and the old paper
+ * stops opening the ticket. A failure prints the fiş without a QR.
+ */
+export async function girisQrAl(biletId: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.rpc('giris_fisi_qr', { p_bilet_id: biletId })
+    return error ? null : qrKodu(data)
+  } catch {
+    return null
+  }
 }
 
 /** A ticket's prints, oldest first (the detail screen's "Fiş: 14:05 · 2 kez"). */

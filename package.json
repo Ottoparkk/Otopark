@@ -22,6 +22,8 @@
     "@tanstack/react-query": "5.101.4",
     "browser-image-compression": "2.0.2",
     "preact": "10.29.8",
+    "qr-scanner": "1.4.2",
+    "qrcode-generator": "2.0.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "react-router": "8.5.3",

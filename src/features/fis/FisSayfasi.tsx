@@ -15,8 +15,9 @@ import { formatPlaka } from '../../lib/plaka'
 import { ODEME_ETIKET, type GirisModu } from '../../lib/types'
 import { useAyarlar, useBilet, useBuyukYikamaUcreti, useTicariUcreti, useYikamaUcreti } from '../gise/api'
 import { BuyukYikamaAnahtari, TicariAnahtari, YikamaAnahtari } from '../gise/components'
-import { anlasmaSaat, type AnlasmaBirim } from '../gise/anlasma'
+import { anlasmaFormBaslangic, anlasmaSaat, type AnlasmaBirim } from '../gise/anlasma'
 import {
+  girisQrAl,
   useBiletTarifesi,
   useFisBasildi,
   useFisBasimlari,
@@ -54,13 +55,11 @@ interface AnlasmaMetni {
   birim: AnlasmaBirim
 }
 
+// A new deal opens on Saat; a saved one in its own unit (owner 03.12, 10.12).
 function anlasmaMetniOf(s: GirisSecimi): AnlasmaMetni {
-  const saat = s.anlasmaSaat
-  const gunle = saat === null || saat % 24 === 0
   return {
     fiyat: s.anlasmaKurus ? kurusToInput(s.anlasmaKurus) : '',
-    sayi: saat === null ? '' : String(gunle ? saat / 24 : saat),
-    birim: gunle ? 'gun' : 'saat',
+    ...anlasmaFormBaslangic(s.anlasmaSaat),
   }
 }
 
@@ -201,7 +200,8 @@ export function FisSayfasi({
     try {
       if (giris && secenekli && s && ayar && bilet) {
         const r = await girisBas.mutateAsync({ biletId, bilet, secim: s })
-        const cizgi = girisFisi({ otopark: ayar, bilet: r.bilet, basimAt: new Date().toISOString() }, ARACLAR)
+        const qr = await girisQrAl(biletId)
+        const cizgi = girisFisi({ otopark: ayar, bilet: r.bilet, basimAt: new Date().toISOString(), qr }, ARACLAR)
         // The paper must carry the server's ticket before Chrome snapshots it.
         flushSync(() => {
           setBasilan(cizgi)
@@ -212,7 +212,11 @@ export function FisSayfasi({
         })
       } else {
         const n = await cikisBas.mutateAsync({ biletId, tur, tahminDk: null })
+        // 125: an entry fiş without choices (Abonman, Misafir) gets its QR too.
+        const qr = giris ? await girisQrAl(biletId) : null
+        const cizgi = qr && onizleme && ayar ? girisFisi({ otopark: ayar, bilet: onizleme, basimAt: new Date().toISOString(), qr }, ARACLAR) : null
         flushSync(() => {
+          if (cizgi) setBasilan(cizgi)
           setBasim(n)
           setOnay(null)
         })

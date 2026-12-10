@@ -14,7 +14,7 @@ import {
   yikamaTuruCagrisi,
   type GirisSecimi,
 } from '../../../src/features/fis/girisModu'
-import { anlasmaSaat, type AnlasmaBirim } from '../../../src/features/gise/anlasma'
+import { anlasmaFormBaslangic, anlasmaSaat, type AnlasmaBirim } from '../../../src/features/gise/anlasma'
 import { kademeAraliklari } from '../../../src/features/finans/kademe'
 import { formatTL, formatTLFis, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
 import { formatSaat, formatTam } from '../../../src/lib/dates'
@@ -22,7 +22,9 @@ import { ucretsizEtiket } from '../../../src/lib/ucretsiz'
 import { formatPlaka } from '../../../src/lib/plaka'
 import { ODEME_ETIKET, type GirisModu } from '../../../src/lib/types'
 import { Alan, AltBar, Bilgi, Dugme, Ekran, Hata, Onay, YontemSecici } from '../parcalar'
-import { cikisFisiBas, fisVerisi, girisFisiBas, type FisVerisi, type FisYardimcilari } from '../fisIslem'
+import { cikisFisiBas, fisVerisi, girisFisiBas, girisFisiYalin, type FisVerisi, type FisYardimcilari } from '../fisIslem'
+import { qrKodu } from '../../../src/features/fis/qrKod'
+import { FisQr, qrCiziciYukle } from '../fisQr'
 import { uyariAl } from './Giris'
 import { yeniBiletNotuAl } from '../istisnaIslem'
 import type { EkranOzellik } from '../main'
@@ -38,6 +40,7 @@ export const Y: FisYardimcilari = {
   kademeAraliklari,
   rpcGirdisi,
   yikamaTuruCagrisi,
+  qrKodu,
 }
 
 const MODLAR: { mod: GirisModu; ad: string }[] = [
@@ -52,13 +55,11 @@ interface AnlasmaMetni {
   birim: AnlasmaBirim
 }
 
+// A new deal opens on Saat; a saved one in its own unit (owner 03.12, 10.12).
 function anlasmaMetniOf(s: GirisSecimi): AnlasmaMetni {
-  const saat = s.anlasmaSaat
-  const gunle = saat === null || saat % 24 === 0
   return {
     fiyat: s.anlasmaKurus ? kurusToInput(s.anlasmaKurus) : '',
-    sayi: saat === null ? '' : String(gunle ? saat / 24 : saat),
-    birim: gunle ? 'gun' : 'saat',
+    ...anlasmaFormBaslangic(s.anlasmaSaat),
   }
 }
 
@@ -87,6 +88,8 @@ function FisKagidi({ satirlar }: { satirlar: FisSatiri[] }) {
             return <hr key={i} class="fis-cizgi" />
           case 'not':
             return <p key={i} class="fis-not">{s.metin}</p>
+          case 'qr':
+            return <FisQr key={i} veri={s.veri} />
         }
       })}
     </div>
@@ -120,6 +123,10 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
     fisVerisi(s, biletId, Y).then(setVeri, (e: Error) => setYukHata(e.message))
   }
   useEffect(yukle, [biletId])
+  // 125: the QR drawer is its own chunk; fetch it while the Personel chooses.
+  useEffect(() => {
+    if (!cikis) qrCiziciYukle()
+  }, [cikis])
 
   // Print only after the paper drawn from the server's ticket is on the page.
   useEffect(() => {
@@ -178,9 +185,7 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
       cikis || !secenekli || !sec
         ? cikis
           ? cikisFisiBas(s, { bilet: veri.bilet, otopark: veri.otopark }, simdi, Y)
-          : s
-              .rpc<number>('fis_basildi', { p_bilet_id: veri.bilet.id, p_tur: 'GIRIS', p_tahmin_dk: null })
-              .then(() => Y.girisFisi({ otopark: veri.otopark, bilet: veri.bilet, basimAt: simdi() }, Y.fis))
+          : girisFisiYalin(s, { bilet: veri.bilet, otopark: veri.otopark }, simdi, Y)
         : girisFisiBas(s, { bilet: veri.bilet, otopark: veri.otopark, secim: sec }, simdi, Y).then((r) => {
             // The ticket now carries these settings; the next print compares with them.
             setVeri({ ...veri, bilet: r.bilet, sonAyar: fisAyari(sec) })
@@ -188,7 +193,9 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
             setAnlasmaMetin(null)
             return r.satirlar
           })
-    p.then(
+    // The QR drawer must be loaded before the paper goes on the page.
+    const hazir = cikis ? p : Promise.all([p, qrCiziciYukle()]).then((r) => r[0])
+    hazir.then(
       (satirlar) => {
         setMesgul(false)
         setKagit(satirlar)

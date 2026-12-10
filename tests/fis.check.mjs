@@ -87,8 +87,8 @@ assert.equal(sureMetni(1440 + 185), '1 gün 3 sa 5 dk')
   assert.ok(m.includes('GİRİŞ FİŞİ'))
   assert.ok(s.some((x) => x.t === 'buyuk' && x.metin === '34 ABC 123'), 'plaka büyük yazılmalı')
   assert.ok(m.includes('Giriş | 28.11.2026 14:05'))
-  // Sahip 28.11: QR yok (taranmadığı sürece işe yaramıyor, kâğıt yiyor).
-  assert.ok(!s.some((x) => x.t === 'qr'), 'giriş fişinde QR olmamalı')
+  // Sahip 10.12: QR yalnızca sunucu kod verince (giris_fisi_qr, 125); kodsuz basımda yok.
+  assert.ok(!s.some((x) => x.t === 'qr'), 'kodsuz giriş fişinde QR olmamalı')
   assert.ok(!m.includes('TEKRAR BASIM'))
   assert.ok(!m.includes('Tahmini'))
   assert.ok(!m.includes('Hesaplanan'))
@@ -426,6 +426,37 @@ assert.equal(fisYazdirir(null), false)
   const mc = metin(cikisFisi({ otopark, bilet: c, basimAt }, araclar))
   assert.ok(mc.includes('Oto yıkama | 250 TL'), mc)
   assert.ok(!mc.includes('Büyük oto') && !mc.includes('Büyük yıkama'), mc)
+}
+
+// ------------------------------------------- 125: Giriş fişi QR (sahip 10.12)
+// Terminal okutunca bilet açılır. QR yalnızca giriş fişinde, metnin altında,
+// "Basım" satırından önce; içinde yalnızca kod (plaka, saat yok). Her modda.
+{
+  const KOD = 'OT1:0123456789ABCDEF0123456789ABCDEF'
+  const modlar = [
+    temel,
+    { ...temel, abonman_id: 'a1' },
+    { ...temel, misafir_kurus: 0 },
+    { ...temel, misafir_kurus: 5000, yikama_kurus: 15000 },
+    { ...temel, giris_modu: 'PESIN', anlasma_kurus: 20000, anlasma_bitis: ist('2026-11-28T16:05'), pesin_kurus: 20000, pesin_yontem: 'NAKIT' },
+    { ...temel, giris_modu: 'ANLASMALI', anlasma_kurus: 30000, anlasma_bitis: ist('2026-11-29T14:05') },
+    { ...temel, giris_modu: 'BELIRSIZ', yikama_kurus: 15000 },
+  ]
+  for (const b of modlar) {
+    const s = girisFisi({ otopark, bilet: b, basimAt, qr: KOD }, araclar)
+    const qr = s.filter((x) => x.t === 'qr')
+    assert.deepEqual(qr, [{ t: 'qr', veri: KOD }], `QR bir kez, yalnızca kod: ${JSON.stringify(b)}`)
+    const i = s.findIndex((x) => x.t === 'qr')
+    assert.equal(s[i + 1].t, 'alt', 'QR sonrası Basım')
+    assert.ok(s[i + 1].metin.startsWith('Basım'), 'QR Basım satırından hemen önce')
+    assert.equal(s[i - 1].t, 'cizgi', 'QR çizginin altında')
+    assert.deepEqual(s.filter((x) => x.t !== 'qr'), girisFisi({ otopark, bilet: b, basimAt }, araclar), 'QR başka satırı değiştirmez')
+    assert.ok(!metin(s.filter((x) => x.t !== 'qr')).includes(KOD), 'kod metin olarak basılmaz')
+  }
+  const bos = girisFisi({ otopark, bilet: temel, basimAt, qr: null }, araclar)
+  assert.ok(!bos.some((x) => x.t === 'qr'), 'qr null → QR yok')
+  const c = { ...temel, cikis_at: ist('2026-11-28T16:12'), ucret_kurus: 45000, tahsil_kurus: 45000, odeme_yontemi: 'NAKIT' }
+  assert.ok(!cikisFisi({ otopark, bilet: c, basimAt, qr: KOD }, araclar).some((x) => x.t === 'qr'), 'çıkış fişinde QR yok')
 }
 
 console.log('fis.check: tamam')

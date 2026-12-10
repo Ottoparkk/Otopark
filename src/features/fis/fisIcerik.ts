@@ -10,7 +10,10 @@ import type { Bilet, OdemeYontemi, OtoparkAyarlari, UcretsizSebep } from '../../
  *  - "Mali değeri yoktur" is the last line of every fiş (owner 02.12, 109 —
  *    reverses 28.11); amounts are written "150 TL" (formatTLFis), not ₺;
  *  - no grace or "leave within N minutes" text, ever ("No grace on the fiş");
- *  - no QR — nothing scans it yet, and it took a third of the paper (owner 28.11);
+ *  - the entry fiş carries a QR when the server gave a code (125, owner 10.12 —
+ *    reverses 28.11's "no QR"; the fiş's length is no concern): only the
+ *    code `OT1:` + 32 hex, under the text, before "Basım". The terminal scans
+ *    it to open the ticket; any other app sees plain text. Never on the exit fiş;
  *  - no "Fiş no" — no screen looks a ticket up by it; staff search by plate (owner 29.11);
  *  - a reprint does not say so (owner 29.11): a same-settings reprint is
  *    only warned about on screen;
@@ -31,6 +34,8 @@ export type FisSatiri =
   | { t: 'satir'; sol: string; sag: string; kalin?: boolean }
   | { t: 'cizgi' }
   | { t: 'not'; metin: string }
+  /** 125: the ticket's QR code (`giris_fisi_qr`), drawn by qrCiz. */
+  | { t: 'qr'; veri: string }
 
 export interface FisAraclari {
   /** Integer kuruş → "150 TL" (lib/money formatTLFis, 109). */
@@ -78,6 +83,8 @@ export interface GirisFisiGirdisi {
   /** After printing: the server's row. Before: the preview (girisModu onizlemeBileti). */
   bilet: FisBileti
   basimAt: string
+  /** 125: the code from `giris_fisi_qr` for this print; none → no QR. */
+  qr?: string | null
 }
 
 export interface CikisFisiGirdisi {
@@ -126,9 +133,10 @@ function bitisMetni(bitis: string, giris: string, a: FisAraclari): string {
   return a.tam(bitis).slice(0, 10) === a.tam(giris).slice(0, 10) ? a.saat(bitis) : a.tam(bitis)
 }
 
-function son(basimAt: string, a: FisAraclari): FisSatiri[] {
+function son(basimAt: string, a: FisAraclari, qr?: string | null): FisSatiri[] {
   return [
     { t: 'cizgi' },
+    ...(qr ? [{ t: 'qr', veri: qr } as FisSatiri] : []),
     { t: 'alt', metin: `Basım ${a.tam(basimAt)}` },
     { t: 'alt', metin: 'Mali değeri yoktur' },
   ]
@@ -143,7 +151,7 @@ export function girisFisi(g: GirisFisiGirdisi, a: FisAraclari): FisSatiri[] {
 
   if (b.abonman_id) {
     s.push({ t: 'satir', sol: 'Abonman', sag: 'Ücret alınmaz' })
-    return [...s, ...son(g.basimAt, a)]
+    return [...s, ...son(g.basimAt, a, g.qr)]
   }
 
   const yikama = b.yikama_kurus ?? 0
@@ -158,7 +166,7 @@ export function girisFisi(g: GirisFisiGirdisi, a: FisAraclari): FisSatiri[] {
       s.push({ t: 'cizgi' })
       s.push({ t: 'satir', sol: 'TOPLAM', sag: a.tl(b.misafir_kurus + yikama), kalin: true })
     }
-    return [...s, ...son(g.basimAt, a)]
+    return [...s, ...son(g.basimAt, a, g.qr)]
   }
   const ticariGoster = b.ticari_fiste !== false
 
@@ -181,7 +189,7 @@ export function girisFisi(g: GirisFisiGirdisi, a: FisAraclari): FisSatiri[] {
       s.push({ t: 'satir', sol: 'TOPLAM', sag: a.tl(b.anlasma_kurus + ticari + yikama), kalin: true })
       if (b.pesin_yontem) s.push({ t: 'baslik', metin: ODENDI[b.pesin_yontem] })
     }
-    return [...s, ...son(g.basimAt, a)]
+    return [...s, ...son(g.basimAt, a, g.qr)]
   }
 
   if (b.anlasma_kurus != null) {
@@ -195,13 +203,13 @@ export function girisFisi(g: GirisFisiGirdisi, a: FisAraclari): FisSatiri[] {
       s.push({ t: 'satir', sol: 'TOPLAM', sag: a.tl(b.anlasma_kurus + yikama), kalin: true })
     }
     if (b.pesin_yontem) s.push({ t: 'baslik', metin: ODENDI[b.pesin_yontem] })
-    return [...s, ...son(g.basimAt, a)]
+    return [...s, ...son(g.basimAt, a, g.qr)]
   }
 
   // Belirsiz: no time, no parking price — only what was switched on.
   if (yikama) s.push({ t: 'satir', sol: 'Oto yıkama', sag: a.tl(yikama) })
   if (b.ticari_kurus && ticariGoster) s.push({ t: 'satir', sol: 'Büyük araç', sag: a.tl(b.ticari_kurus) })
-  return [...s, ...son(g.basimAt, a)]
+  return [...s, ...son(g.basimAt, a, g.qr)]
 }
 
 /**
