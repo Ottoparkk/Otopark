@@ -336,6 +336,10 @@ export interface OtoparkAyarlari {
    *  ticket opened (2-60) / closed (1-60) is ignored instead of acted on. */
   tek_kapi_giris_yoksay_dk: number
   tek_kapi_cikis_yoksay_dk: number
+  /** 127 (owner 10.12): Tahsilat onayı. false (default) = every collection
+   *  and a Personel's new abonman count at once; Finans › Onay is hidden.
+   *  true = 017 / 115 as before. Undefined until 127 has run: read as off. */
+  onay_acik?: boolean
   guncelleyen: string | null
   updated_at: string
 }

@@ -12,7 +12,7 @@ import { fisTahminSecenekleri, onTahsilSecenekleri } from '../fis/fisSecenek'
 import { sureMetni } from '../fis/fisIcerik'
 import { kademeAraliklari } from '../finans/kademe'
 import { onTahsilOnceden } from '../../lib/bilet'
-import { useOnTahsil } from './api'
+import { useOnayAcik, useOnTahsil } from './api'
 
 /**
  * "Tahsilat al" (122, owner 05.12): the customer pays the FINAL fee now and
@@ -25,6 +25,7 @@ import { useOnTahsil } from './api'
  * Mounted only while open, so every opening starts from nothing.
  */
 export function OnTahsilPenceresi({ bilet, onKapat }: { bilet: Bilet; onKapat: () => void }) {
+  const onayAcik = useOnayAcik() // 127
   const { data: tarife } = useBiletTarifesi(bilet.tarife_id)
   const secenekler = fisTahminSecenekleri(tarife, { araliklar: kademeAraliklari, sure: sureMetni })
   const fiyatSorgu = useOnTahsilFiyatlari(
@@ -116,7 +117,9 @@ export function OnTahsilPenceresi({ bilet, onKapat }: { bilet: Bilet; onKapat: (
           <span className="block text-title font-semibold tracking-wide text-ink tnum">
             {formatPlaka(bilet.plaka)}
           </span>
-          <span className="mt-1 block">Bu tutar son ücret olur; Yönetici onayına gider.</span>
+          <span className="mt-1 block">
+            {onayAcik ? 'Bu tutar son ücret olur; Yönetici onayına gider.' : 'Bu tutar son ücret olur.'}
+          </span>
           {(bilet.pesin_kurus ?? 0) > 0 && (
             <span className="mt-1 block">Peşin ödenen {formatTL(bilet.pesin_kurus ?? 0)} düşülür.</span>
           )}

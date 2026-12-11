@@ -6,6 +6,7 @@
  * tests/terminalGiseDurum.check.mjs can run it in Node.
  */
 import type { OdemeFiltre } from './giseIslem'
+import type { MusteriFiltre } from '../../src/features/gise/musteriTuru'
 
 export type GiseFiltre = 'ICERIDE' | 'CIKAN'
 export type GiseDonem = 'BUGUN' | 'UC_GUN'
@@ -14,6 +15,8 @@ export const giseDurumu = {
   filtre: 'ICERIDE' as GiseFiltre,
   donem: 'UC_GUN' as GiseDonem,
   odeme: 'TUMU' as OdemeFiltre,
+  /** Owner 11.12: customer type, both lists. */
+  musteri: 'TUMU' as MusteriFiltre,
   /** 0 until Gise.tsx sets the first page size (ICERIDE_SAYFA). */
   icerdeAdet: 0,
   cikanSayfa: 1,
@@ -24,6 +27,7 @@ export function giseDurumunuSifirla(ilkAdet: number): void {
   giseDurumu.filtre = 'ICERIDE'
   giseDurumu.donem = 'UC_GUN'
   giseDurumu.odeme = 'TUMU'
+  giseDurumu.musteri = 'TUMU'
   giseDurumu.icerdeAdet = ilkAdet
   giseDurumu.cikanSayfa = 1
 }

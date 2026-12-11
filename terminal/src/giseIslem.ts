@@ -86,11 +86,16 @@ export function icerideAra<T extends { plaka: string }>(liste: T[], q: string, n
  * chip reads), the plate search already normalised by the caller, and pages
  * of 20 with id breaking ties. RLS decides the rest (067).
  */
-export function cikanlar(s: Sunucu, f: { gte: string; lt: string; odeme: OdemeFiltre; q: string; sayfa: number }): Promise<CikanBilet[]> {
+export function cikanlar(
+  s: Sunucu,
+  // `musteri`: musteriParametreleri's string (owner 11.12), '' or absent = Tümü.
+  f: { gte: string; lt: string; odeme: OdemeFiltre; q: string; sayfa: number; musteri?: string },
+): Promise<CikanBilet[]> {
   let sorgu =
     `select=${CIKAN_SUTUNLARI}&durum=eq.KAPALI` + `&cikis_at=gte.${encodeURIComponent(f.gte)}&cikis_at=lt.${encodeURIComponent(f.lt)}`
   if (f.odeme === 'ALINDI') sorgu += '&tahsil_kurus=gt.0'
   if (f.odeme === 'ALINMADI') sorgu += '&tahsil_kurus=eq.0'
+  if (f.musteri) sorgu += f.musteri
   if (f.q) sorgu += `&plaka=ilike.*${encodeURIComponent(f.q)}*`
   // 107 (owner 02.12): normal and Sabit ücretli first, then Misafir, then
   // Abonman — the main app's order, from the server since the list is paged.
@@ -178,6 +183,19 @@ export async function ticariUcreti(s: Sunucu): Promise<number | null> {
 export async function terkEsikSaat(s: Sunucu): Promise<number | null> {
   const r = await s.sec<{ terk_esik_saat: number | null }>('otopark_ayarlari', 'select=terk_esik_saat&limit=1')
   return r[0] && typeof r[0].terk_esik_saat === 'number' ? r[0].terk_esik_saat : null
+}
+
+/**
+ * 127 (owner 10.12): Tahsilat onayı, as the main app's useOnayAcik. Off by
+ * default; a failed read (or a server before 127) counts as off.
+ */
+export async function onayAcik(s: Sunucu): Promise<boolean> {
+  try {
+    const r = await s.sec<{ onay_acik?: boolean }>('otopark_ayarlari', 'select=onay_acik&limit=1')
+    return !!(r[0] && r[0].onay_acik === true)
+  } catch (e) {
+    return false
+  }
 }
 
 /** `elle`: Değiştir's fee, applied at exit with its reason (as the main app). */

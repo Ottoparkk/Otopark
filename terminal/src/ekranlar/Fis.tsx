@@ -21,7 +21,8 @@ import { formatSaat, formatTam } from '../../../src/lib/dates'
 import { ucretsizEtiket } from '../../../src/lib/ucretsiz'
 import { formatPlaka } from '../../../src/lib/plaka'
 import { ODEME_ETIKET, type GirisModu } from '../../../src/lib/types'
-import { Alan, AltBar, Bilgi, Dugme, Ekran, Hata, Onay, YontemSecici } from '../parcalar'
+import { Alan, AltBar, Bilgi, Dugme, Ekran, Hata, Onay, YontemSecici, useYukle } from '../parcalar'
+import { onayAcik as onayAcikOku } from '../giseIslem'
 import { cikisFisiBas, fisVerisi, girisFisiBas, girisFisiYalin, type FisVerisi, type FisYardimcilari } from '../fisIslem'
 import { qrKodu } from '../../../src/features/fis/qrKod'
 import { FisQr, qrCiziciYukle } from '../fisQr'
@@ -112,6 +113,7 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
   const [secim, setSecim] = useState<GirisSecimi | null>(null)
   const [anlasmaMetin, setAnlasmaMetin] = useState<AnlasmaMetni | null>(null)
   const [soru, setSoru] = useState<OnaySoru | null>(null)
+  const onayAcik = useYukle(() => onayAcikOku(s), [], 600000).veri === true // 127
   const [kagit, setKagit] = useState<FisSatiri[] | null>(null)
   const [yazdir, setYazdir] = useState(false)
   const [basildi, setBasildi] = useState(false)
@@ -421,7 +423,7 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
           )}
           {soru !== 'ayni' && pesinKurus !== null && yeniAyar && yeniAyar.pesin_yontem && (
             <p>
-              <b class="koyu">{formatTL(pesinKurus)}</b> · {ODEME_ETIKET[yeniAyar.pesin_yontem]} peşin alınır; ödeme Yönetici onayına gider.
+              <b class="koyu">{formatTL(pesinKurus)}</b> · {ODEME_ETIKET[yeniAyar.pesin_yontem]} peşin alınır{onayAcik ? '; ödeme Yönetici onayına gider.' : '.'}
             </p>
           )}
         </Onay>

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
-import { Button, FloatingBar, Input, Select } from '../../components/ui/primitives'
+import { Button, FloatingBar, Input } from '../../components/ui/primitives'
 import { PlakaInput } from '../../components/ui/PlakaInput'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { PlakaKamera } from '../plaka/PlakaKamera'
@@ -26,13 +26,11 @@ import {
   useBuyukYikamaUcreti,
   useTicariUcreti,
   useYikamaUcreti,
-  useParkYeriDurumu,
   usePuanDurumu,
   useBiletOkumaBagla,
 } from './api'
 import { useMisafirBul } from '../misafir/api'
 import { girisSaatiSonucu, istanbulYerel } from './degistir'
-import { ilkBosYer, yerSecenekEtiketi } from '../../lib/yerkodu'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
 import { formatTam, formatTarih } from '../../lib/dates'
 import { formatTL } from '../../lib/money'
@@ -63,16 +61,6 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
   // it must not have their typing overwritten when the answer lands.
   const cekimdekiPlaka = useRef<string | null>(null)
 
-  /**
-   * null means "follow the proposal", NOT "no bay" — '' is no bay.
-   *
-   * Stored as an override rather than seeded into state by an effect: the
-   * proposal has to stay live (the bay it names can be taken by another
-   * operator between two entries), and an effect that writes state from a
-   * query would either fight the operator's choice or go stale the one time a
-   * refetch happens to return an identical array.
-   */
-  const [yer, setYer] = useState<string | null>(null)
 
   const [hata, setHata] = useState<string | null>(null)
   const [uyari, setUyari] = useState<string | null>(null)
@@ -130,22 +118,6 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
   const normalize = normalizePlaka(plaka)
   const gecerli = plakaGecerli(normalize)
 
-  /**
-   * No error branch on purpose: if this call fails — migration 010 not run
-   * yet, or a blip — the picker simply does not appear and entries carry on
-   * without a bay. A gate screen may lose an optional field; it may never
-   * lose the ticket.
-   */
-  const { data: yerler } = useParkYeriDurumu()
-  const oneri = useMemo(() => ilkBosYer(yerler ?? []), [yerler])
-  // The override wins while it names a bay that still exists; otherwise the
-  // proposal does. Falling back matters because a bay can be retired between
-  // the choice and the save, and a <select> whose value matches no option
-  // shows one thing while sending another.
-  const seciliYer = yer ?? oneri ?? ''
-  const yerGecerli = (yerler ?? []).some((d) => d.id === seciliYer) ? seciliYer : ''
-  const bosSayi = (yerler ?? []).filter((d) => !d.dolu_plaka).length
-  const yerKodu = (yerler ?? []).find((d) => d.id === yerGecerli)?.kod ?? null
 
   // Asked once typing pauses, not per letter (P2 bench: two requests per
   // letter from the 4th on). The answers are used only while they are about
@@ -185,9 +157,6 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
     setTelHata(null)
     setFoto(null)
     setOcrLogId(null)
-    // Back to the proposal, which by then is the NEXT free bay: the ticket
-    // just saved has taken this one, and the save invalidates the list.
-    setYer(null)
     setSaatYerel(null)
     setSebep('')
     setSaatHata(null)
@@ -285,7 +254,6 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
         plaka: kayitPlaka,
         islem_id: islemIdRef.current,
         foto: fotoPath,
-        park_yeri_id: yerGecerli || null,
         ...ekBilgiGonder(musteri),
         giris_at: kayitSaat?.iso ?? null,
         sebep: kayitSaat?.sebep ?? null,
@@ -346,7 +314,6 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
         state: {
           girisBasari: {
             plaka: formatPlaka(kayitPlaka),
-            yerKod: yerKodu,
             // 088: the green bar offers this ticket's entry fiş.
             biletId: id,
             uyari: yikamaUyari,
@@ -410,32 +377,6 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
             <strong className="font-semibold">{puan.hesap_adi}</strong> · {puan.bakiye} puan
             {puan.karsiligi_kurus > 0 && ` (${formatTL(puan.karsiligi_kurus)})`}
           </p>
-        )}
-
-        {/* The bay, between the plate and the camera: it is part of deciding
-            what this entry IS, while the camera and the customer fields are
-            things added to it. Pre-set to the first free ordinary bay — the
-            same one bos_park_yeri() would give a camera entry — so the fast
-            path stays plate → Kaydet and the operator only touches this when
-            the car goes somewhere else.
-
-            Occupied bays stay in the list, disabled and showing the plate on
-            them. A bay that simply vanished would read as a bug; this answers
-            "why can't I pick P-03" without anyone having to ask. */}
-        {(yerler?.length ?? 0) > 0 && (
-          <Select
-            label="Park yeri"
-            value={yerGecerli}
-            onChange={(e) => setYer(e.target.value)}
-            hint={bosSayi > 0 ? `${bosSayi} yer boş` : 'Boş yer kalmadı'}
-          >
-            <option value="">Yer atanmadı</option>
-            {(yerler ?? []).map((d) => (
-              <option key={d.id} value={d.id} disabled={Boolean(d.dolu_plaka)}>
-                {yerSecenekEtiketi(d)}
-              </option>
-            ))}
-          </Select>
         )}
 
         {/* Closed ("Şimdi") unless the operator opens it: most entries are a
@@ -616,15 +557,17 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
             <span className="block text-title font-semibold tracking-wide text-ink tnum">
               {formatPlaka(onayPlaka ?? normalize)}
             </span>
-            <span className="mt-1 block">
-              {yerKodu ? `Park yeri ${yerKodu}` : 'Yer atanmadı'}
-              {abonman?.gecerli ? ' · Abonman — ücretsiz' : ''}
-              {misafir
-                ? misafir.ucret_kurus === 0
-                  ? ' · Misafir — ücretsiz'
-                  : ` · Sabit ücretli — ${formatTL(misafir.ucret_kurus)}`
-                : ''}
-            </span>
+            {(abonman?.gecerli || misafir) && (
+              <span className="mt-1 block">
+                {abonman?.gecerli ? 'Abonman — ücretsiz' : ''}
+                {abonman?.gecerli && misafir ? ' · ' : ''}
+                {misafir
+                  ? misafir.ucret_kurus === 0
+                    ? 'Misafir — ücretsiz'
+                    : `Sabit ücretli — ${formatTL(misafir.ucret_kurus)}`
+                  : ''}
+              </span>
+            )}
             {yikamaAcik && yikamaTarife !== null && (
               <span className="mt-1 block font-semibold text-ink tnum">
                 + Oto yıkama {formatTL(yikamaTarife)}

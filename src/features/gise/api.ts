@@ -7,10 +7,10 @@ import {
 } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { DuzeltOnizleme } from './duzelt'
-import { yerleriSirala } from '../../lib/yerkodu'
 import { compressEvidence, fotoYolu } from '../../lib/image'
 import { normalizePlaka } from '../../lib/plaka'
 import { cikisAraligi } from '../../lib/cikisAraligi'
+import { musteriSorgusu, type MusteriFiltre } from './musteriTuru'
 import type {
   AbonmanGecerlilik,
   AcikBilet,
@@ -20,8 +20,6 @@ import type {
   GunlukOzet,
   OdemeYontemi,
   OtoparkAyarlari,
-  ParkYeri,
-  ParkYeriDurumu,
   PuanDurumu,
   Tahsilat,
   Tarife,
@@ -95,6 +93,16 @@ export function useAyarlar() {
   })
 }
 
+/**
+ * 127 (owner 10.12): is Tahsilat onayı on? Off by default — every collection
+ * goes straight into Kasa and the Onay screens and texts are hidden. Unknown
+ * (loading, or before 127) reads as off; the server decides either way.
+ */
+export function useOnayAcik(): boolean {
+  const { data } = useAyarlar()
+  return data?.onay_acik === true
+}
+
 export function useAktifTarifeler() {
   return useQuery({
     queryKey: ['tarifeler', 'aktif'],
@@ -126,63 +134,6 @@ export function useBuyukYikamaUcreti(): number | null {
 export function useTicariUcreti(): number | null {
   const { data } = useAktifTarifeler()
   return data?.[0]?.ticari_kurus ?? null
-}
-
-export function useParkYerleri() {
-  return useQuery({
-    queryKey: ['park_yerleri'],
-    queryFn: async (): Promise<ParkYeri[]> => {
-      const { data, error } = await supabase
-        .from('park_yerleri')
-        .select('*')
-        .eq('is_active', true)
-        .order('kod')
-      if (error) throw error
-      return yerleriSirala(data as ParkYeri[])
-    },
-    staleTime: 5 * 60_000,
-  })
-}
-
-/**
- * The bays plus what is standing on each one — what the entry picker draws.
- *
- * rpc -> TABLE, already in the server's order (P, then E, then R, by number),
- * so it is used as it arrives: re-sorting here would be a second opinion on an
- * order the server has already decided, and `ilkBosYer` depends on "first"
- * meaning the same thing on both sides.
- *
- * One call instead of park_yerleri + biletler + rezervasyonlar, and the only
- * one of the three that can answer "is this bay reserved" without the client
- * parsing a tstzrange.
- */
-export function useParkYeriDurumu(enabled = true) {
-  return useQuery({
-    queryKey: ['park_yeri_durumu'],
-    enabled,
-    queryFn: async (): Promise<ParkYeriDurumu[]> => {
-      const { data, error } = await supabase.rpc('park_yeri_durumu')
-      if (error) throw error
-      return (data ?? []) as ParkYeriDurumu[]
-    },
-    // Short: the bay proposed on screen must not be one somebody filled a
-    // minute ago. Every entry, exit and cancellation invalidates it anyway.
-    staleTime: 10_000,
-  })
-}
-
-/**
- * id -> kod, for the screens that only hold a `park_yeri_id`.
- *
- * Built from the cached active-spot list rather than from park_yeri_durumu:
- * showing which bay a ticket is in needs no occupancy, and this query is
- * already in the cache for five minutes.
- */
-export function useYerKodlari(): Record<string, string> {
-  const { data } = useParkYerleri()
-  const harita: Record<string, string> = {}
-  for (const y of data ?? []) harita[y.id] = y.kod
-  return harita
 }
 
 /** rpc -> TABLE, so this is an array. Empty query string returns everything. */
@@ -244,12 +195,15 @@ export function useCikanBiletler({
   enabled = true,
   onay = 'TUMU',
   odeme = 'TUMU',
+  musteri = 'TUMU',
   aralik = null,
 }: {
   sorgu?: string
   enabled?: boolean
   onay?: OnayFiltre
   odeme?: OdemeFiltre
+  /** Owner 11.12: customer type, in the query (the list is paged). */
+  musteri?: MusteriFiltre
   /** Inclusive Istanbul days 'YYYY-MM-DD'; null = every exit (Tümü). */
   aralik?: { bas: string; bit: string } | null
 } = {}) {
@@ -257,7 +211,7 @@ export function useCikanBiletler({
     // Every filter belongs in the key: without them a filtered result would be
     // served from the unfiltered cache and the list would not change. The
     // 'cikan_biletler' prefix is what every mutation invalidates.
-    queryKey: ['cikan_biletler', sorgu, onay, odeme, aralik?.bas ?? null, aralik?.bit ?? null],
+    queryKey: ['cikan_biletler', sorgu, onay, odeme, musteri, aralik?.bas ?? null, aralik?.bit ?? null],
     enabled,
     initialPageParam: 0,
     // A full page means there may be more; a short one is the end.
@@ -310,6 +264,14 @@ export function useCikanBiletler({
       // under "alınmadı" truthfully; the amount beside it says "Ücretsiz".
       if (odeme === 'ALINDI') q = q.gt('tahsil_kurus', 0)
       if (odeme === 'ALINMADI') q = q.eq('tahsil_kurus', 0)
+
+      // Same rule as İçeride's client filter (musteriTuru.ts).
+      for (const [op, kolon, deger] of musteriSorgusu(musteri)) {
+        if (op === 'is') q = q.is(kolon, null)
+        else if (op === 'not_is') q = q.not(kolon, 'is', null)
+        else if (op === 'eq') q = q.eq(kolon, deger)
+        else q = q.gt(kolon, deger)
+      }
 
       // Plates are stored normalised, so the search term has to be too —
       // otherwise "34 abc" never matches "34ABC123".
@@ -503,12 +465,6 @@ export function useGiseInvalidate() {
     void qc.invalidateQueries({ queryKey: ['acik_biletler'] })
     void qc.invalidateQueries({ queryKey: ['gunluk_ozet'] })
     void qc.invalidateQueries({ queryKey: ['vardiya_ozetim'] })
-    // A bay is freed by an exit or a cancellation exactly as it is taken by
-    // an entry, so both pickers have to hear about all three. Without this the
-    // entry screen keeps proposing a bay that was filled a moment ago and the
-    // operator is told "another car is here" about a choice the app made.
-    void qc.invalidateQueries({ queryKey: ['park_yeri_durumu'] })
-    void qc.invalidateQueries({ queryKey: ['dolu_yerler'] })
     void qc.invalidateQueries({ queryKey: ['bilet_tahsilat'] })
   }
 }

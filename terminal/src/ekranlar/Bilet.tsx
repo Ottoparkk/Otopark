@@ -81,6 +81,7 @@ import {
 import * as G from '../giseIslem'
 import * as I from '../istisnaIslem'
 import { Yapan } from './Gise'
+import { yapanGoster } from '../../../src/lib/olusturan'
 import { MusteriAlanlari } from './Giris'
 import { SimgeAraba, SimgeCikis, SimgeEtiket, SimgeKasa } from '../simgeler'
 import type { EkranOzellik } from '../main'
@@ -178,6 +179,8 @@ export function Bilet({
   kapat?: (sonuc: { plaka: string; biletId: string; metin: string } | null) => void
 }) {
   const y = useYukle(() => yukle(s, biletId, kart), [biletId], 30000)
+  // 127: the "Yönetici onayına gider" lines only while Tahsilat onayı is on.
+  const onayAcik = useYukle(() => G.onayAcik(s), [], 600000).veri === true
   const [acik, setAcik] = useState<Acik>(null)
   const [mesgul, calistir] = useTekSefer()
   const [hata, setHata] = useState<string | null>(null)
@@ -438,7 +441,7 @@ export function Bilet({
         }}
       >
         <p class="buyuk-plaka">{formatPlaka(b.plaka)}</p>
-        <p>Bu tutar son ücret olur; Yönetici onayına gider.</p>
+        <p>{onayAcik ? 'Bu tutar son ücret olur; Yönetici onayına gider.' : 'Bu tutar son ücret olur.'}</p>
         {(b.pesin_kurus || 0) > 0 && <p>Peşin ödenen {formatTL(b.pesin_kurus || 0)} düşülür.</p>}
         {(b.indirim_kurus || 0) > 0 && <p>Kullanılan puan {formatTL(b.indirim_kurus || 0)} düşülür.</p>}
         <div class="onay-liste">
@@ -502,7 +505,7 @@ export function Bilet({
             </p>
             {pesin > 0 && !kapali && <p>Peşin ödenen {formatTL(pesin)} düşüldü.</p>}
             {override && !kapali && <p class="yazi-uyari">Ücret elle değiştirildi.</p>}
-            <p>{kapali ? 'Toplanan ödeme Yönetici onayına gider.' : 'Tahsilat sonradan değiştirilemez.'}</p>
+            <p>{kapali && onayAcik ? 'Toplanan ödeme Yönetici onayına gider.' : 'Tahsilat sonradan değiştirilemez.'}</p>
             <div style={{ marginTop: '12px' }}>
               <YontemSecici deger={yontem} sec={setYontem} />
             </div>
@@ -902,8 +905,8 @@ export function Bilet({
         {b.odeme_yontemi && <Satir k="Ödeme" v={<OdemeCip yontem={b.odeme_yontemi} etiket={ODEME_ETIKET[b.odeme_yontemi]} />} />}
         {/* 094: paid on the entry fiş (the car may still be inside). */}
         {pesin ? <Satir k={b.on_tahsil ? 'Tahsilat alındı' : 'Peşin ödeme'} v={`${formatTL(pesin)}${b.pesin_yontem ? ` · ${ODEME_ETIKET[b.pesin_yontem]}` : ''}`} /> : null}
-        <Satir k="Girişi yapan" v={<Yapan id={b.giris_by} kaynak={b.giris_kaynak} adlar={adlar} />} />
-        {b.cikis_at && <Satir k="Çıkışı yapan" v={<Yapan id={b.cikis_by} kaynak={b.cikis_kaynak} adlar={adlar} />} />}
+        {yapanGoster(b.giris_by, b.giris_kaynak) && <Satir k="Girişi yapan" v={<Yapan id={b.giris_by} kaynak={b.giris_kaynak} adlar={adlar} />} />}
+        {b.cikis_at && yapanGoster(b.cikis_by, b.cikis_kaynak) && <Satir k="Çıkışı yapan" v={<Yapan id={b.cikis_by} kaynak={b.cikis_kaynak} adlar={adlar} />} />}
         {ucretsiz && <Satir k="Ücretsiz çıkış" v={`${ucretsiz}${b.ucretsiz_not ? ' — ' + b.ucretsiz_not : ''}`} />}
         {b.gecikmeli_kayit && b.kaynak_zaman && (
           <Satir k="Kameradan gelme" v={`${formatGoreceli(b.kaynak_zaman)} olayı, sonradan işlendi`} />

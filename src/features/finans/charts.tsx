@@ -154,7 +154,11 @@ export interface HalkaDilim {
 }
 
 /**
- * Donut with a total in the middle and a legend beneath.
+ * Donut with a total in the middle and a legend beneath. Without `merkez`
+ * the middle stays empty (Rapor's day and shift pages, owner 10.12).
+ * `buyuk` sets the legend in body size on those pages (owner 10.12); the
+ * ring shrinks and the gaps tighten so "Havale 12.480 ₺ %68" fits at 360
+ * px, and the ring sits on the right, the legend first (owner 10.12).
  *
  * A donut is the wrong chart for comparing many similar values, but it is the
  * right one here: three payment methods that are parts of one whole, where the
@@ -166,10 +170,12 @@ export function HalkaGrafik({
   dilimler,
   merkez,
   merkezAlt,
+  buyuk = false,
 }: {
   dilimler: HalkaDilim[]
-  merkez: string
+  merkez?: string
   merkezAlt?: string
+  buyuk?: boolean
 }) {
   const toplam = dilimler.reduce((a, d) => a + d.deger, 0)
   if (toplam <= 0) return <GrafikBos mesaj="Bu dönemde tahsilat yok" />
@@ -179,9 +185,9 @@ export function HalkaGrafik({
   let acc = 0
 
   return (
-    <div className="flex items-center gap-5">
+    <div className={`flex items-center ${buyuk ? 'flex-row-reverse gap-4' : 'gap-5'}`}>
       <div className="relative shrink-0">
-        <svg width="112" height="112" viewBox="0 0 100 100" aria-hidden="true">
+        <svg width={buyuk ? 88 : 112} height={buyuk ? 88 : 112} viewBox="0 0 100 100" aria-hidden="true">
           <circle
             cx="50"
             cy="50"
@@ -214,19 +220,30 @@ export function HalkaGrafik({
             )
           })}
         </svg>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-body font-semibold text-ink tnum">{merkez}</span>
-          {merkezAlt && <span className="text-micro text-faint">{merkezAlt}</span>}
-        </div>
+        {merkez && (
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-body font-semibold text-ink tnum">{merkez}</span>
+            {merkezAlt && <span className="text-micro text-faint">{merkezAlt}</span>}
+          </div>
+        )}
       </div>
 
-      <ul className="min-w-0 flex-1 space-y-2">
+      <ul className={`min-w-0 flex-1 ${buyuk ? 'space-y-3' : 'space-y-2'}`}>
         {dilimler.map((d) => (
-          <li key={d.etiket} className="flex items-center gap-2.5">
-            <span className={`size-2.5 shrink-0 rounded-full bg-current ${d.renk}`} aria-hidden="true" />
-            <span className="min-w-0 flex-1 truncate text-label text-soft">{d.etiket}</span>
-            <span className="shrink-0 text-label font-medium text-ink tnum">{d.gosterim}</span>
-            <span className="w-9 shrink-0 text-right text-micro text-faint tnum">
+          <li key={d.etiket} className={`flex items-center ${buyuk ? 'gap-2' : 'gap-2.5'}`}>
+            <span
+              className={`${buyuk ? 'size-3' : 'size-2.5'} shrink-0 rounded-full bg-current ${d.renk}`}
+              aria-hidden="true"
+            />
+            <span className={`min-w-0 flex-1 truncate text-soft ${buyuk ? 'text-body' : 'text-label'}`}>
+              {d.etiket}
+            </span>
+            <span className={`shrink-0 text-ink tnum ${buyuk ? 'text-body font-semibold' : 'text-label font-medium'}`}>
+              {d.gosterim}
+            </span>
+            <span
+              className={`shrink-0 text-right text-faint tnum ${buyuk ? 'w-8 text-label' : 'w-9 text-micro'}`}
+            >
               %{Math.round((d.deger / toplam) * 100)}
             </span>
           </li>

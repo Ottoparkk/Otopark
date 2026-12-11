@@ -447,7 +447,7 @@ export function FisSayfasi({
             {onay !== 'ayni' && pesinKurus !== null && yeniAyar?.pesin_yontem && (
               <span className="mt-1 block tnum">
                 <strong className="font-semibold text-ink">{formatTL(pesinKurus)}</strong> ·{' '}
-                {ODEME_ETIKET[yeniAyar.pesin_yontem]} peşin alınır; ödeme Yönetici onayına gider.
+                {ODEME_ETIKET[yeniAyar.pesin_yontem]} peşin alınır{ayar?.onay_acik === true ? '; ödeme Yönetici onayına gider.' : '.'}
               </span>
             )}
           </>

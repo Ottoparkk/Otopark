@@ -158,11 +158,9 @@ export default function App() {
             <Route path="/gise/giris" element={<Gise />} />
             <Route path="/gise/cikis" element={<Gise />} />
             <Route path="/gise/bilet/:id" element={<BiletDetay />} />
-            {/* Park yerleri is no longer a screen — it is a section at the
-                bottom of Gişe. This keeps old bookmarks working, and sits
-                OUTSIDE the Yönetici block on purpose: inside it, a Personel
-                following an old link would hit the guard and bounce home
-                instead of landing on the page that now holds the section. */}
+            {/* Park yerleri is gone (owner 10.12). Old bookmarks land on Gişe;
+                OUTSIDE the Yönetici block so a Personel's old link does not
+                hit the guard and bounce home. */}
             <Route path="/yonetim/yerler" element={<Navigate to="/gise" replace />} />
             <Route path="/bildirimler" element={<Bildirimler />} />
             <Route path="/ayarlar" element={<Ayarlar />} />

@@ -74,6 +74,10 @@ const SUTUN =
   )
   await G.cikanlar(s, { gte: 'a', lt: 'b', odeme: 'ALINDI', q: '', sayfa: 0 })
   esit('ödeme alındı', s.kayit[2][1].indexOf('&tahsil_kurus=gt.0&') > 0, true)
+  // Owner 11.12: the customer-type filter's parameters (musteriParametreleri)
+  // go in before the order, after Ödeme.
+  await G.cikanlar(s, { gte: 'a', lt: 'b', odeme: 'ALINDI', q: '', sayfa: 0, musteri: '&abonman_id=is.null&misafir_kurus=eq.0' })
+  esit('müşteri türü', s.kayit[3][1].indexOf('&tahsil_kurus=gt.0&abonman_id=is.null&misafir_kurus=eq.0&order=') > 0, true)
   esit('sayfa boyu', G.CIKAN_SAYFA, 20)
 }
 

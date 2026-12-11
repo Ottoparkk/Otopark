@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Navigate, useSearchParams } from 'react-router'
+import { useAyarlar } from '../gise/api'
 import { useEkranDurumu } from '../../lib/useEkranDurumu'
 import {
   Button,
@@ -69,7 +70,19 @@ import { IconOnay, IconTik } from '../../components/ui/icons'
  * Decided cancel requests leave no row of their own, so their Onaylanan /
  * Reddedilen lists are read from audit_log (see kararlar.ts).
  */
-export default function Onay() {
+/**
+ * 127 (owner 10.12): the screen exists only while Tahsilat onayı is on.
+ * Off, an old link or a bookmark lands on Finans instead. Kept, not deleted,
+ * so turning the switch back on brings it back unchanged.
+ */
+export default function OnayKapisi() {
+  const { data, isPending } = useAyarlar()
+  if (isPending) return null
+  if (data?.onay_acik !== true) return <Navigate to="/finans" replace />
+  return <Onay />
+}
+
+function Onay() {
   const [sekme, setSekme] = useEkranDurumu<OnayDurum>('onay.sekme', 'BEKLIYOR', ['BEKLIYOR', 'ONAYLANDI', 'REDDEDILDI'])
   const bekleyen = sekme === 'BEKLIYOR'
   // 115 (owner 03.12): two sections. `?bolum=abone` (the new-abone

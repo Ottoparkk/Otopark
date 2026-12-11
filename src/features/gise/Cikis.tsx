@@ -44,7 +44,6 @@ import {
   useUcretOnizleme,
   useTicariUcreti,
   useYikamaUcreti,
-  useYerKodlari,
 } from './api'
 import { formatPlaka } from '../../lib/plaka'
 import { PlakaInput } from '../../components/ui/PlakaInput'
@@ -87,6 +86,11 @@ import {
   zatenKapandi,
 } from '../../lib/bilet'
 import { ICERIDE_SAYFA, grupluSirala, icerideGorunen } from './iceride'
+import {
+  MUSTERI_FILTRELERI,
+  musteriSuz,
+  type MusteriFiltre,
+} from './musteriTuru'
 import { useVardiyaOzetim } from '../vardiya/api'
 import { ucretsizEtiket } from '../../lib/ucretsiz'
 import { FiltreChip } from '../../components/ui/FiltreChip'
@@ -130,6 +134,19 @@ const ONAY_FILTRELERI: { deger: OnayFiltre; etiket: string }[] = [
   { deger: 'ONAYLANMADI', etiket: ONAY_ETIKET.BEKLIYOR },
 ]
 
+/** Owner 11.12: the customer-type menu's dots, the colours Gişe's cards
+ *  already give each kind (Abonman green, Misafir yellow, Sabit ücretli red). */
+const MUSTERI_NOKTA: Partial<Record<MusteriFiltre, string>> = {
+  ABONE: 'bg-success',
+  MISAFIR: 'bg-sari',
+  SABIT: 'bg-danger',
+  MUSTERI: 'bg-faint',
+}
+const MUSTERI_SECENEKLERI = MUSTERI_FILTRELERI.map((f) => ({
+  ...f,
+  nokta: MUSTERI_NOKTA[f.deger],
+}))
+
 const ODEME_FILTRELERI: { deger: OdemeFiltre; etiket: string }[] = [
   { deger: 'TUMU', etiket: 'Tümü' },
   { deger: 'ALINDI', etiket: ODEME_DURUM_ETIKET.ALINDI },
@@ -155,13 +172,18 @@ function FiltreMenu<T extends string>({
   secenekler,
   etiket,
   onChange,
+  degerGoster = false,
 }: {
   deger: T
   /** The "no filter" value — the trigger shows `etiket` while it is selected. */
   varsayilan: T
-  secenekler: { deger: T; etiket: string }[]
+  /** `nokta`: a colour class for a small dot before the option. */
+  secenekler: { deger: T; etiket: string; nokta?: string }[]
   etiket: string
   onChange: (d: T) => void
+  /** Owner 11.12 (Müşteri türü): the trigger always names the choice,
+   *  "Tümü" included; `etiket` is then only for screen readers. */
+  degerGoster?: boolean
 }) {
   const aktif = deger !== varsayilan
   const secili = secenekler.find((o) => o.deger === deger)
@@ -176,7 +198,7 @@ function FiltreMenu<T extends string>({
             aktif ? 'bg-ink text-bg' : 'bg-field text-soft',
           ].join(' ')}
         >
-          {aktif ? secili?.etiket : etiket}
+          {aktif || degerGoster ? secili?.etiket : etiket}
           <IconAsagi size={16} />
         </button>
       </Dropdown.Trigger>
@@ -195,6 +217,12 @@ function FiltreMenu<T extends string>({
               <span className="flex size-4 shrink-0 items-center justify-center text-accent">
                 {deger === o.deger && <IconTik size={15} />}
               </span>
+              {o.nokta && (
+                <span
+                  className={`size-2.5 shrink-0 rounded-full ${o.nokta}`}
+                  aria-hidden="true"
+                />
+              )}
               {o.etiket}
             </Dropdown.Item>
           ))}
@@ -264,7 +292,6 @@ export function AracListesi({
 }) {
   const navigate = useNavigate()
   const yonetici = isYonetici(useAuth().profile)
-  const yerKodlari = useYerKodlari()
   // Once for the whole list, then handed to every row — same rule as the spot
   // codes above, and the reason both are props rather than hooks in the card.
   const adlar = useAdlar()
@@ -277,8 +304,27 @@ export function AracListesi({
   useEffect(() => {
     if (aramaOdak) aramaRef.current?.scrollIntoView({ block: 'start' })
   }, [aramaOdak])
-  const [onay, setOnay] = useEkranDurumu<OnayFiltre>('gise.onay', 'TUMU', ONAY_FILTRELERI.map((f) => f.deger))
-  const [odeme, setOdeme] = useEkranDurumu<OdemeFiltre>('gise.odeme', 'TUMU', ODEME_FILTRELERI.map((f) => f.deger))
+  const [onaySecim, setOnay] = useEkranDurumu<OnayFiltre>(
+    'gise.onay',
+    'TUMU',
+    ONAY_FILTRELERI.map((f) => f.deger),
+  )
+  // 127: the Onay filter exists only while Tahsilat onayı is on; off, a
+  // remembered choice is ignored rather than left filtering invisibly.
+  const onayFiltresi = yonetici && ayarlar?.onay_acik === true
+  const onay: OnayFiltre = onayFiltresi ? onaySecim : 'TUMU'
+  const [odeme, setOdeme] = useEkranDurumu<OdemeFiltre>(
+    'gise.odeme',
+    'TUMU',
+    ODEME_FILTRELERI.map((f) => f.deger),
+  )
+  // Owner 11.12: customer type, on both İçeride and Çıkanlar; remembered
+  // like the other filters.
+  const [musteri, setMusteri] = useEkranDurumu<MusteriFiltre>(
+    'gise.musteri',
+    'TUMU',
+    MUSTERI_FILTRELERI.map((f) => f.deger),
+  )
 
   const iceridiGoster = filtre === 'ICERIDE'
   const cikanGoster = filtre === 'CIKAN'
@@ -310,7 +356,11 @@ export function AracListesi({
   )
   // Owner 02.12: normal and Sabit ücretli first, then Misafir, then Abonman;
   // newest entry first inside each group (iceride.ts `grupluSirala`).
-  const sirali = useMemo(() => grupluSirala(biletler, (b) => b.giris_at), [biletler])
+  const turlu = useMemo(
+    () => musteriSuz(biletler, musteri),
+    [biletler, musteri],
+  )
+  const sirali = useMemo(() => grupluSirala(turlu, (b) => b.giris_at), [turlu])
   const icerde = icerideGorunen(sirali, icerdeAdet, aramaSonucu, (b) =>
     uzunKalan(b, ayarlar?.terk_esik_saat),
   )
@@ -322,8 +372,9 @@ export function AracListesi({
     // Approval is Yönetici-only (see the embed note in the query); payment is
     // not — it is a fact about the ticket, and the operator who let a car out
     // unpaid is the one who needs to find it again.
-    onay: yonetici ? onay : 'TUMU',
+    onay,
     odeme,
+    musteri,
     aralik: cikisAralik,
   })
   const cikanSatirlar = useMemo(() => (cikanlar.data?.pages ?? []).flat(), [cikanlar.data])
@@ -396,50 +447,61 @@ export function AracListesi({
         ))}
       </div>
 
-      {/* Only where there are exits to filter — both menus narrow the closed
-          half of the list, so with it hidden the whole row is meaningless.
-          Rendered conditionally rather than emptied, so it takes no vertical
-          space on the İçeride view. */}
-      {cikanGoster && (
-        <div
-          className="mt-2 flex flex-wrap gap-2 px-5"
-          role="group"
-          aria-label="Çıkış filtresi"
-        >
-          {cikisDonem}
-          <FiltreMenu
-            deger={odeme}
-            varsayilan="TUMU"
-            secenekler={ODEME_FILTRELERI}
-            etiket="Ödeme"
-            onChange={(v) => {
-              setOdeme(v)
-              // An unpaid exit has no collection, so it has nothing to
-              // approve — combining the two would have queried for a row
-              // that cannot exist and returned an empty list that reads as
-              // "there are none" rather than "these cannot overlap".
-              if (v === 'ALINMADI') setOnay('TUMU')
-            }}
-          />
-          {/* Yönetici only: a Personel's embed cannot carry other shifts'
-              approval state at all (see `useCikanBiletler`). */}
-          {yonetici && odeme !== 'ALINMADI' && (
+      {/* The filter row, on both views (owner 11.12): the customer type
+          narrows İçeride and Çıkanlar alike. The exit-only controls (period,
+          Ödeme, Onay) come first on Çıkanlar and are not rendered on İçeride.
+          The type menu sits here, not beside İçeride / Çıkanlar: at 360 px
+          that row has no room for a third chip ("Sabit ücretli ▾"). */}
+      <div
+        className="mt-2 flex flex-wrap gap-2 px-5"
+        role="group"
+        aria-label="Liste filtresi"
+      >
+        {cikanGoster && cikisDonem}
+        {cikanGoster && (
+          <>
             <FiltreMenu
-              deger={onay}
+              deger={odeme}
               varsayilan="TUMU"
-              secenekler={ONAY_FILTRELERI}
-              etiket="Onay"
-              onChange={setOnay}
+              secenekler={ODEME_FILTRELERI}
+              etiket="Ödeme"
+              onChange={(v) => {
+                setOdeme(v)
+                // An unpaid exit has no collection, so it has nothing to
+                // approve — combining the two would have queried for a row
+                // that cannot exist and returned an empty list that reads as
+                // "there are none" rather than "these cannot overlap".
+                if (v === 'ALINMADI') setOnay('TUMU')
+              }}
             />
-          )}
-        </div>
-      )}
+            {/* Yönetici only: a Personel's embed cannot carry other shifts'
+              approval state at all (see `useCikanBiletler`). */}
+            {onayFiltresi && odeme !== 'ALINMADI' && (
+              <FiltreMenu
+                deger={onay}
+                varsayilan="TUMU"
+                secenekler={ONAY_FILTRELERI}
+                etiket="Onay"
+                onChange={setOnay}
+              />
+            )}
+          </>
+        )}
+        <FiltreMenu
+          deger={musteri}
+          varsayilan="TUMU"
+          secenekler={MUSTERI_SECENEKLERI}
+          etiket="Müşteri türü"
+          onChange={setMusteri}
+          degerGoster
+        />
+      </div>
 
       <div className="mt-5 flex-1 space-y-6 px-5">
         {/* ---- still here: the actionable half ------------------------- */}
         {iceridiGoster && (
           <section>
-            <BolumBasligi metin="İçeride" sayi={biletler.length} />
+            <BolumBasligi metin="İçeride" sayi={turlu.length} />
             <div className="space-y-2">
               {/* "İçeride araç yok" must never stand in for "the list did not
                   load" — an operator who believes the lot is empty stops
@@ -448,11 +510,15 @@ export function AracListesi({
                 pending={isPending}
                 error={error}
                 onRetry={refetch}
-                empty={biletler.length === 0}
+                empty={turlu.length === 0}
                 bos={
                   <EmptyState
                     icon={<IconAraba size={44} />}
-                    title={sorgu ? 'Eşleşen araç yok' : 'İçeride araç yok'}
+                    title={
+                      sorgu || musteri !== 'TUMU'
+                        ? 'Eşleşen araç yok'
+                        : 'İçeride araç yok'
+                    }
                     hint={
                       sorgu
                         ? 'Plakanın tamamını değil, son rakamlarını da arayabilirsiniz. Kaydı hiç yoksa kayıp bilet ücreti alın.'
@@ -466,7 +532,6 @@ export function AracListesi({
                     key={b.id}
                     bilet={b}
                     adlar={adlar}
-                    yerKod={b.park_yeri_id ? (yerKodlari[b.park_yeri_id] ?? null) : null}
                     uzunKalanSaat={ayarlar?.terk_esik_saat}
                     fisIste={fisIste.has(b.id)}
                     degisim={yonetici && Boolean(b.degisim)}
@@ -589,7 +654,6 @@ export function Tahsilat({
 }) {
   const navigate = useNavigate()
   const yonetici = isYonetici(useAuth().profile)
-  const yerKodlari = useYerKodlari()
   const { data: ayarlar } = useAyarlar()
   // The full row — photos, facts, customer. `bilet` is the slim list
   // projection (AcikBilet), which carries none of them.
@@ -1064,10 +1128,7 @@ export function Tahsilat({
 
         {/* ---- the ticket: facts │ müşteri ----------------------------- */}
         {tam ? (
-          <BiletDetayKarti
-            bilet={tam}
-            yerKod={tam.park_yeri_id ? (yerKodlari[tam.park_yeri_id] ?? null) : null}
-          />
+          <BiletDetayKarti bilet={tam} />
         ) : (
           <Card>
             <ListeDurumu

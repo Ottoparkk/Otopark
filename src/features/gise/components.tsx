@@ -91,7 +91,7 @@ import {
 import { listeUcretMetni, otoparkKurus, ticariUygulanan } from './yikama'
 import { misafirEtiketi } from '../misafir/liste'
 import { useVardiyaOzetim } from '../vardiya/api'
-import { olusturanAdi } from '../../lib/olusturan'
+import { olusturanAdi, yapanGoster } from '../../lib/olusturan'
 import { ucretsizEtiket } from '../../lib/ucretsiz'
 import { useAdlar } from '../yonetim/api'
 
@@ -109,7 +109,6 @@ import { useAdlar } from '../yonetim/api'
  */
 export function BiletKart({
   bilet,
-  yerKod,
   adlar,
   uzunKalanSaat,
   fisIste = false,
@@ -118,12 +117,10 @@ export function BiletKart({
 }: {
   bilet: AcikBilet
   /** Looked up by the list, not here: fifty cards must not mean fifty
-   *  subscriptions to the same cached spot query. `adlar` rides along for
-   *  exactly the same reason. */
-  yerKod?: string | null
+   *  subscriptions to the same cached query. */
   adlar: Map<string, string>
   /** F14 (1.4.2): `terk_esik_saat` — past it the row says "Uzun süredir
-   *  içeride" (its exit may have been missed). From the list, like yerKod. */
+   *  içeride" (its exit may have been missed). From the list, like adlar. */
   uzunKalanSaat?: number | null
   /** 088: a recent camera entry with no entry fiş yet (from the list). */
   fisIste?: boolean
@@ -196,11 +193,14 @@ export function BiletKart({
                 scans the list for), then when, then who let the car in.
                 'gecikmeli': the event arrived from a buffer after the fact. */}
             <p className="mt-0.5 truncate text-label text-faint tnum">
-              {yerKod && <span className="font-medium text-soft">{yerKod} · </span>}
               {formatGoreceli(bilet.giris_at)}
               {bilet.gecikmeli_kayit && ' · gecikmeli'}
-              {' · '}
-              <OlusturanEtiketi id={bilet.giris_by} kaynak={bilet.giris_kaynak} adlar={adlar} />
+              {yapanGoster(bilet.giris_by, bilet.giris_kaynak) && (
+                <>
+                  {' · '}
+                  <OlusturanEtiketi id={bilet.giris_by} kaynak={bilet.giris_kaynak} adlar={adlar} />
+                </>
+              )}
             </p>
           </div>
           {/* Duration over fee: "how long, therefore how much". The fee is
@@ -431,8 +431,12 @@ export function CikanKart({
               {sureMetni(bilet.giris_at, bilet.cikis_at)}
               {/* The EXIT side here, not the entry: on a closed ticket the
                   question a reader has is who took the money. */}
-              {' · '}
-              <OlusturanEtiketi id={bilet.cikis_by} kaynak={bilet.cikis_kaynak} adlar={adlar} />
+              {yapanGoster(bilet.cikis_by, bilet.cikis_kaynak) && (
+                <>
+                  {' · '}
+                  <OlusturanEtiketi id={bilet.cikis_by} kaynak={bilet.cikis_kaynak} adlar={adlar} />
+                </>
+              )}
             </p>
           </div>
           <span
@@ -451,7 +455,8 @@ export function CikanKart({
           {odemeCipiGoster(bilet) && (
             <Chip
               size="sm"
-              tone={alindi ? 'success' : bedava ? 'neutral' : 'warn'}
+              // Owner 10.12: paid is grey, so it is not Nakit's green.
+              tone={alindi || bedava ? 'neutral' : 'warn'}
               className="shrink-0"
             >
               {toplanacak ? 'Ödeme topla' : ODEME_DURUM_ETIKET[alindi ? 'ALINDI' : 'ALINMADI']}
@@ -555,7 +560,8 @@ export function FotoOnizleme({ url, onKaldir }: { url: string; onKaldir: () => v
 /**
  * Who opened or closed a ticket. The camera is shown as its icon only (owner,
  * 27.11: "no need to write it"); screen readers still hear "Kamera". A person
- * stays a name (olusturanAdi decides camera / name / Otomatik / Bilinmiyor).
+ * stays a name. Nobody behind it ("Otomatik") is not shown at all — callers
+ * check yapanGoster (owner 10.12).
  */
 export function OlusturanEtiketi({
   id,
@@ -592,7 +598,7 @@ function Satir({ k, v }: { k: string; v: ReactNode }) {
  * The ticket's facts, as a definition list. Not the stay (shown big beside the
  * fee) and not the customer (its own part below the separator).
  */
-export function BiletBilgileri({ bilet, yerKod }: { bilet: Bilet; yerKod?: string | null }) {
+export function BiletBilgileri({ bilet }: { bilet: Bilet }) {
   // Subscribing here is fine, unlike in the row components: this renders once
   // per screen, so there is no fifty-cards-fifty-subscriptions problem to
   // avoid and threading a prop through two detail screens would buy nothing.
@@ -601,9 +607,6 @@ export function BiletBilgileri({ bilet, yerKod }: { bilet: Bilet; yerKod?: strin
     <dl className="space-y-2.5">
       <Satir k="Giriş" v={formatTam(bilet.giris_at)} />
       {bilet.cikis_at && <Satir k="Çıkış" v={formatTam(bilet.cikis_at)} />}
-      {/* Only while the bay still exists: a retired spot leaves the id on the
-          ticket, and "Park yeri —" says less than nothing. */}
-      {yerKod && <Satir k="Park yeri" v={yerKod} />}
       {bilet.ucret_kurus > 0 && <Satir k="Ücret" v={formatTL(bilet.ucret_kurus)} />}
       {/* 078: while the car is inside the Hizmetler card shows the wash; once
           closed it is a fact of the ticket (its fee above includes it). */}
@@ -644,11 +647,13 @@ export function BiletBilgileri({ bilet, yerKod }: { bilet: Bilet; yerKod?: strin
           WHICH person, which is the part that matters when a ticket is being
           questioned. The camera still names itself, because it has no
           profile row to name. */}
-      <Satir
-        k="Girişi yapan"
-        v={<OlusturanEtiketi id={bilet.giris_by} kaynak={bilet.giris_kaynak} adlar={adlar} />}
-      />
-      {bilet.cikis_at && (
+      {yapanGoster(bilet.giris_by, bilet.giris_kaynak) && (
+        <Satir
+          k="Girişi yapan"
+          v={<OlusturanEtiketi id={bilet.giris_by} kaynak={bilet.giris_kaynak} adlar={adlar} />}
+        />
+      )}
+      {bilet.cikis_at && yapanGoster(bilet.cikis_by, bilet.cikis_kaynak) && (
         <Satir
           k="Çıkışı yapan"
           v={<OlusturanEtiketi id={bilet.cikis_by} kaynak={bilet.cikis_kaynak} adlar={adlar} />}
@@ -1419,11 +1424,9 @@ function AnlasmaFormu({
 
 export function BiletDetayKarti({
   bilet,
-  yerKod,
   sag,
 }: {
   bilet: Bilet
-  yerKod?: string | null
   sag?: ReactNode
 }) {
   return (
@@ -1433,7 +1436,7 @@ export function BiletDetayKarti({
       </BolumBasligi>
       <div className="mt-1 space-y-4">
         <BiletUyarilari bilet={bilet} />
-        <BiletBilgileri bilet={bilet} yerKod={yerKod} />
+        <BiletBilgileri bilet={bilet} />
       </div>
 
       <div className="-mx-4 my-4 border-t border-divider" />

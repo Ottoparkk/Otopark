@@ -6,6 +6,7 @@ import { gunEkle, istanbulGun, istanbulSaat } from '../../lib/dates'
 import { dakikaFarki } from '../../lib/sure'
 import { kararAksiyonu, kararSatiri, type AuditSatiri, type Karar, type KararSonuc, type KararTur } from './kararlar'
 import { sonKararHaritasi, type KararAuditSatiri, type SonKarar } from '../../lib/kimYapti'
+import type { DefterTahsilati } from './kasaDefteri'
 import type {
   Abonman,
   Bilet,
@@ -16,7 +17,6 @@ import type {
   OnayDurum,
   RaporGun,
   RaporOzet,
-  Tahsilat,
   TahsilatTur,
   Tarife,
   Vardiya,
@@ -472,10 +472,11 @@ export function useOnayliTahsilatlar(bas: string, bit: string, enabled = true) {
   return useQuery({
     queryKey: ['kasa_tahsilat', bas, bit],
     enabled,
-    queryFn: async (): Promise<Tahsilat[]> => {
+    queryFn: async (): Promise<DefterTahsilati[]> => {
       const { data, error } = await supabase
         .from('tahsilatlar')
-        .select('*')
+        // The ticket's plate is the row's title in the ledger (owner 10.12).
+        .select('*, bilet:biletler(plaka)')
         .eq('durum', 'ONAYLANDI')
         .gte('created_at', `${bas}T00:00:00+03:00`)
         .lt('created_at', `${gunEkle(1, bit)}T00:00:00+03:00`)
@@ -485,7 +486,7 @@ export function useOnayliTahsilatlar(bas: string, bit: string, enabled = true) {
         // the server-side ones and are not affected by it.
         .limit(1000)
       if (error) throw error
-      return data as Tahsilat[]
+      return data as DefterTahsilati[]
     },
   })
 }
@@ -772,8 +773,6 @@ function iptalTazele(qc: ReturnType<typeof useQueryClient>) {
     'bilet',
     'gunluk_ozet',
     'vardiya_ozetim',
-    'park_yeri_durumu',
-    'dolu_yerler',
     'bilet_gecmisi',
   ]) {
     void qc.invalidateQueries({ queryKey: [k] })
@@ -860,19 +859,12 @@ export function useKararlar(tur: KararTur, sonuc: KararSonuc, enabled = true) {
 
 // ------------------------------------------------- 086: vardiya raporu --
 
-export interface VardiyaRaporuBilet {
-  id: string
-  plaka: string
-  giris_at: string
-  cikis_at: string | null
-  durum: BiletDurum
-  ucret_kurus: number
-  tahsil_kurus: number
-  odeme_yontemi: OdemeYontemi | null
-  cikis_kaynak: string | null
-  cikis_by: string | null
-  ucretsiz_sebep: string | null
-}
+/**
+ * 126: one exited ticket, the same shape as Gişe's Çıkanlar query
+ * (`biletler.*` + `tahsilat(durum, iptal_of)`), so the report list can draw
+ * Gişe's own card (CikanKart). Before 126 only 12 columns came back.
+ */
+export type VardiyaRaporuBilet = Bilet
 
 export interface VardiyaRaporuIslem {
   actor: string | null

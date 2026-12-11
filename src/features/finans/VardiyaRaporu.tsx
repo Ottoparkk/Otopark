@@ -6,6 +6,7 @@ import { AltSayfa } from '../../components/ui/AltSayfa'
 import { IconAraba, IconCikis, IconKasa, IconOnay, IconUyari } from '../../components/ui/icons'
 import { HalkaGrafik } from './charts'
 import { useTumVardiyalar, useVardiyaRaporu, useVardiyaToplamlari } from './api'
+import { useOnayAcik } from '../gise/api'
 import { useProfiller } from '../yonetim/api'
 import { oncekiKarsilastirma, vardiyaEtiketi, vardiyaTuru } from './vardiyaEtiket'
 import {
@@ -40,6 +41,7 @@ type Sayfa = 'kasa' | 'araclar' | 'dikkat' | null
 export default function VardiyaRaporu() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const onayAcik = useOnayAcik() // 127
   // Opened from a day (a Gece shift can be opened from either of its two
   // days): back returns there. Opened directly, back goes to its own day.
   const ilkSayfa = useLocation().key === 'default'
@@ -105,8 +107,7 @@ export default function VardiyaRaporu() {
         {/* ---- the chart: how it was paid */}
         <div className="rounded-card border border-border bg-surface p-4 shadow-card">
           <HalkaGrafik
-            merkez={String(r.toplam.arac)}
-            merkezAlt="araç"
+            buyuk
             dilimler={[
               { etiket: 'Nakit', deger: r.toplam.nakit, renk: 'text-nakit', gosterim: kisaTL(r.toplam.nakit) },
               { etiket: 'Kart', deger: r.toplam.kart, renk: 'text-kart', gosterim: kisaTL(r.toplam.kart) },
@@ -144,28 +145,31 @@ export default function VardiyaRaporu() {
             deger={<Deger>{r.biletler.length}</Deger>}
             onClick={r.biletler.length > 0 ? () => setSayfa('araclar') : undefined}
           />
-          {r.islemler.length > 0 && (
-            <Satir
-              ikon={<IconUyari size={20} />}
-              renk={SATIR_RENK.dikkat}
-              etiket="Dikkat"
-              deger={<Chip sinif="bg-warn-soft text-warn">{r.islemler.length}</Chip>}
-              onClick={() => setSayfa('dikkat')}
-            />
-          )}
           <Satir
             ikon={<IconAraba size={20} />}
             renk={SATIR_RENK.iceride}
             etiket={acik ? 'İçeride' : 'Kapanışta içeride'}
             deger={<Deger>{r.iceride} araç</Deger>}
           />
-          <Satir
-            ikon={<IconOnay size={20} />}
-            renk={SATIR_RENK.onay}
-            etiket="Onay bekleyen"
-            deger={<Deger>{r.onay.adet > 0 ? `${r.onay.adet} · ${kisaTL(r.onay.tutar)}` : 'Yok'}</Deger>}
-            onClick={() => navigate('/finans/onay')}
-          />
+          {/* 127: only while Tahsilat onayı is on — off, nothing ever waits. */}
+          {onayAcik && (
+            <Satir
+              ikon={<IconOnay size={20} />}
+              renk={SATIR_RENK.onay}
+              etiket="Onay bekleyen"
+              deger={<Deger>{r.onay.adet > 0 ? `${r.onay.adet} · ${kisaTL(r.onay.tutar)}` : 'Yok'}</Deger>}
+              onClick={() => navigate('/finans/onay')}
+            />
+          )}
+          {r.islemler.length > 0 && (
+            <Satir
+              ikon={<IconUyari size={20} />}
+              renk={SATIR_RENK.dikkat}
+              etiket="Dikkat"
+              deger={<Chip sinif="bg-sari-soft text-sari">{r.islemler.length}</Chip>}
+              onClick={() => setSayfa('dikkat')}
+            />
+          )}
         </div>
 
         {acik && (
@@ -205,6 +209,7 @@ export default function VardiyaRaporu() {
         open={sayfa === 'araclar'}
         onOpenChange={(o) => !o && setSayfa(null)}
         baslik={`Çıkan araçlar (${r.biletler.length})`}
+        zemin="sayfa"
       >
         <AraclarListesi biletler={r.biletler} onAc={(bid) => navigate(`/gise/bilet/${bid}`)} />
       </AltSayfa>

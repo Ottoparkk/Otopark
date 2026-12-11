@@ -15,9 +15,9 @@ import {
   useBiletUcretsizCikis,
   useFotoUrl,
   useUcretOnizleme,
-  useYerKodlari,
   useTicariUcreti,
   useYikamaUcreti,
+  useOnayAcik,
 } from './api'
 import { PlakaInput } from '../../components/ui/PlakaInput'
 import { PlakaKontrol } from '../../components/ui/PlakaKontrol'
@@ -73,7 +73,6 @@ export default function BiletDetay() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { data: bilet, isPending, error, refetch } = useBilet(id)
-  const yerKodlari = useYerKodlari()
 
   // Every hook runs on every render, so they all sit above the early returns
   // and simply get `undefined` while the ticket is loading.
@@ -115,6 +114,7 @@ export default function BiletDetay() {
   const yikamaTarife = useYikamaUcreti()
   // 093: the tariff's Ticari araç price; null hides its switch.
   const ticariTarife = useTicariUcreti()
+  const onayAcik = useOnayAcik() // 127
 
   if (isPending) {
     return (
@@ -265,7 +265,7 @@ export default function BiletDetay() {
               <p className="mt-1 text-body text-soft">
                 {kameraKapatti ? 'Kamera aracın çıkışını gördü. ' : 'Araç borçlu çıktı. '}
                 <strong className="font-semibold text-ink">{formatTL(kalan)}</strong> ödeme
-                bekliyor. Toplanan ödeme Yönetici onayına gider.
+                bekliyor.{onayAcik && ' Toplanan ödeme Yönetici onayına gider.'}
               </p>
             </div>
 
@@ -335,7 +335,6 @@ export default function BiletDetay() {
 
         <BiletDetayKarti
           bilet={bilet}
-          yerKod={bilet.park_yeri_id ? (yerKodlari[bilet.park_yeri_id] ?? null) : null}
           // Only while the car is inside: after exit the money is in a shift,
           // and the way to undo it is İptal below (owner, 2026-11-02). Beside
           // the "Bilet" title, on the right (owner, 2026-11-27).
@@ -469,7 +468,7 @@ export default function BiletDetay() {
             </span>
             <span className="mt-1 block">
               <strong className="font-semibold text-ink tnum">{formatTL(kalan)}</strong>
-              {yontem ? ` · ${ODEME_ETIKET[yontem]}` : ''}. Ödeme Yönetici onayına gider.
+              {yontem ? ` · ${ODEME_ETIKET[yontem]}` : ''}.{onayAcik && ' Ödeme Yönetici onayına gider.'}
             </span>
           </>
         }

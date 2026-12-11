@@ -135,7 +135,7 @@ export default function Istisnalar() {
             <span className="min-w-0">
               {basari.zaten_vardi
                 ? `Kamera bileti zaten açmış: ${formatPlaka(basari.plaka)}`
-                : `${formatPlaka(basari.plaka)} girişi açıldı${basari.yer_kod ? ` · ${basari.yer_kod}` : ''}`}
+                : `${formatPlaka(basari.plaka)} girişi açıldı`}
             </span>
             <span className="shrink-0 underline">Bilete git</span>
           </button>

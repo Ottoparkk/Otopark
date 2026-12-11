@@ -1,11 +1,11 @@
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useEkranDurumu } from '../../lib/useEkranDurumu'
 import { useLocation, useNavigate } from 'react-router'
 import { BrandPanel, OranCubugu, ScreenHeader } from '../../components/ui/primitives'
 import { DolulukRozeti, VardiyaUyarisi, dolulukYuzde } from './components'
 import { GirisBolumu } from './Giris'
 import { AracListesi, Tahsilat } from './Cikis'
-import { useAcikBiletler, useGunlukOzet, useKameraDurumOzet, useKameraGirisiKapali } from './api'
+import { useAcikBiletler, useGunlukOzet, useKameraDurumOzet, useKameraGirisiKapali, useOnayAcik } from './api'
 import { girisKapaliSeridi, kameraSeridi, type KameraSeridi as Serit } from './kameraSeridi'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
@@ -23,19 +23,11 @@ import {
   IconFis,
   IconTik,
   IconUyari,
-  IconYer,
 } from '../../components/ui/icons'
 import type { AcikBilet } from '../../lib/types'
 import { useGecikmeli } from '../../lib/useGecikmeli'
 import { useFisYazdirir } from '../fis/api'
 import { FisSayfasi } from '../fis/FisSayfasi'
-
-// Lazily loaded so the spot grid, its two form modals and the confirm dialog
-// stay out of the gate's chunk — this is the screen an operator opens all
-// day, and most openings never expand this section.
-const YerlerBolumu = lazy(() =>
-  import('../yerler/Yerler').then((m) => ({ default: m.YerlerBolumu })),
-)
 
 /**
  * The gate. Everything an operator does all day lives on this one page.
@@ -80,7 +72,6 @@ export default function Gise() {
    */
   const [girisBasari, setGirisBasari] = useState<{
     plaka: string
-    yerKod: string | null
     /** 078: the ticket opened but the wash could not be added. */
     uyari?: string | null
     /** 088: the new ticket, for "Fiş yazdır" on the bar. */
@@ -89,9 +80,6 @@ export default function Gise() {
   const yazici = useFisYazdirir()
   const [fisBilet, setFisBilet] = useState<string | null>(null)
   const [secili, setSecili] = useState<AcikBilet | null>(null)
-  // Park yerleri: opened from the icon in the occupancy card (owner,
-  // 2026-11-15 — the row of its own is gone).
-  const [yerlerAcik, setYerlerAcik] = useState(false)
 
   // The box shows every letter at once; the server is asked when typing pauses.
   const aranan = useGecikmeli(sorgu)
@@ -118,6 +106,7 @@ export default function Gise() {
    */
   const { profile } = useAuth()
   const yonetici = isYonetici(profile)
+  const onayAcik = useOnayAcik() // 127
   // Owner 28.11: no "30 gün" on Gişe; the calendar takes its place.
   // Owner 03.12: "3 gün" is the default for both roles and replaces the
   // Yönetici's "7 gün". Every app start opens on it (main.tsx clears the
@@ -138,7 +127,7 @@ export default function Gise() {
 
   useEffect(() => {
     const s = state as {
-      girisBasari?: { plaka: string; yerKod: string | null; uyari?: string | null; biletId?: string }
+      girisBasari?: { plaka: string; uyari?: string | null; biletId?: string }
     } | null
     if (!s?.girisBasari) return
     setGirisBasari(s.girisBasari)
@@ -258,35 +247,15 @@ export default function Gise() {
                     what the Yönetici has approved. Same slot, two different
                     questions — so the label has to say which one is being
                     answered, or a range would look like money had gone
-                    missing. */}
+                    missing. 127: with Tahsilat onayı off everything is
+                    approved at once, so the word would say nothing. */}
                 <p className="text-label text-on-brand-soft">
-                  {gecmis ? 'onaylı tahsilat' : 'bugün tahsilat'}
+                  {gecmis ? (onayAcik ? 'onaylı tahsilat' : 'tahsilat') : 'bugün tahsilat'}
                 </p>
-              </div>
-              <div className="ml-auto">
-                <ParkYerleriDugmesi
-                  acik={yerlerAcik}
-                  onClick={() => setYerlerAcik((v) => !v)}
-                  zemin="brand"
-                />
               </div>
             </div>
           </BrandPanel>
         )}
-        {/* The card waits for gunluk_ozet. Without it the bays would have no
-            way in at all, so the same icon stands on its own. */}
-        {!ozet && (
-          <div className="flex justify-end">
-            <ParkYerleriDugmesi
-              acik={yerlerAcik}
-              onClick={() => setYerlerAcik((v) => !v)}
-              zemin="yuzey"
-            />
-          </div>
-        )}
-
-        {yerlerAcik && <ParkYerleriBolumu />}
-
         {/* The same card it was in the Yönetim menu, moved rather than
             redrawn — literally the same component, so the two cannot drift
             apart. Always present: if it only appeared when the count was
@@ -324,9 +293,6 @@ export default function Gise() {
             <IconTik size={18} className="shrink-0" />
             <p className="min-w-0 flex-1 py-1.5">
               {girisBasari.plaka} girişi kaydedildi
-              {girisBasari.yerKod && (
-                <strong className="font-semibold"> · {girisBasari.yerKod}</strong>
-              )}
             </p>
             {/* 088: entry fiş "only when asked" (owner 28.11), Personel only (the P2). */}
             {yazici && girisBasari.biletId && (
@@ -421,61 +387,6 @@ function SeritKutusu({ serit }: { serit: Serit | null }) {
       <IconUyari size={20} className="shrink-0" />
       <span className="flex-1 text-body font-medium">{serit.metin}</span>
     </p>
-  )
-}
-
-/**
- * The way into Park yerleri: one icon, in the occupancy card's empty corner
- * (owner, 2026-11-15). It toggles the panel under the card; the pressed look
- * says it is open, so the same tap closes it.
- *
- * `zemin` is what it sits on: the brand gradient, or the page when the card
- * is not there (see the fallback in Gise).
- */
-function ParkYerleriDugmesi({
-  acik,
-  onClick,
-  zemin,
-}: {
-  acik: boolean
-  onClick: () => void
-  zemin: 'brand' | 'yuzey'
-}) {
-  const renk =
-    zemin === 'brand'
-      ? acik
-        ? 'bg-white/30 text-on-brand'
-        : 'bg-white/15 text-on-brand active:bg-white/25'
-      : acik
-        ? 'bg-accent text-accent-ink'
-        : 'bg-accent-soft text-accent active:brightness-[0.97]'
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-expanded={acik}
-      aria-label="Park yerleri"
-      title="Park yerleri"
-      className={`flex size-11 shrink-0 items-center justify-center rounded-field transition-colors ${renk}`}
-    >
-      <IconYer size={22} />
-    </button>
-  )
-}
-
-/**
- * Park yerleri, under the occupancy card while its icon is pressed.
- *
- * Closed means NOT MOUNTED, not hidden: an unopened section should cost
- * neither the lazy chunk nor its three queries.
- */
-function ParkYerleriBolumu() {
-  return (
-    <section className="overflow-hidden rounded-card border border-border bg-surface px-4 pt-4 pb-5 shadow-card">
-      <Suspense fallback={<p className="py-6 text-center text-body text-faint">Yükleniyor…</p>}>
-        <YerlerBolumu />
-      </Suspense>
-    </section>
   )
 }
 

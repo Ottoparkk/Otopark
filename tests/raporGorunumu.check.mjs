@@ -92,6 +92,9 @@ g = gor(json({ onay: undefined }), P)
 esit('personel onay yok', g.onaySatiri, null)
 esit('personel ayrıntı', [g.ayrintilar, g.satirTiklanir], [false, false])
 esit('onay adet 0', gor(json({ onay: { adet: 0, tutar: 0 } }), Y).onaySatiri, null)
+// 127: Tahsilat onayı off → no onay line, even if the server still sends a count.
+esit('127 onay kapalı', raporGorunumu(json(), Y, d('2026-12-05T15:00:00+03:00'), araclar, undefined, false).onaySatiri, null)
+esit('127 onay açık', raporGorunumu(json(), Y, d('2026-12-05T15:00:00+03:00'), araclar, undefined, true).onaySatiri, { tutar: 3000, adet: 2 })
 
 // Kasa: saydir.
 esit('yönetici bugün sayım yok', gor(json(), Y).kasa, { tur: 'SAYILMADI', saydir: true })

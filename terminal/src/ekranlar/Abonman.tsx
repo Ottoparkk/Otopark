@@ -44,6 +44,7 @@ import {
   type AbonmanFormu,
   type AbonmanGirdi,
 } from '../abonmanIslem'
+import { onayAcik as onayAcikOku } from '../giseIslem'
 import type { EkranOzellik } from '../main'
 
 const SEKMELER: { value: AbonmanDurum; label: string; bos: string }[] = [
@@ -71,6 +72,7 @@ function bosForm(): AbonmanFormu {
  */
 export function Abonman({ s, git }: EkranOzellik) {
   const y = useYukle(() => abonmanlar(s), [], 60000)
+  const onayAcik = useYukle(() => onayAcikOku(s), [], 600000).veri === true // 127
   const [filtre, setFiltreH] = useState<AbonmanDurum>(durum.filtre)
   const [q, setQH] = useState(durum.q)
   const [siralama, setSiralamaH] = useState<AbonmanSiralama>(durum.siralama)
@@ -212,7 +214,7 @@ export function Abonman({ s, git }: EkranOzellik) {
                 ? `İlk ödeme ${formatTL(onay.tutar_kurus)} · ${ODEME_ETIKET[onay.yontem]}`
                 : 'İlk ödeme alınmadı'}
             </p>
-            <p>Yönetici onayına gider.</p>
+            {onayAcik && <p>Yönetici onayına gider.</p>}
           </Onay>
         )}
       </Ekran>
@@ -309,6 +311,7 @@ export function Abonman({ s, git }: EkranOzellik) {
 /** One abonman: details, "Tahsilat al" (every staff role, 062), its payments. */
 export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
   const y = useYukle(() => Promise.all([abonmanAl(s, id), abonmanTahsilatlari(s, id)]), [id], 60000)
+  const onayAcik = useYukle(() => onayAcikOku(s), [], 600000).veri === true // 127
   const [acik, setAcik] = useState(false)
   const [tutar, setTutar] = useState('')
   const [yontem, setYontem] = useState<OdemeYontemi | null>(null)
@@ -372,7 +375,9 @@ export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
               <span>Süreyi bir ay uzat</span>
               <strong>{yenile ? 'Evet' : 'Hayır'}</strong>
             </button>
-            <p class="bilgi">Tahsilat Yönetici onayına gider. Tahsilat otomatik tekrarlanmaz.</p>
+            <p class="bilgi">
+              {onayAcik ? 'Tahsilat Yönetici onayına gider. Tahsilat otomatik tekrarlanmaz.' : 'Tahsilat otomatik tekrarlanmaz.'}
+            </p>
             <Hata metin={hata} />
             <Dugme
               metin={kurus ? `${formatTL(kurus)} Tahsil et` : 'Tahsil et'}

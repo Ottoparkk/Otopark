@@ -5,10 +5,16 @@ import { formatGoreceli, gunEkle, istanbulGun } from '../../../src/lib/dates'
 import { sureMetni } from '../../../src/lib/sure'
 import { kapaliBiletIslemYapabilir, odemeCipiGoster, uzunKalan } from '../../../src/lib/bilet'
 import { cikisAraligi } from '../../../src/lib/cikisAraligi'
-import { olusturanAdi } from '../../../src/lib/olusturan'
+import { olusturanAdi, yapanGoster } from '../../../src/lib/olusturan'
 import { listeUcretMetni } from '../../../src/features/gise/yikama'
 import { anlasmaBittiUyarisi } from '../../../src/features/gise/anlasma'
 import { ICERIDE_SAYFA, grupluSirala, icerideGorunen } from '../../../src/features/gise/iceride'
+import {
+  MUSTERI_FILTRELERI,
+  musteriParametreleri,
+  musteriSuz,
+  type MusteriFiltre,
+} from '../../../src/features/gise/musteriTuru'
 import { fisAdaylari } from '../../../src/features/fis/fisIste'
 import { girisKapaliSeridi } from '../../../src/features/gise/kameraSeridi'
 import { ODEME_DURUM_ETIKET, ODEME_ETIKET, type AcikBilet, type Kaynak } from '../../../src/lib/types'
@@ -86,6 +92,7 @@ export function Gise({ s, git }: EkranOzellik) {
   const [filtre, setFiltreD] = useState<Filtre>(sorgu ? 'ICERIDE' : durum.filtre)
   const [donem, setDonemD] = useState<Donem>(durum.donem)
   const [odeme, setOdemeD] = useState<OdemeFiltre>(durum.odeme)
+  const [musteri, setMusteriD] = useState<MusteriFiltre>(durum.musteri)
   const [icerdeAdet, setIcerdeAdetD] = useState(durum.icerdeAdet)
   const [cikanSayfa, setCikanSayfaD] = useState(durum.cikanSayfa)
   function setFiltre(f: Filtre) {
@@ -104,6 +111,12 @@ export function Gise({ s, git }: EkranOzellik) {
   function setOdeme(o: OdemeFiltre) {
     durum.odeme = o
     setOdemeD(o)
+    setCikanSayfa(1)
+  }
+  // Owner 11.12: customer type, on both lists (the main app's menu chip).
+  function setMusteri(m: MusteriFiltre) {
+    durum.musteri = m
+    setMusteriD(m)
     setCikanSayfa(1)
   }
   function setIcerdeAdet(n: number) {
@@ -152,13 +165,13 @@ export function Gise({ s, git }: EkranOzellik) {
     () => {
       if (filtre !== 'CIKAN') return Promise.resolve(null)
       const sayfalar: Promise<CikanBilet[]>[] = []
-      for (let i = 0; i < cikanSayfa; i++) sayfalar.push(cikanlar(s, { gte: aralik.gte, lt: aralik.lt, odeme, q: cikanQ, sayfa: i }))
+      for (let i = 0; i < cikanSayfa; i++) sayfalar.push(cikanlar(s, { gte: aralik.gte, lt: aralik.lt, odeme, q: cikanQ, sayfa: i, musteri: musteriParametreleri(musteri) }))
       return Promise.all(sayfalar).then((p) => ({
         satirlar: ([] as CikanBilet[]).concat(...p),
         devam: (p[p.length - 1] || []).length === CIKAN_SAYFA,
       }))
     },
-    [filtre, aralik.gte, odeme, cikanQ, cikanSayfa],
+    [filtre, aralik.gte, odeme, musteri, cikanQ, cikanSayfa],
     30000,
   )
 
@@ -167,7 +180,7 @@ export function Gise({ s, git }: EkranOzellik) {
   const tumIceride = iceride.veri || []
   // Owner 02.12: normal and Sabit ücretli first, then Misafir, then Abonman,
   // newest entry first in each — as in the main app.
-  const icerideListe = grupluSirala(icerideAra(tumIceride, sorgu, normalizePlaka), (b) => b.giris_at)
+  const icerideListe = grupluSirala(musteriSuz(icerideAra(tumIceride, sorgu, normalizePlaka), musteri), (b) => b.giris_at)
   const adaylar = fisAdaylari(tumIceride, Date.now())
   const fisli = useYukle(() => girisFisleri(s, adaylar), [adaylar.join(',')], 30000)
   const fisliler = fisli.veri
@@ -182,6 +195,8 @@ export function Gise({ s, git }: EkranOzellik) {
   const cikanSatir = cikan.veri ? cikan.veri.satirlar : []
   const odemeF = ODEME_FILTRELERI.find((f) => f.deger === odeme)
   const odemeEtiket = odemeF ? odemeF.etiket : 'Tümü'
+  const musteriF = MUSTERI_FILTRELERI.find((f) => f.deger === musteri)
+  const musteriEtiket = musteriF ? musteriF.etiket : 'Tümü'
 
   return (
     <Ekran
@@ -273,17 +288,23 @@ export function Gise({ s, git }: EkranOzellik) {
           <span>Çıkanlar</span>
         </button>
       </div>
-      {/* 067: Personel see exits from today or the last 3 days — two chips, no
-          calendar. Owner 29.11: only on Çıkanlar, beside Ödeme; İçeride is the
-          cars inside now, and the cards above are always today. */}
-      {filtre === 'CIKAN' && (
-        <div class="cipler">
+      {/* The filter row, on both views (owner 11.12): the customer type
+          narrows İçeride and Çıkanlar alike; it is last, as in the main app
+          (no room beside İçeride / Çıkanlar at 360 px). 067: Personel see
+          exits from today or the last 3 days — two chips, no calendar; with
+          Ödeme they are on Çıkanlar only (owner 29.11). */}
+      <div class="cipler">
+        {filtre === 'CIKAN' && (
           <button type="button" class={donem === 'BUGUN' ? 'cip secili' : 'cip'} onClick={() => setDonem('BUGUN')}>
             Bugün
           </button>
+        )}
+        {filtre === 'CIKAN' && (
           <button type="button" class={donem === 'UC_GUN' ? 'cip secili' : 'cip'} onClick={() => setDonem('UC_GUN')}>
             3 gün
           </button>
+        )}
+        {filtre === 'CIKAN' && (
           <label class={odeme === 'TUMU' ? 'cip cip-menu' : 'cip cip-menu secili'}>
             <span>{odeme === 'TUMU' ? 'Ödeme' : odemeEtiket} ▾</span>
             <select aria-label="Ödeme" value={odeme} onChange={(e) => setOdeme(e.currentTarget.value as OdemeFiltre)}>
@@ -294,8 +315,18 @@ export function Gise({ s, git }: EkranOzellik) {
               ))}
             </select>
           </label>
-        </div>
-      )}
+        )}
+        <label class={musteri === 'TUMU' ? 'cip cip-menu' : 'cip cip-menu secili'}>
+          <span>{musteriEtiket} ▾</span>
+          <select aria-label="Müşteri türü" value={musteri} onChange={(e) => setMusteri(e.currentTarget.value as MusteriFiltre)}>
+            {MUSTERI_FILTRELERI.map((f) => (
+              <option key={f.deger} value={f.deger}>
+                {f.etiket}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {filtre === 'ICERIDE' ? (
         <section>
@@ -306,7 +337,7 @@ export function Gise({ s, git }: EkranOzellik) {
           {!iceride.veri && !iceride.hata && <Bilgi metin="Yükleniyor…" />}
           {iceride.veri && icerideListe.length === 0 && (
             <div class="bos">
-              <p class="bos-baslik">{sorgu ? 'Eşleşen araç yok' : 'İçeride araç yok'}</p>
+              <p class="bos-baslik">{sorgu || musteri !== 'TUMU' ? 'Eşleşen araç yok' : 'İçeride araç yok'}</p>
               <p class="kucuk">
                 {sorgu
                   ? 'Plakanın tamamını değil, son rakamlarını da arayabilirsiniz. Kaydı hiç yoksa kayıp bilet ücreti alın.'
@@ -330,8 +361,8 @@ export function Gise({ s, git }: EkranOzellik) {
           {!cikan.veri && !cikan.hata && <Bilgi metin="Yükleniyor…" />}
           {cikan.veri && cikanSatir.length === 0 && (
             <p class="kucuk">
-              {odeme !== 'TUMU'
-                ? `Bu filtreye uyan çıkış yok (${odemeEtiket}).`
+              {odeme !== 'TUMU' || musteri !== 'TUMU'
+                ? `Bu filtreye uyan çıkış yok (${[odeme !== 'TUMU' ? odemeEtiket : '', musteri !== 'TUMU' ? musteriEtiket : ''].filter(Boolean).join(', ')}).`
                 : sorgu
                   ? 'Bu plakayla eşleşen çıkış yok.'
                   : 'Bu tarihlerde çıkış yok.'}
@@ -413,8 +444,8 @@ function IcerideSatir({
             <span class="arac-alt" style={{ display: 'block' }}>
               {formatGoreceli(b.giris_at)}
               {b.gecikmeli_kayit ? ' · gecikmeli' : ''}
-              {' · '}
-              <Yapan id={b.giris_by} kaynak={b.giris_kaynak} adlar={adlar} />
+              {yapanGoster(b.giris_by, b.giris_kaynak) ? ' · ' : ''}
+              {yapanGoster(b.giris_by, b.giris_kaynak) && <Yapan id={b.giris_by} kaynak={b.giris_kaynak} adlar={adlar} />}
             </span>
           </span>
           <span class="satir-sag">
@@ -466,8 +497,8 @@ function CikanSatir({
             <span class="arac-plaka">{formatPlaka(b.plaka)}</span>
             <span class="arac-alt" style={{ display: 'block' }}>
               {b.cikis_at ? formatGoreceli(b.cikis_at) : '—'} · {sureMetni(b.giris_at, b.cikis_at || undefined)}
-              {' · '}
-              <Yapan id={b.cikis_by} kaynak={b.cikis_kaynak} adlar={adlar} />
+              {yapanGoster(b.cikis_by, b.cikis_kaynak) ? ' · ' : ''}
+              {yapanGoster(b.cikis_by, b.cikis_kaynak) && <Yapan id={b.cikis_by} kaynak={b.cikis_kaynak} adlar={adlar} />}
             </span>
           </span>
           <span class="satir-sag">
@@ -477,7 +508,7 @@ function CikanSatir({
         <span class="kucuk-cipler" style={{ display: 'block' }}>
           {/* Owner 02.12: none on an Abonman / Misafir that owes nothing. */}
           {odemeCipiGoster(b) && (
-            <span class={`kucuk-cip ton-${alindi ? 'basari' : bedava ? 'notr' : 'uyari'}`}>
+            <span class={`kucuk-cip ton-${alindi || bedava ? 'notr' : 'uyari'}`}>
               {toplanacak ? 'Ödeme topla' : ODEME_DURUM_ETIKET[alindi ? 'ALINDI' : 'ALINMADI']}
             </span>
           )}

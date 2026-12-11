@@ -3,6 +3,7 @@ import { Button, Card, Input, ScreenHeader } from '../../components/ui/primitive
 import { Toggle } from '../../components/ui/Toggle'
 import { Link } from 'react-router'
 import { useOkunmamisSayisi, useProfilGuncelle } from './api'
+import { useOnayAcik } from '../gise/api'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isDarkMode, setDarkMode } from '../../lib/theme'
 import { disablePush, enablePush, getPushSubscription, pushSupported } from '../../lib/push'
@@ -64,6 +65,7 @@ export default function Ayarlar() {
   const { profile, refreshProfile, signOut } = useAuth()
   const guncelle = useProfilGuncelle()
   const yonetici = isYonetici(profile)
+  const onayAcik = useOnayAcik() // 127: no Onay, no "Onay bekleyen" toggle
   const { data: okunmamis = 0 } = useOkunmamisSayisi(true)
 
   const [ad, setAd] = useState(profile?.ad_soyad ?? '')
@@ -188,7 +190,9 @@ export default function Ayarlar() {
           {pushMesaj && <p className="mt-1 text-label text-warn">{pushMesaj}</p>}
 
           <div className="mt-3 space-y-0.5 border-t border-divider pt-2">
-            {(yonetici ? TERCIH_TURLERI : PERSONEL_TERCIH_TURLERI).map((t) => (
+            {(yonetici ? TERCIH_TURLERI : PERSONEL_TERCIH_TURLERI)
+              .filter((t) => onayAcik || t !== 'ONAY_BEKLIYOR')
+              .map((t) => (
               <Toggle
                 key={t}
                 checked={prefs[t] !== false}

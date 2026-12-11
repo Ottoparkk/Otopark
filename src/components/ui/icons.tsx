@@ -235,6 +235,16 @@ export const IconTakvim = (p: IconProps) => (
   </Icon>
 )
 
+/** Repeating (Düzenli kasa entries). */
+export const IconTekrar = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 12V9a3 3 0 0 1 3-3h13" />
+    <path d="m17 3 3 3-3 3" />
+    <path d="M20 12v3a3 3 0 0 1-3 3H4" />
+    <path d="m7 21-3-3 3-3" />
+  </Icon>
+)
+
 export const IconUyari = (p: IconProps) => (
   <Icon {...p}>
     <path d="M10.3 3.9 2.4 17.2A2 2 0 0 0 4.1 20h15.8a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" />

@@ -11,10 +11,12 @@ import { giseDurumu, giseDurumunuSifirla } from '../terminal/src/giseDurum.ts'
 
 assert.equal(giseDurumu.donem, 'UC_GUN')
 assert.equal(giseDurumu.filtre, 'ICERIDE')
+assert.equal(giseDurumu.musteri, 'TUMU') // sahip 11.12: müşteri türü Tümü ile açılır
 
 giseDurumu.donem = 'BUGUN'
 giseDurumu.filtre = 'CIKAN'
 giseDurumu.odeme = 'ALINMADI'
+giseDurumu.musteri = 'MISAFIR'
 giseDurumu.icerdeAdet = 75
 giseDurumu.cikanSayfa = 3
 giseDurumunuSifirla(25)
@@ -22,6 +24,7 @@ assert.deepEqual({ ...giseDurumu }, {
   filtre: 'ICERIDE',
   donem: 'UC_GUN',
   odeme: 'TUMU',
+  musteri: 'TUMU',
   icerdeAdet: 25,
   cikanSayfa: 1,
 })

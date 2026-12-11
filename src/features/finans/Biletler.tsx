@@ -16,6 +16,7 @@ import { formatTL } from '../../lib/money'
 import { formatGoreceli } from '../../lib/dates'
 import { sureMetni } from '../../lib/sure'
 import { OlusturanEtiketi } from '../gise/components'
+import { yapanGoster } from '../../lib/olusturan'
 import { useAdlar } from '../yonetim/api'
 import { IconAra, IconAraba, IconGuvenlikKamerasi } from '../../components/ui/icons'
 import {
@@ -181,11 +182,17 @@ export default function Biletler() {
                       {/* Exit side once the car has gone (who took the money),
                           entry side while it is still inside (who let it in) —
                           each row shows the half that can be asked about. */}
-                      {' · '}
-                      {b.cikis_at ? (
-                        <OlusturanEtiketi id={b.cikis_by} kaynak={b.cikis_kaynak} adlar={adlar} />
-                      ) : (
-                        <OlusturanEtiketi id={b.giris_by} kaynak={b.giris_kaynak} adlar={adlar} />
+                      {(b.cikis_at
+                        ? yapanGoster(b.cikis_by, b.cikis_kaynak)
+                        : yapanGoster(b.giris_by, b.giris_kaynak)) && (
+                        <>
+                          {' · '}
+                          {b.cikis_at ? (
+                            <OlusturanEtiketi id={b.cikis_by} kaynak={b.cikis_kaynak} adlar={adlar} />
+                          ) : (
+                            <OlusturanEtiketi id={b.giris_by} kaynak={b.giris_kaynak} adlar={adlar} />
+                          )}
+                        </>
                       )}
                     </span>
                     {/* Whether the money was taken at all comes before
@@ -196,7 +203,7 @@ export default function Biletler() {
                       <span
                         className={`rounded-chip px-2 py-0.5 text-micro font-medium ${
                           odemeAlindi(b)
-                            ? 'bg-success-soft text-success'
+                            ? 'bg-field text-soft'
                             : biletBorcu(b) > 0
                               ? 'bg-warn-soft text-warn'
                               : 'bg-field text-soft'

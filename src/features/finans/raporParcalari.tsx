@@ -1,9 +1,12 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { IconIleri } from '../../components/ui/icons'
 import { formatTL } from '../../lib/money'
 import { formatSaat } from '../../lib/dates'
 import { formatPlaka } from '../../lib/plaka'
-import { ODEME_CHIP, ODEME_ETIKET } from '../../lib/types'
+import { degisimVar, onayDurumu } from '../../lib/bilet'
+import { CikanKart } from '../gise/components'
+import { cikanSirala } from '../gise/iceride'
+import { useAdlar } from '../yonetim/api'
 import { islemEtiketi, type Karsilastirma } from './vardiyaEtiket'
 import type { VardiyaRaporuBilet, VardiyaRaporuIslem } from './api'
 
@@ -19,14 +22,26 @@ export const kisaTL = (kurus: number) => formatTL(kurus, { decimals: 0 })
  * Icon-tile colours of the report rows (owner 28.11: "give icons colour to
  * better differentiate them"). One map, so a row has the same colour in the
  * shift report and the day report.
+ *
+ * Owner 10.12 ("appropriate colours"): the colour says what the row is, and
+ * only a money row uses a payment colour — Çıkan was Kart blue and İçeride
+ * Havale pink, right under the Nakit / Kart / Havale chart.
+ *   Kasa: cash, Nakit green (shift report only). Giren: green, cars
+ *   arriving (day report only). Çıkan: red (owner). Dikkat: yellow (owner).
+ *   İçeride: the app's teal, cars parked now. Onay bekleyen: amber, like
+ *   every "Onay bekliyor" chip. No two rows of one report share a colour.
+ * Owner 10.12: a filled tile at 90 % opacity with a white icon. The fills
+ * are the `*-dolu` tokens — deep in both themes, so white stays readable in
+ * dark mode too (index.css). Kasa's Nakit green is `success-dolu`, the same
+ * colour.
  */
 export const SATIR_RENK = {
-  kasa: 'bg-nakit-soft text-nakit',
-  giren: 'bg-accent-soft text-accent',
-  cikan: 'bg-kart-soft text-kart',
-  dikkat: 'bg-warn-soft text-warn',
-  iceride: 'bg-havale-soft text-havale',
-  onay: 'bg-mor-soft text-mor',
+  kasa: 'bg-success-dolu/90 text-on-brand',
+  giren: 'bg-success-dolu/90 text-on-brand',
+  cikan: 'bg-danger-dolu/90 text-on-brand',
+  dikkat: 'bg-sari-dolu/90 text-on-brand',
+  iceride: 'bg-accent-dolu/90 text-on-brand',
+  onay: 'bg-warn-dolu/90 text-on-brand',
 } as const
 
 /** One summary row: icon, label, value, and an arrow when it opens something. */
@@ -119,7 +134,13 @@ export function KarsilastirmaChip({
   )
 }
 
-/** The "Çıkan araçlar" sheet body: plate, times, amount and how it was paid. */
+/**
+ * The "Çıkan araçlar" sheet body (owner 10.12): Gişe's Çıkanlar list — its
+ * card (CikanKart) and its order (normal and Sabit ücretli, then Misafir,
+ * then Abonman, newest exit first). Both reports are Yönetici-only, so the
+ * card shows what a Yönetici sees on Gişe: the approval chip, Değişim, and
+ * every closed-ticket action.
+ */
 export function AraclarListesi({
   biletler,
   onAc,
@@ -127,34 +148,19 @@ export function AraclarListesi({
   biletler: VardiyaRaporuBilet[]
   onAc: (id: string) => void
 }) {
+  const adlar = useAdlar()
+  const sirali = useMemo(() => cikanSirala(biletler), [biletler])
   return (
-    <div className="divide-y divide-divider">
-      {biletler.map((b) => (
-        <button
+    <div className="space-y-2">
+      {sirali.map((b) => (
+        <CikanKart
           key={b.id}
-          type="button"
+          bilet={b}
+          adlar={adlar}
+          onay={onayDurumu(b)}
+          degisim={degisimVar(b)}
           onClick={() => onAc(b.id)}
-          className="flex min-h-[56px] w-full items-center gap-3 py-2.5 text-left"
-        >
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-body font-semibold text-ink tnum">{formatPlaka(b.plaka)}</p>
-            <p className="mt-0.5 text-label text-faint tnum">
-              {formatSaat(b.giris_at)} → {b.cikis_at ? formatSaat(b.cikis_at) : '—'}
-            </p>
-          </div>
-          <div className="shrink-0 text-right">
-            <p className="text-body font-medium text-ink tnum">{kisaTL(b.tahsil_kurus)}</p>
-            {b.odeme_yontemi ? (
-              <span
-                className={`mt-0.5 inline-block rounded-chip px-2 py-0.5 text-micro font-medium ${ODEME_CHIP[b.odeme_yontemi]}`}
-              >
-                {ODEME_ETIKET[b.odeme_yontemi]}
-              </span>
-            ) : (
-              <p className="mt-0.5 text-micro text-faint">{b.ucretsiz_sebep ? 'Ücretsiz' : 'Ödenmedi'}</p>
-            )}
-          </div>
-        </button>
+        />
       ))}
     </div>
   )

@@ -47,6 +47,8 @@ export function raporGorunumu(
    * for the Yönetici's Bugün from 21:00 to 23:59; undefined = not known yet.
    */
   sayimGunuSayildi?: boolean,
+  /** 127: Tahsilat onayı (Otopark ayarları); off → no "onay bekliyor" line. */
+  onayAcik = true,
 ): RaporGorunumu {
   const yonetici = rol === 'YONETICI'
 
@@ -71,7 +73,7 @@ export function raporGorunumu(
   }
 
   const onaySatiri =
-    yonetici && v.onay && v.onay.adet > 0 ? { tutar: v.onay.tutar, adet: v.onay.adet } : null
+    yonetici && onayAcik && v.onay && v.onay.adet > 0 ? { tutar: v.onay.tutar, adet: v.onay.adet } : null
 
   const s = v.sayim
   let kasa: RaporGorunumu['kasa']

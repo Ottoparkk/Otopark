@@ -108,7 +108,7 @@ export default function Panel() {
             tone="mor"
             icon={<IconAyar size={22} />}
             baslik="Otopark ayarları"
-            aciklama="Kapasite, park yerleri, kamera, plaka okuma"
+            aciklama="Kapasite, kamera, plaka okuma"
           />
         </div>
 

@@ -13,6 +13,7 @@ export function AltSayfa({
   onOpenChange,
   baslik,
   aciklama,
+  zemin = 'yuzey',
   children,
 }: {
   open: boolean
@@ -20,13 +21,18 @@ export function AltSayfa({
   baslik: string
   /** For screen readers; the sheet's purpose in one sentence. */
   aciklama?: string
+  /**
+   * 'sayfa': the page colour, for a list of cards (Çıkan araçlar holds Gişe's
+   * cards; on the white sheet each car was framed twice).
+   */
+  zemin?: 'yuzey' | 'sayfa'
   children: ReactNode
 }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px]" />
-        <Dialog.Content className="fixed bottom-0 left-1/2 z-50 flex max-h-[85dvh] w-full max-w-[480px] -translate-x-1/2 flex-col rounded-t-card bg-surface shadow-modal sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-card">
+        <Dialog.Content className={`fixed bottom-0 left-1/2 z-50 flex max-h-[85dvh] w-full max-w-[480px] -translate-x-1/2 flex-col rounded-t-card ${zemin === 'sayfa' ? 'bg-bg' : 'bg-surface'} shadow-modal sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-card`}>
           <div className="flex min-h-16 items-center justify-between px-5 pt-4 pb-2">
             <Dialog.Title className="text-title font-semibold text-ink">{baslik}</Dialog.Title>
             <Dialog.Close

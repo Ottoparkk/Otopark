@@ -67,6 +67,17 @@ export function grupluSirala<T extends { id: string; abonman_id?: string | null;
 }
 
 /**
+ * The Çıkanlar order (owner 10.12) for a list that arrives whole, not paged:
+ * Rapor's "Çıkan araçlar" (gun_raporu / vardiya_raporu, 126). Same groups,
+ * newest exit first — what Gişe's paged list gets from `liste_sirasi`.
+ */
+export function cikanSirala<T extends { id: string; cikis_at: string | null; abonman_id?: string | null; misafir_kurus?: number | null }>(
+  liste: readonly T[],
+): T[] {
+  return grupluSirala(liste, (b) => b.cikis_at)
+}
+
+/**
  * 077 H: "İçeride görüldü 14:35" — the single-gate bridge last saw this
  * open-ticket car moving inside the yard (`iceride_goruldu_at`). Null when it
  * never did, or before 077 ran (the field is then absent). The clock format

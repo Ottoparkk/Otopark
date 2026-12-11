@@ -12,6 +12,15 @@ import type { Kaynak } from './types'
  * `adlar` comes from `profiles`, which active staff may already read (003's
  * `profiles_select`) — so this needs no widening of anyone's access.
  */
+/**
+ * Whether a card or row names who did it at all (owner 10.12: "Otomatik" is
+ * not needed). A person or the camera: yes; neither: nothing is shown.
+ */
+export function yapanGoster(id: string | null | undefined, kaynak: Kaynak | null): boolean {
+  // `!id`, as olusturanAdi: unset or empty is nobody too.
+  return kaynak === 'KAMERA' || Boolean(id)
+}
+
 export function olusturanAdi(
   id: string | null,
   kaynak: Kaynak | null,

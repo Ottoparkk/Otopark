@@ -92,6 +92,20 @@
   --color-sari: #7a5c00;
   --color-sari-soft: #fdf3c4;
 
+  /* `*-dolu` (owner 10.12): FILLED icon tiles with a white icon (report
+     rows). Bright on purpose (owner: the deep ones looked dull), and the
+     same in both themes — the dark theme's own accent / success / … are
+     pastel and white on them would vanish. White icon on these (solid),
+     all above the 3:1 an icon needs: accent 3.7, success 3.3, danger 3.8,
+     warn 3.6, sari 3.1, kart 5.2 : 1. `kart-dolu` is the night shift's
+     moon in Günün ayrıntıları › Vardiyalar (the day's sun is `warn-dolu`). */
+  --color-accent-dolu: #0891b2;
+  --color-success-dolu: #16a34a;
+  --color-danger-dolu: #ef4444;
+  --color-warn-dolu: #ea580c;
+  --color-sari-dolu: #c48500;
+  --color-kart-dolu: #2563eb;
+
   /* --- type ramp ------------------------------------------------------
      Deliberately short.
 

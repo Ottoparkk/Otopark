@@ -1,41 +1,44 @@
 import { useMemo, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
-import { BrandPanel, IconTile, LoadError, ScreenHeader } from '../../components/ui/primitives'
+import { Link, useNavigate } from 'react-router'
+import { Card, IconTile, LoadError, ScreenHeader } from '../../components/ui/primitives'
 import { Spinner } from '../../components/ui/Spinner'
-import { MenuKart, DonemSecici, useDonem } from '../yonetim/components'
-import { Sparkline } from './charts'
+import {
+  MenuKart,
+  DonemSecici,
+  useDonem,
+  FINANS_DONEMLERI,
+  FINANS_SECENEKLERI,
+} from '../yonetim/components'
 import {
   useDonemAralik,
   useKasaHareketleri,
-  useRaporGunluk,
+  useOnayliTahsilatlar,
   useOnayOzet,
   useYeniAboneler,
   useRaporOzet,
   useTumVardiyalar,
   useYontemOzet,
 } from './api'
+import { useOnayAcik } from '../gise/api'
+import { useAdlar } from '../yonetim/api'
+import { defter, sonIslemler, type DefterAraclari } from './kasaDefteri'
+import { KasaDefterListesi } from './KasaSatirKarti'
+import { adCoz, kaydedenSatiri, tahsilatKisileri } from '../../lib/kimYapti'
 import { onayAltYazisi } from './kararlar'
 import { formatTL } from '../../lib/money'
 import { ODEME_ETIKET, type OdemeYontemi } from '../../lib/types'
-import { gunEkle, gunFarki } from '../../lib/dates'
-import {
-  IconAraba,
-  IconEtiket,
-  IconIleri,
-  IconKasa,
-  IconOnay,
-  IconRapor,
-  IconUyari,
-  IconVardiya,
-} from '../../components/ui/icons'
+import { istanbulGun } from '../../lib/dates'
+import { IconEtiket, IconIleri, IconOnay, IconUyari } from '../../components/ui/icons'
 
 const kisaTL = (kurus: number) => formatTL(kurus, { decimals: 0 })
 
-/** Method figures on the brand panel: the payment-chip hues, lifted for teal. */
+const ARACLAR: DefterAraclari = { adCoz, kaydedenSatiri, tahsilatKisileri, istanbulGun }
+
+/** Method names in the payment-chip colours (owner 11.12, header "C3"). */
 const YONTEM_RENK: Record<OdemeYontemi, string> = {
-  NAKIT: 'text-on-brand-nakit',
-  KREDI_KARTI: 'text-on-brand-kart',
-  HAVALE: 'text-on-brand-havale',
+  NAKIT: 'text-nakit',
+  KREDI_KARTI: 'text-kart',
+  HAVALE: 'text-havale',
 }
 
 /**
@@ -61,30 +64,17 @@ const YONTEM_RENK: Record<OdemeYontemi, string> = {
  * this same `net` by construction — approval does not copy a collection into
  * `kasa_hareketleri`, it just lets it count.
  *
- * KASA IS A BALANCE, BILET IS A REPORT. The Kasa card shows the money on hand
- * across all time and is moved by approvals and by kasa entries; the Bilet
- * card is an informational figure for what bilet and abonman brought in during
- * the selected period. The second is a COMPONENT of the first, never an
- * addition to it — adding the two would count every ticket twice.
+ * Owner 10.12: no Kasa or Bilet card any more. Under the period chips the
+ * screen lists the Kasa ledger's last five rows (Son işlemler, same rows as
+ * Kasa via kasaDefteri) with "Tümünü gör" into Kasa; below, only Tarifeler.
  */
 export default function Finans() {
   const navigate = useNavigate()
   // Opens on TÜMÜ: the first question anyone brings to this screen is "how
   // much has this car park made", not "how much this week". Narrowing is one
   // tap away; a default window silently hides the rest of the money.
-  const { donem, ozel, secim } = useDonem('TUMU', 'finans')
+  const { donem, ozel, secim } = useDonem('TUMU', 'finans', FINANS_DONEMLERI)
   const { bas, bit, hazir, ilkGunHatasi } = useDonemAralik(donem, ozel)
-
-  // The immediately preceding window of the SAME LENGTH, so the change chip
-  // compares like with like instead of this week against a whole month.
-  // Meaningless for TÜMÜ — there is nothing before "everything" — so it is
-  // not even requested there.
-  const onceki = useMemo(() => {
-    // gunFarki() is relative to TODAY, so the length of [bas, bit] is the
-    // difference of the two offsets, inclusive: Bugün = 1, 7 gün = 7, 30 = 30.
-    const uzunluk = gunFarki(bit) - gunFarki(bas) + 1
-    return { bas: gunEkle(-uzunluk, bas), bit: gunEkle(-1, bas) }
-  }, [bas, bit])
 
   const ozet = useRaporOzet(bas, bit, hazir)
   const yontemler = useYontemOzet(bas, bit, hazir)
@@ -105,38 +95,27 @@ export default function Finans() {
       return { yontem, net: (r?.gelir_kurus ?? 0) - (r?.gider_kurus ?? 0) }
     })
   }, [yontemler.data])
-  const oncekiOzet = useRaporOzet(onceki.bas, onceki.bit, hazir && donem !== 'TUMU')
-  const gunluk = useRaporGunluk(bas, bit, hazir)
   const kasa = useKasaHareketleri(bas, bit, hazir)
   // Not period-scoped, unlike everything else on this screen: a collection
   // still waiting for a decision is outstanding today whichever window is
   // selected, and hiding it behind "Bugün" is how it would be forgotten.
   const onay = useOnayOzet()
+  const onayAcik = useOnayAcik() // 127
   // 115: new abones wait in Onay › Abone too.
   const yeniAbone = useYeniAboneler('BEKLIYOR')
 
-  /**
-   * What is actually in the till — the money we have, not the money that
-   * moved inside the selected window.
-   *
-   * Deliberately ignores the period chips, which is why it is fetched over the
-   * whole history instead of `bas`/`bit`: a balance is a position, not a
-   * window, and "Bugün" would otherwise turn the till into today's takings.
-   * Approving a collection moves it, a kasa entry moves it — the same two
-   * things the Kasa screen lists.
-   */
-  const tum = useDonemAralik('TUMU')
-  const tumOzet = useRaporOzet(tum.bas, tum.bit, tum.hazir)
-  const tumKasa = useKasaHareketleri(tum.bas, tum.bit, tum.hazir)
-  const kasadaki = useMemo(() => {
-    const h = tumKasa.data ?? []
-    const gelir = h.filter((x) => x.tur === 'GELIR').reduce((a, x) => a + x.tutar_kurus, 0)
-    const gider = h.filter((x) => x.tur === 'GIDER').reduce((a, x) => a + x.tutar_kurus, 0)
-    return (tumOzet.data?.ciro_kurus ?? 0) + gelir - gider
-  }, [tumKasa.data, tumOzet.data])
   const { data: vardiyalar = [] } = useTumVardiyalar()
 
   const ciro = ozet.data?.ciro_kurus ?? 0
+
+  // Owner 10.12: the Kasa card went ("we are in the kasa"); its list is here
+  // instead — the last five rows of the period, then Tümünü gör.
+  const adlar = useAdlar()
+  const tahsilatlar = useOnayliTahsilatlar(bas, bit, hazir)
+  const sonlar = useMemo(
+    () => sonIslemler(defter(kasa.data ?? [], tahsilatlar.data ?? [], adlar, ARACLAR)),
+    [kasa.data, tahsilatlar.data, adlar],
+  )
 
   // Collections only: Bilet iptali moved to Sorunlu olaylar (owner 02.12).
   const tahsilatAdet = onay.data?.adet ?? 0
@@ -162,8 +141,8 @@ export default function Finans() {
     [vardiyalar],
   )
 
-  const yukleniyor = !hazir || ozet.isPending || gunluk.isPending || kasa.isPending
-  const hata = ilkGunHatasi ?? ozet.error ?? gunluk.error ?? kasa.error
+  const yukleniyor = !hazir || ozet.isPending || kasa.isPending
+  const hata = ilkGunHatasi ?? ozet.error ?? kasa.error
 
   return (
     // The HEADER is inside the centred wrapper, not above it. ScreenHeader
@@ -188,7 +167,6 @@ export default function Finans() {
               error={hata}
               onRetry={() => {
                 void ozet.refetch()
-                void gunluk.refetch()
                 void kasa.refetch()
               }}
             />
@@ -197,78 +175,48 @@ export default function Finans() {
               <Spinner label="Finans hazırlanıyor" />
             </div>
           ) : (
-            /* ---- net: the number this whole section exists for ---------- */
-            <BrandPanel>
-              {/* One instance of each part, placed differently by width. A
-                  phone stacks: net, then a rule, then its two components. A
-                  desktop panel is ~600px wide, and stacking there left the
-                  right two thirds empty while the content huddled in the top
-                  left — so from md up the components move BESIDE the headline
-                  and the rule turns vertical. */}
-              <div className="md:flex md:items-end md:justify-between md:gap-8">
-                <div className="min-w-0 md:flex-1">
-                  <p className="text-label font-medium tracking-wide text-on-brand-soft uppercase">
-                    Net
-                  </p>
-                  <div className="mt-1.5 flex items-end justify-between gap-3 md:justify-start">
-                    <p className="text-hero font-semibold tnum">{kisaTL(net)}</p>
-                    <DegisimRozeti simdi={ciro} once={oncekiOzet.data?.ciro_kurus ?? 0} />
-                  </div>
+            /* ---- net: the number this whole section exists for ----------
+                Owner 11.12 ("C3", after Rocket Money / Monarch): a plain card,
+                the Net, then gelir and gider side by side (one row, not two
+                boxes; gider red), then the three methods as columns. The
+                teal panel, its % chip and sparkline went with it.
 
-                  {(gunluk.data ?? []).length > 1 && (
-                    <div className="mt-3 text-on-brand">
-                      <Sparkline veri={(gunluk.data ?? []).map((g) => g.ciro_kurus)} />
-                    </div>
-                  )}
+                The methods are a net per channel (gelir − gider), which is
+                what "how much is in the drawer" means. They CAN total less
+                than Net: `yontem` is optional, and an entry without one is in
+                no bucket. Shown only once the query has answered — before
+                015 the RPC is missing, and three zeroes would then read as
+                "no cash taken" rather than "nobody asked the server yet". */
+            <Card>
+              <p className="text-label text-soft">Net</p>
+              <p className="mt-0.5 text-hero font-semibold tnum">{kisaTL(net)}</p>
+
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <div>
+                  <p className="text-label text-soft">Gelir</p>
+                  <p className="text-lead font-semibold text-success tnum">{kisaTL(toplamGelir)}</p>
                 </div>
-
-                <div className="mt-4 flex gap-6 border-t border-white/15 pt-3.5 md:mt-0 md:shrink-0 md:border-t-0 md:border-l md:pt-0 md:pb-1 md:pl-8">
-                  <div>
-                    {/* Paler than the green and red used on white: on this
-                        teal panel the ordinary tokens fall under AA (3.98 and
-                        3.00). See --on-brand-success / --on-brand-danger. */}
-                    <p className="text-lead font-semibold text-on-brand-success tnum">
-                      {kisaTL(toplamGelir)}
-                    </p>
-                    <p className="text-label text-on-brand-soft">gelir</p>
-                  </div>
-                  <div>
-                    <p className="text-lead font-semibold text-on-brand-danger tnum">
-                      {kisaTL(kasaToplam.gider)}
-                    </p>
-                    <p className="text-label text-on-brand-soft">gider</p>
-                  </div>
+                <div>
+                  <p className="text-label text-soft">Gider</p>
+                  <p className="text-lead font-semibold text-danger tnum">
+                    {kisaTL(kasaToplam.gider)}
+                  </p>
                 </div>
               </div>
 
-              {/* Where the money actually came in and went out. Rendered only
-                  when at least one entry carries a method — three zeroes on a
-                  fresh lot is furniture, not information.
-
-                  The three CAN total less than Net: `yontem` is optional, and
-                  an entry without one is counted by no bucket. Shown as a net
-                  per channel (gelir − gider), which is what "how much cash is
-                  in the drawer" actually means. */}
-              {/* Gated on the query having ANSWERED, not on the figures
-                  being non-zero: until migration 015 is run the RPC does not
-                  exist and the call fails, and three zeroes would then be a
-                  lie — it would read as "no cash taken" when the truth is
-                  "nobody asked the server yet". */}
               {yontemler.data !== undefined && (
-                <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-white/15 pt-3.5">
-                  {yontemNet.map((y) => (
-                    <div key={y.yontem}>
-                      {/* Each method in its own colour, as on the payment
-                          buttons (owner, 2026-11-15). */}
-                      <p className={`text-lead font-semibold tnum ${YONTEM_RENK[y.yontem]}`}>
-                        {kisaTL(y.net)}
+                <div className="mt-4 grid grid-cols-3 border-t border-border pt-3.5">
+                  {yontemNet.map((y, i) => (
+                    <div key={y.yontem} className={i > 0 ? 'border-l border-border pl-3' : ''}>
+                      <p className={`text-label font-medium ${YONTEM_RENK[y.yontem]}`}>
+                        {ODEME_ETIKET[y.yontem]}
                       </p>
-                      <p className="text-label text-on-brand-soft">{ODEME_ETIKET[y.yontem]}</p>
+                      <p className="text-body font-semibold tnum">{kisaTL(y.net)}</p>
                     </div>
                   ))}
                 </div>
               )}
-            </BrandPanel>
+            </Card>
           )}
 
           {/* Under the headline figure, not above it. The first thing anyone
@@ -277,65 +225,55 @@ export default function Finans() {
               filter rather than on an answer. Outside the loading branch on
               purpose — the period must stay switchable while figures load and
               after one fails, which is exactly when it gets narrowed. */}
-          <DonemSecici value={donem} ozel={ozel} onChange={secim} />
+          <DonemSecici
+            value={donem}
+            ozel={ozel}
+            onChange={secim}
+            secenekler={FINANS_SECENEKLERI}
+            takvimSatirda
+          />
 
-          {/* ---- where the money is, each card a way in --------------- */}
-          {/* Kasa across the top, Bilet and Onay as equal halves under it.
-              Kasa leads because it is the ledger somebody actually keeps —
-              its entries are made by hand and it is the only one of the three
-              that can be wrong — while Bilet ciro is a read-only consequence
-              of the barrier and Onay is a queue.
+          {/* Onay, only while Tahsilat onayı is on (127). Kasa and Bilet
+              cards went on 10.12 (owner); /finans/biletler stays in code. */}
+          {!hata && !yukleniyor && onayAcik && (
+            <ToplamKart
+              baslik="Onay"
+              deger={kisaTL(onay.data?.toplam_kurus ?? 0)}
+              alt={onayAlt}
+              tone={onayBekleyen ? 'mor' : 'neutral'}
+              icon={<IconOnay size={20} />}
+              onClick={() => navigate('/finans/onay')}
+            />
+          )}
 
-              ONE COLUMN on a phone, so no card is ever narrow. Two across a
-              375px screen leaves the smaller one 94.8px for its figure, and a
-              seven-digit sum is 107.9px at 22px — it clipped exactly the
-              totals worth reading. From md a half is ~420px, where it fits
-              several times over. */}
+          {/* ---- Son işlemler (owner 10.12): the Kasa ledger's newest five,
+              same rows as Kasa (KasaDefterListesi), then the whole list. ---- */}
           {!hata && !yukleniyor && (
-            <div className="grid gap-3 md:grid-cols-2">
-              <ToplamKart
-                className="md:col-span-2"
-                baslik="Kasa"
-                deger={kisaTL(kasadaki)}
-                alt="şu an kasada · tüm zamanlar"
-                tone={kasadaki < 0 ? 'danger' : 'accent'}
-                icon={<IconKasa size={20} />}
-                onClick={() => navigate('/finans/kasa')}
-              />
-              {/* The heading is "Bilet", but the figure is not: rapor_ozet
-                  sums tahsilatlar with no filter on tur, so it carries abonman
-                  collections too. That half is not dropped, only demoted to
-                  the pale line, which is where the scope of a number belongs
-                  once its heading has been shortened.
-
-                  That line carried the çıkış count as well until a seven-digit
-                  total left it 123px and wrapped it onto two lines, making
-                  this card visibly taller than the one beside it. The count is
-                  one tap away on the screen this card opens; equal-height
-                  cards are not. */}
-              <ToplamKart
-                baslik="Bilet"
-                deger={kisaTL(ciro)}
-                alt="ve abonman"
-                tone="success"
-                icon={<IconAraba size={20} />}
-                onClick={() => navigate('/finans/biletler')}
-              />
-              {/* Same block as Bilet, under Kasa: this is money too — taken,
-                  but not yet accepted into the figures above it. That makes it
-                  the answer to "why is Ciro lower than what we took today",
-                  and an answer belongs beside the question rather than filed
-                  under Detaylar. Shown even at zero, because it is also the
-                  only way in to the approved and rejected history. */}
-              <ToplamKart
-                baslik="Onay"
-                deger={kisaTL(onay.data?.toplam_kurus ?? 0)}
-                alt={onayAlt}
-                tone={onayBekleyen ? 'mor' : 'neutral'}
-                icon={<IconOnay size={20} />}
-                onClick={() => navigate('/finans/onay')}
-              />
-            </div>
+            <section>
+              <h2 className="mb-2 text-label font-medium tracking-wide text-faint uppercase">
+                Son işlemler
+              </h2>
+              {tahsilatlar.error ? (
+                <LoadError error={tahsilatlar.error} onRetry={() => void tahsilatlar.refetch()} />
+              ) : tahsilatlar.isPending ? (
+                <div className="py-6">
+                  <Spinner label="İşlemler yükleniyor" />
+                </div>
+              ) : sonlar.length === 0 ? (
+                <p className="rounded-card bg-surface px-4 py-5 text-center text-body text-faint shadow-card">
+                  Bu dönemde işlem yok.
+                </p>
+              ) : (
+                <KasaDefterListesi satirlar={sonlar} />
+              )}
+              <Link
+                to="/finans/kasa"
+                className="mt-3 flex min-h-11 items-center justify-center gap-1.5 rounded-field bg-accent-soft text-body font-semibold text-accent active:brightness-[0.97]"
+              >
+                Tümünü gör
+                <IconIleri size={17} />
+              </Link>
+            </section>
           )}
         </div>
 
@@ -361,45 +299,16 @@ export default function Finans() {
             </>
           )}
 
-          {/* Outside the loading branch on purpose: the way out of this
-              screen should not disappear while the figures are arriving. */}
-          <section>
-          {/* Only the destinations NOT already reachable from a card above.
-              Kasa and Bilet geçmişi each had a tile here as well as their own
-              summary card, so this screen linked to five places eight times. */}
-          <h2 className="mb-2 text-label font-medium tracking-wide text-faint uppercase">
-            Detaylar
-          </h2>
-          {/* Two across on a phone (three in a 2-wide grid leaves a ragged
-              2+1), all three across on desktop now that the row is full
-              width. They stay stacked tiles: at ~275px each, an icon beside
-              two lines of text wraps the description. */}
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-            <MenuKart
-              to="/finans/raporlar"
-              tone="accent"
-              icon={<IconRapor size={22} />}
-              baslik="Raporlar"
-              aciklama="Ciro, yoğunluk, kalış süresi"
-            />
-            <MenuKart
-              to="/vardiya"
-              tone={farkli.length > 0 ? 'warn' : 'accent'}
-              icon={<IconVardiya size={22} />}
-              baslik="Günlük rapor"
-              aciklama="Vardiya raporları, kasa sayımları"
-            />
-            {/* Prices belong with the money they generate, not with the
-                capacity and camera settings they used to sit beside. */}
-            <MenuKart
-              to="/finans/tarifeler"
-              tone="accent"
-              icon={<IconEtiket size={22} />}
-              baslik="Tarifeler"
-              aciklama="Ücretler — değişiklik sürümlenir"
-            />
-            </div>
-          </section>
+          {/* Owner 10.12: Raporlar and Günlük rapor went (Rapor is its own
+              tab); only Tarifeler stays here. */}
+          <MenuKart
+            satir
+            to="/finans/tarifeler"
+            tone="accent"
+            icon={<IconEtiket size={22} />}
+            baslik="Tarifeler"
+            aciklama="Ücretler — değişiklik sürümlenir"
+          />
         </div>
       </div>
     </div>
@@ -407,32 +316,6 @@ export default function Finans() {
 }
 
 /* ------------------------------------------------------------ components */
-
-/**
- * Period-over-period change.
- *
- * Compares CIRO, not net, on purpose: kasa entries are lumpy and manual, so a
- * single rent payment landing inside one window would swamp the trading figure
- * this chip is meant to describe. Silent when there is no previous period to
- * divide by — a percentage against zero is noise, not information.
- */
-function DegisimRozeti({ simdi, once }: { simdi: number; once: number }) {
-  if (once <= 0) return null
-  const yuzde = Math.round(((simdi - once) / once) * 100)
-  if (yuzde === 0) return null
-  const artis = yuzde > 0
-  return (
-    <span
-      className={
-        'mb-1.5 shrink-0 rounded-chip px-2 py-1 text-label font-medium tnum ' +
-        (artis ? 'bg-success-soft text-success' : 'bg-danger-soft text-danger')
-      }
-      title="Önceki eşit uzunluktaki döneme göre ciro değişimi"
-    >
-      {artis ? '▲' : '▼'} %{Math.abs(yuzde)}
-    </span>
-  )
-}
 
 function ToplamKart({
   baslik,

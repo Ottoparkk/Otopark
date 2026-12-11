@@ -133,6 +133,8 @@ insert into public.park_yerleri (kod, tip, rezerve)
 values ('TEST-' || substr(gen_random_uuid()::text, 1, 8), 'NORMAL', true)
 returning id into v_yer;
 
+update public.otopark_ayarlari set onay_acik = true where id = 1;
+
 --  02–04  PENDING / NULL-role and DISABLED see nothing
 
 perform pg_temp.login(u_pending);
@@ -17464,6 +17466,179 @@ if not (select relrowsecurity from pg_class where oid = 'public.bilet_qr'::regcl
 end if;
 
 raise notice 'PASS 237: giris_fisi_qr ve bilet_qr_ac yalnızca authenticated''a açık; bilet_qr tablosu anon, authenticated ve service_role''a kapalı, RLS açık (125)';
+
+--  PASS 238  gun_raporu ve vardiya_raporu çıkan biletleri Gişe biçiminde: bütün sütunlar + tahsilat (126)
+insert into public.misafirler (plaka, ucret_kurus) values ('ZZ238S', 7500), ('ZZ238M', 0);
+insert into public.abonmanlar (plaka, musteri_ad, baslangic, bitis, ucret_kurus)
+values ('ZZ238A', 'Smoke 238', '2026-02-01', '2026-03-01', 0) returning id into v_abonman;
+insert into public.vardiyalar (personel_id, acilis_at, kapanis_at, acilis_nakit_kurus,
+                               beklenen_nakit_kurus, sayilan_nakit_kurus, fark_kurus, kapanis_kaynak)
+values (u_personel, '2026-02-14 08:00+03', '2026-02-14 20:30+03', 0, 0, 0, 0, 'ELLE')
+returning id into v_vardiya;
+insert into public.biletler (islem_id, plaka, giris_at, cikis_at, tarife_id, durum,
+                             ucret_kurus, tahsil_kurus, odeme_yontemi,
+                             giris_kaynak, cikis_kaynak, cikis_by, kapatan_vardiya_id)
+values (gen_random_uuid(), 'ZZ238N', '2026-02-14 09:00+03', '2026-02-14 10:00+03',
+        v_tarife_eski, 'KAPALI', 5000, 5000, 'NAKIT', 'MOBIL', 'MOBIL', u_personel, v_vardiya)
+returning id into v_bilet;
+insert into public.tahsilatlar (tur, bilet_id, tutar_kurus, yontem, vardiya_id, durum, created_by, created_at)
+values ('BILET', v_bilet, 5000, 'NAKIT', v_vardiya, 'ONAYLANDI', u_personel, '2026-02-14 10:00+03');
+insert into public.biletler (islem_id, plaka, giris_at, cikis_at, tarife_id, durum,
+                             ucret_kurus, tahsil_kurus, odeme_yontemi,
+                             giris_kaynak, cikis_kaynak, cikis_by, kapatan_vardiya_id)
+values (gen_random_uuid(), 'ZZ238S', '2026-02-14 09:00+03', '2026-02-14 11:00+03',
+        v_tarife_eski, 'KAPALI', 7500, 0, null, 'MOBIL', 'MOBIL', u_personel, v_vardiya),
+       (gen_random_uuid(), 'ZZ238M', '2026-02-14 09:00+03', '2026-02-14 12:00+03',
+        v_tarife_eski, 'KAPALI', 0, 0, null, 'MOBIL', 'MOBIL', u_personel, v_vardiya);
+insert into public.biletler (islem_id, plaka, giris_at, cikis_at, tarife_id, durum,
+                             ucret_kurus, tahsil_kurus, odeme_yontemi, abonman_id,
+                             giris_kaynak, cikis_kaynak, cikis_by, kapatan_vardiya_id)
+values (gen_random_uuid(), 'ZZ238A', '2026-02-14 09:00+03', '2026-02-14 13:00+03',
+        v_tarife_eski, 'KAPALI', 0, 0, null, v_abonman, 'MOBIL', 'MOBIL', u_personel, v_vardiya);
+
+perform pg_temp.login(u_yonetici);
+v_json  := public.gun_raporu('2026-02-14');
+v_json2 := public.vardiya_raporu(v_vardiya);
+perform pg_temp.logout();
+
+foreach v_json3 in array array[v_json, v_json2] loop
+  select jsonb_object_agg(e ->> 'plaka', e) into v_json4
+    from jsonb_array_elements(v_json3 -> 'biletler') e
+   where e ->> 'plaka' like 'ZZ238_';
+  if v_json4 is null or (select count(*) from jsonb_object_keys(v_json4)) <> 4 then
+    raise exception 'FAIL 238a: raporda 4 test bileti yok (%)', v_json4;
+  end if;
+  if exists (select 1 from jsonb_each(v_json4) x
+              where not (x.value ?& array['id', 'plaka', 'giris_at', 'cikis_at', 'durum', 'ucret_kurus',
+                                          'indirim_kurus', 'tahsil_kurus', 'odeme_yontemi', 'abonman_id',
+                                          'misafir_kurus', 'giris_kaynak', 'cikis_kaynak', 'cikis_by',
+                                          'ucretsiz_sebep', 'kapatan_vardiya_id', 'anlasma_kurus',
+                                          'ucret_elle_kurus', 'otopark_kapali_at', 'tahsilat'])) then
+    raise exception 'FAIL 238a: rapor bileti Gişe biçiminde değil (%)', v_json4 -> 'ZZ238N';
+  end if;
+  if (v_json4 -> 'ZZ238S' ->> 'misafir_kurus')::int is distinct from 7500
+     or (v_json4 -> 'ZZ238M' ->> 'misafir_kurus')::int is distinct from 0
+     or v_json4 -> 'ZZ238N' -> 'misafir_kurus' <> 'null'::jsonb
+     or (v_json4 -> 'ZZ238A' ->> 'abonman_id')::uuid is distinct from v_abonman
+     or v_json4 -> 'ZZ238N' -> 'abonman_id' <> 'null'::jsonb then
+    raise exception 'FAIL 238b: Sabit ücretli / Misafir / Abonman ayrılamıyor (%)', v_json4;
+  end if;
+  if v_json4 -> 'ZZ238N' -> 'tahsilat' <> '[{"durum": "ONAYLANDI", "iptal_of": null}]'::jsonb
+     or v_json4 -> 'ZZ238A' -> 'tahsilat' <> '[]'::jsonb then
+    raise exception 'FAIL 238c: tahsilat onay durumu yanlış (%, %)',
+      v_json4 -> 'ZZ238N' -> 'tahsilat', v_json4 -> 'ZZ238A' -> 'tahsilat';
+  end if;
+end loop;
+if not (v_json ?& array['gun', 'toplam', 'biletler', 'giris', 'islemler', 'iceride', 'onay', 'vardiyalar'])
+   or not (v_json2 ?& array['vardiya', 'toplam', 'biletler', 'giris', 'islemler', 'iceride', 'onay'])
+   or (v_json2 -> 'toplam' ->> 'arac')::int <> 4
+   or jsonb_array_length(v_json2 -> 'biletler') <> 4 then
+  raise exception 'FAIL 238d: rapor biçimi değişti (%)', v_json2 -> 'toplam';
+end if;
+
+raise notice 'PASS 238: gun_raporu ve vardiya_raporu çıkan biletleri Gişe''nin Çıkanlar sorgusu gibi döndürür (bütün sütunlar + tahsilat onay durumu): Sabit ücretli, Misafir ve Abonman ayrılır; raporların geri kalanı aynı (126)';
+
+--  PASS 239  Onay kapalı: tahsilat hemen onaylı, Personel'in abonmanı hemen geçerli (127)
+update public.otopark_ayarlari set onay_acik = false where id = 1;
+perform pg_temp.login(u_personel);
+if public.acik_vardiyam() is null then perform public.vardiya_ac(0); end if;
+v_bilet := public.bilet_ac('ZZ239TH1', gen_random_uuid());
+perform public.bilet_on_tahsil(v_bilet, null, 7000, 'NAKIT');
+v_id := public.abonman_ekle('ZZ239AB1', 'Onaysız Müşteri', null, 90000, 6, null, null, 90000, 'KREDI_KARTI');
+perform pg_temp.logout();
+if exists (select 1 from public.tahsilatlar t
+            where (t.bilet_id = v_bilet or t.abonman_id = v_id)
+              and (t.durum <> 'ONAYLANDI' or t.onay_at is null or t.onaylayan is not null)) then
+  raise exception 'FAIL 239a: onay kapalıyken tahsilat onay bekliyor';
+end if;
+if (select count(*) from public.tahsilatlar t where t.bilet_id = v_bilet or t.abonman_id = v_id) <> 2 then
+  raise exception 'FAIL 239a: iki tahsilat yazılmadı';
+end if;
+if not exists (select 1 from public.abonmanlar a where a.id = v_id and a.durum = 'AKTIF' and a.olusturan = u_personel) then
+  raise exception 'FAIL 239b: onay kapalıyken Personel''in abonmanı hemen geçerli değil';
+end if;
+perform pg_temp.login(u_yonetici);
+select o.adet into v_bigint from public.onay_ozet() o;
+perform pg_temp.logout();
+if v_bigint <> 0 then
+  raise exception 'FAIL 239c: onay kapalıyken onay bekleyen var (%)', v_bigint;
+end if;
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ239AB1', gen_random_uuid());
+perform pg_temp.logout();
+if not exists (select 1 from public.biletler where id = v_bilet and abonman_id = v_id) then
+  raise exception 'FAIL 239d: hemen geçerli abonman yeni bileti bağlamadı';
+end if;
+update public.otopark_ayarlari set onay_acik = true where id = 1;
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ239TH2', gen_random_uuid());
+perform public.bilet_on_tahsil(v_bilet, null, 6000, 'HAVALE');
+v_id := public.abonman_ekle('ZZ239AB2', 'Onaylı Müşteri', null, 90000, 6, null, null, 90000, 'NAKIT');
+perform pg_temp.logout();
+if exists (select 1 from public.tahsilatlar t where (t.bilet_id = v_bilet or t.abonman_id = v_id) and t.durum <> 'BEKLIYOR')
+   or not exists (select 1 from public.abonmanlar a where a.id = v_id and a.durum::text = 'BEKLIYOR') then
+  raise exception 'FAIL 239e: onay açıkken eski davranış kalmadı (tahsilat ve abonman beklemeli)';
+end if;
+
+raise notice 'PASS 239: onay kapalıyken bilet ve abonman tahsilatı hemen onaylı (onaylayan yok), Personel''in abonmanı hemen AKTIF ve içerideki bileti bağlar, onay_ozet boş; onay açıkken eskisi gibi bekler (127)';
+
+--  PASS 240  Onayı kapatmak bekleyenleri kasaya alır; reddedilen kalır (127)
+perform pg_temp.login(u_yonetici);
+v_id2 := (select t.id from public.tahsilatlar t where t.bilet_id = v_bilet);
+perform public.tahsilat_reddet(array[v_id2], 'Smoke 240');
+perform pg_temp.logout();
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('ZZ240TH1', gen_random_uuid());
+perform public.bilet_on_tahsil(v_bilet, null, 5000, 'NAKIT');
+perform pg_temp.logout();
+select count(*) into v_n from public.audit_log l where l.action = 'tahsilat_otomatik_onay';
+update public.otopark_ayarlari set onay_acik = false where id = 1;
+if exists (select 1 from public.tahsilatlar t where t.durum = 'BEKLIYOR') then
+  raise exception 'FAIL 240a: onay kapanınca bekleyen tahsilat kaldı';
+end if;
+if not exists (select 1 from public.tahsilatlar t where t.bilet_id = v_bilet and t.durum = 'ONAYLANDI' and t.onay_at is not null)
+   or not exists (select 1 from public.tahsilatlar t where t.abonman_id = v_id and t.durum = 'ONAYLANDI') then
+  raise exception 'FAIL 240a: bekleyen tahsilat kasaya geçmedi';
+end if;
+if not exists (select 1 from public.tahsilatlar t where t.id = v_id2 and t.durum = 'REDDEDILDI') then
+  raise exception 'FAIL 240b: reddedilen tahsilat değişti';
+end if;
+if exists (select 1 from public.abonmanlar a where a.durum::text = 'BEKLIYOR')
+   or not exists (select 1 from public.abonmanlar a where a.id = v_id and a.durum = 'AKTIF' and a.onay_karar = 'ONAYLANDI' and a.onay_at is not null) then
+  raise exception 'FAIL 240c: onay kapanınca bekleyen abonman geçerli olmadı';
+end if;
+if (select count(*) from public.audit_log l where l.action = 'tahsilat_otomatik_onay') <= v_n then
+  raise exception 'FAIL 240d: otomatik onay audit''e yazılmadı';
+end if;
+
+raise notice 'PASS 240: onay kapanınca bekleyen bütün tahsilatlar onaylanır (audit tahsilat_otomatik_onay), bekleyen abonmanlar AKTIF olur; reddedilen tahsilat reddedilmiş kalır (127)';
+
+--  PASS 241  Onay ayarı: yalnızca Yönetici değiştirir; iç işlevler kimseye açık değil (127)
+perform pg_temp.login(u_personel);
+update public.otopark_ayarlari set onay_acik = true where id = 1;
+perform pg_temp.logout();
+if (select o.onay_acik from public.otopark_ayarlari o where o.id = 1) then
+  raise exception 'FAIL 241a: Personel onay ayarını açtı';
+end if;
+perform pg_temp.login(u_yonetici);
+update public.otopark_ayarlari set onay_acik = true where id = 1;
+perform pg_temp.logout();
+if not (select o.onay_acik from public.otopark_ayarlari o where o.id = 1) then
+  raise exception 'FAIL 241a: Yönetici onay ayarını açamadı';
+end if;
+foreach v_txt in array array['public.onay_acik()', 'public.onay_bekleyenleri_onayla()', 'public.onay_ayari_degisti()'] loop
+  if has_function_privilege('authenticated', v_txt, 'execute')
+     or has_function_privilege('anon', v_txt, 'execute')
+     or has_function_privilege('service_role', v_txt, 'execute') then
+    raise exception 'FAIL 241b: % kimseye açık olmamalı', v_txt;
+  end if;
+end loop;
+if (select column_default from information_schema.columns
+     where table_schema = 'public' and table_name = 'otopark_ayarlari' and column_name = 'onay_acik') <> 'false' then
+  raise exception 'FAIL 241c: onay_acik varsayılanı kapalı değil';
+end if;
+
+raise notice 'PASS 241: onay_acik''ı yalnızca Yönetici değiştirir (Personel''in güncellemesi etkisiz); onay_acik, onay_bekleyenleri_onayla ve tetik işlevi kimseye açık değil; varsayılan kapalı (127)';
 
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';

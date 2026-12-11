@@ -144,6 +144,11 @@ export function useDonem(baslangic: Donem = 'TUMU', anahtar = 'donem', gecerli: 
 /** The chips every finance screen shows. UC_GUN is Personel's (067). */
 const VARSAYILAN_SECENEKLER: Exclude<Donem, 'OZEL'>[] = ['TUMU', 'BUGUN', 'HAFTA', 'AY']
 
+/** Finans and Kasa (owner 10.12): no "30 gün"; the calendar takes its slot
+ *  (`takvimSatirda`, as on Gişe). Both screens share one remembered period. */
+export const FINANS_SECENEKLERI: Exclude<Donem, 'OZEL'>[] = ['TUMU', 'BUGUN', 'HAFTA']
+export const FINANS_DONEMLERI: readonly Donem[] = ['TUMU', 'BUGUN', 'HAFTA', 'OZEL']
+
 export function DonemSecici({
   value,
   ozel,

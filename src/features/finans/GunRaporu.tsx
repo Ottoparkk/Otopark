@@ -15,6 +15,7 @@ import {
 } from '../../components/ui/icons'
 import { HalkaGrafik } from './charts'
 import { useGunRaporu, type GunRaporuVardiya } from './api'
+import { useOnayAcik } from '../gise/api'
 import { useRaporGunu } from '../rapor/api'
 import { useProfiller } from '../yonetim/api'
 import { gecenGunMetni, gunEtiketi, vardiyaEtiketi, vardiyaTuru, yuzdeFark } from './vardiyaEtiket'
@@ -45,6 +46,7 @@ export default function GunRaporu() {
   const { gun: param } = useParams()
   const gun = param && GUN_RE.test(param) ? param : undefined
   const navigate = useNavigate()
+  const onayAcik = useOnayAcik() // 127
   const { data: r, isPending, error, refetch } = useGunRaporu(gun)
   // The week-ago figure comes from rapor_gunu: the same 21:00 window as
   // gun_raporu's total (gun_toplamlari is a calendar day — mixing the two
@@ -114,8 +116,7 @@ export default function GunRaporu() {
         {/* ---- the chart: how it was paid */}
         <div className="rounded-card border border-border bg-surface p-4 shadow-card">
           <HalkaGrafik
-            merkez={String(r.toplam.arac)}
-            merkezAlt="araç"
+            buyuk
             dilimler={[
               { etiket: 'Nakit', deger: r.toplam.nakit, renk: 'text-nakit', gosterim: kisaTL(r.toplam.nakit) },
               { etiket: 'Kart', deger: r.toplam.kart, renk: 'text-kart', gosterim: kisaTL(r.toplam.kart) },
@@ -146,28 +147,31 @@ export default function GunRaporu() {
             deger={<Deger>{r.biletler.length}</Deger>}
             onClick={r.biletler.length > 0 ? () => setSayfa('araclar') : undefined}
           />
-          {r.islemler.length > 0 && (
-            <Satir
-              ikon={<IconUyari size={20} />}
-              renk={SATIR_RENK.dikkat}
-              etiket="Dikkat"
-              deger={<Chip sinif="bg-warn-soft text-warn">{r.islemler.length}</Chip>}
-              onClick={() => setSayfa('dikkat')}
-            />
-          )}
           <Satir
             ikon={<IconAraba size={20} />}
             renk={SATIR_RENK.iceride}
             etiket={buGun ? 'İçeride' : 'Gün sonunda içeride'}
             deger={<Deger>{r.iceride} araç</Deger>}
           />
-          <Satir
-            ikon={<IconOnay size={20} />}
-            renk={SATIR_RENK.onay}
-            etiket="Onay bekleyen"
-            deger={<Deger>{r.onay.adet > 0 ? `${r.onay.adet} · ${kisaTL(r.onay.tutar)}` : 'Yok'}</Deger>}
-            onClick={() => navigate('/finans/onay')}
-          />
+          {/* 127: only while Tahsilat onayı is on — off, nothing ever waits. */}
+          {onayAcik && (
+            <Satir
+              ikon={<IconOnay size={20} />}
+              renk={SATIR_RENK.onay}
+              etiket="Onay bekleyen"
+              deger={<Deger>{r.onay.adet > 0 ? `${r.onay.adet} · ${kisaTL(r.onay.tutar)}` : 'Yok'}</Deger>}
+              onClick={() => navigate('/finans/onay')}
+            />
+          )}
+          {r.islemler.length > 0 && (
+            <Satir
+              ikon={<IconUyari size={20} />}
+              renk={SATIR_RENK.dikkat}
+              etiket="Dikkat"
+              deger={<Chip sinif="bg-sari-soft text-sari">{r.islemler.length}</Chip>}
+              onClick={() => setSayfa('dikkat')}
+            />
+          )}
         </div>
 
         {/* ---- the day's shifts; each opens its own report */}
@@ -187,6 +191,7 @@ export default function GunRaporu() {
         open={sayfa === 'araclar'}
         onOpenChange={(o) => !o && setSayfa(null)}
         baslik={`Çıkan araçlar (${r.biletler.length})`}
+        zemin="sayfa"
       >
         <AraclarListesi biletler={r.biletler} onAc={(id) => navigate(`/gise/bilet/${id}`)} />
       </AltSayfa>
@@ -215,7 +220,7 @@ function VardiyaSatiri({ v, onClick }: { v: GunRaporuVardiya; onClick: () => voi
     >
       <span
         className={`flex size-9 shrink-0 items-center justify-center rounded-field ${
-          gunduz ? 'bg-warn-soft text-warn' : 'bg-kart-soft text-kart'
+          gunduz ? 'bg-warn-dolu/90 text-on-brand' : 'bg-kart-dolu/90 text-on-brand'
         }`}
       >
         {gunduz ? <IconGunes size={19} /> : <IconAy size={19} />}

@@ -9,6 +9,7 @@ import { Chip, LoadError } from '../../components/ui/primitives'
 import { Spinner } from '../../components/ui/Spinner'
 import { IconKalem } from '../../components/ui/icons'
 import { useGunRaporu } from '../finans/api'
+import { useOnayAcik } from '../gise/api'
 import { gunIlerlemesi, personelEnEskiGun, raporGunu, sayimGunu, takvimGunu } from './gun'
 import { raporGorunumu } from './gorunum'
 import { gecenMetni, gunAdi, gunBasligi, gunKaydir, gunSecilir, izKonumu } from './takvim'
@@ -47,6 +48,7 @@ export default function Rapor() {
   const yonetici = isYonetici(profile)
   const rol = yonetici ? 'YONETICI' : 'PERSONEL'
   const navigate = useNavigate()
+  const onayAcik = useOnayAcik() // 127
   const [params, setParams] = useSearchParams()
   const [secici, setSecici] = useState(false)
 
@@ -89,7 +91,7 @@ export default function Rapor() {
   const sinir = { bugun, enEski }
 
   const g = v
-    ? raporGorunumu(v, rol, now, { raporGunu, sayimGunu, takvimGunu, formatSaat }, sayimGunuSayildi)
+    ? raporGorunumu(v, rol, now, { raporGunu, sayimGunu, takvimGunu, formatSaat }, sayimGunuSayildi, onayAcik)
     : null
   const kasayiSay = () => navigate(yonetici ? '/vardiya/kasa' : '/kasa-sayimi')
   // Mockup Aplus-2105: right after 21:00 today is just "0 ₺" and a sentence.

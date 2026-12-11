@@ -3,7 +3,7 @@
 Guidance for Claude Code (and for people) working on this repository.
 
 **Otopark** — a mobile-first PWA for one paid car park: entry and exit, fee
-calculation, collection, subscriptions, reserved spots, shift cash counts, and
+calculation, collection, subscriptions, shift cash counts, and
 an optional camera that reads plates. Turkish product UI; two roles only,
 **Yönetici** and **Personel**. Read [README.md](README.md) for the product and
 [SETUP.md](SETUP.md) for installing it from zero (Supabase → migrations →
@@ -79,7 +79,30 @@ bridge is Python, in `tools/kamera-koprusu/`.
   and note (`app.bilet_ucretsiz` in the guard) — never the payment, never
   the exit.
 - The camera closes a ticket only unpaid (054); collecting is always a
-  person (`bilet_tahsil`), and every collection waits in Onay.
+  person (`bilet_tahsil`). Whether a collection waits in Onay is 127's
+  switch (below); off by default, so it goes straight into Kasa.
+- Tahsilat onayı (127, owner 10.12): `otopark_ayarlari.onay_acik`, default
+  **off**, a switch in Otopark ayarları (Yönetici). Off: `tahsilat_durum_ata`
+  writes every tahsilat ONAYLANDI and `abonman_ekle` makes a Personel's
+  abonman AKTIF; Finans › Onay is hidden (`/finans/onay` redirects) and every
+  "Yönetici onayına gider" / Onay bekleyen line is hidden (`useOnayAcik`,
+  terminal `onayAcik`). Turning it off approves everything waiting
+  (`onay_bekleyenleri_onayla`, audited). On brings 017/115 back unchanged.
+  Not this switch: Sorunlu olaylar › Onaylar (iptal, Misafir, kasa sayımı)
+  and account approval.
+- Finans (owner 10.12): the Net header is a plain card (owner 11.12 "C3"):
+  Net, then Gelir / Gider in one row (gider red), then Nakit / Kredi Kartı /
+  Havale as three columns; no % chip, no sparkline. No Kasa or Bilet card; under the chips (Tümü,
+  Bugün, 7 gün, calendar — no 30 gün, shared with Kasa as one remembered
+  period) the Kasa ledger's last 5 rows (`kasaDefteri.ts`,
+  `KasaDefterListesi`) and Tümünü gör → Kasa; then only Tarifeler. Raporlar,
+  Günlük rapor and `/finans/biletler` have no way in from Finans (routes kept).
+  Ledger rows (Kasa and Finans, owner 10.12 "A2"): one header per day with
+  its net; plate (or description) as title, person / category below, the
+  amount with the method under it in its colour (`text-nakit/kart/havale`);
+  an expense is ink, not red. A row opens a detail sheet; Sil (hand-made
+  entries only) lives there. Kasa's Düzenli is a tab (Tüm işlemler / Düzenli).
+  The smoke test turns it on at the start; PASS 239–241 test it.
 - Otopark ücreti switch (108, owner 02.12): on Normal and Sabit ücretli
   open tickets only, and off only while an oto yıkama is on (then only the
   wash is paid; Büyük araç goes with it). Off applies at once for everyone
@@ -119,7 +142,7 @@ bridge is Python, in `tools/kamera-koprusu/`.
   (`acik_bilet_ara.degisim`, `degisimVar`) and a box under the price on
   Tahsilat and Bilet detay (`DegisimKutusu`); the terminal shows neither,
   since it does not know the role. List cards have no İçeride chip.
-- Abonman approval (115, owner 03.12): a Personel's new abonman is
+- Abonman approval (115, owner 03.12; only while 127's switch is on): a Personel's new abonman is
   `BEKLIYOR` (listed under Aktif as "Onay bekliyor", no benefit, no
   Tahsilat) until the Yönetici approves it in Finans › Onay › Abone
   (`abonman_onayla` / `abonman_reddet`); a Yönetici's is AKTIF at once.
@@ -143,6 +166,14 @@ bridge is Python, in `tools/kamera-koprusu/`.
   (`hizmetDegisir`, `elleUcret`); changes after exit go through Çıkışı
   düzelt. Rejecting it in Onay puts back the fee the ticket had before
   (audit `once_elle`) (PASS 218–223).
+- No park yerleri (owner 29.11 terminal, 10.12 main app): no screen shows,
+  picks or sets a bay (Gişe, Giriş, Bilet, Abonman "Ayrılmış yer", Otopark
+  ayarları Engelli / Rezerve). Kapasite stays: Doluluk needs it. The tables
+  and RPCs stay (the server still fills `park_yeri_id` on camera and
+  card entries, `bos_park_yeri`), and so do `src/features/yerler/` and
+  `src/lib/yerkodu.ts`, unused; removing them all is a later migration
+  (owner 11.12);
+  guard `tests/parkYeriYok.check.mjs`.
 - Büyük oto yıkama (113, owner 03.12): its own tarife price
   (`buyuk_yikama_kurus`), a second switch (one on turns the other off), the
   price copied into `yikama_kurus` (`yikama_buyuk` marks it); the fiş still
@@ -164,6 +195,16 @@ bridge is Python, in `tools/kamera-koprusu/`.
     `liste_sirasi` (107).
 
   An Abonman or Misafir exit that owes nothing has no payment chip.
+  Müşteri türü filter (owner 11.12, both apps): a menu chip that always
+  names the choice (Tümü, Abone, Misafir, Sabit ücretli, Müşteri), last in
+  the filter row under İçeride / Çıkanlar (no room beside them at 360 px).
+  One rule, `src/features/gise/musteriTuru.ts`: İçeride filters on the
+  client, the paged Çıkanlar in the query (`musteriSorgusu` /
+  `musteriParametreleri`, `tests/musteriTuru.check.mjs`).
+  Rapor's "Çıkan araçlar" (Günün ayrıntıları and Vardiya raporu, owner
+  10.12) is the same list: Gişe's `CikanKart`, ordered by `cikanSirala`;
+  `gun_raporu` / `vardiya_raporu` return Gişe's row (`biletler.*` +
+  `tahsilat`) since 126 (PASS 238).
 - "Büyük araç" (owner 02.12, 107) is the word the user sees: screens, fiş and
   server messages. Code and DB keep `ticari` (`ticari_kurus`,
   `bilet_ticari`, …).

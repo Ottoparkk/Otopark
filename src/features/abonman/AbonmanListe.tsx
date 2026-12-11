@@ -25,7 +25,7 @@ import {
   onayRozeti,
   type AbonmanSiralama,
 } from './liste'
-import { useParkYerleri } from '../gise/api'
+import { useOnayAcik } from '../gise/api'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
@@ -63,12 +63,12 @@ export default function AbonmanListe() {
   const navigate = useNavigate()
   const { profile } = useAuth()
   const yonetici = isYonetici(profile)
+  const onayAcik = useOnayAcik() // 127
   // Remembered (owner, 27.11). An old "TUMU" falls back to Aktif.
   const [filtre, setFiltre] = useEkranDurumu<AbonmanDurum>('abonman.filtre', 'AKTIF', ['AKTIF', 'DOLDU', 'IPTAL'])
   const [sorgu, setSorgu] = useEkranDurumu('abonman.q', '')
   const [siralama, setSiralama] = useEkranDurumu<AbonmanSiralama>('abonman.siralama', 'VARSAYILAN', SIRALAMALAR)
   const { data: liste = [], isPending, error, refetch } = useAbonmanlar(filtre)
-  const { data: yerler = [] } = useParkYerleri()
   const ekle = useAbonmanEkle()
   const bugun = istanbulGun()
   const gruplar = useMemo(
@@ -83,7 +83,6 @@ export default function AbonmanListe() {
   const [tel, setTel] = useState('')
   const [gun, setGun] = useState(bugununGunu)
   const [ucret, setUcret] = useState('')
-  const [yer, setYer] = useState('')
   // The first month, taken in the same form. The amount follows the monthly
   // fee until it is typed into (a shorter first period may cost less).
   const [tutar, setTutar] = useState('')
@@ -111,7 +110,6 @@ export default function AbonmanListe() {
               setTel('')
               setGun(bugununGunu())
               setUcret('')
-              setYer('')
               setTutar('')
               setTutarElle(false)
               setYontem('NAKIT')
@@ -302,7 +300,7 @@ export default function AbonmanListe() {
             musteri_tel: normalizeTel(tel) || null,
             ucret_kurus: kurus,
             yenileme_gunu: gun,
-            park_yeri_id: yer || null,
+            park_yeri_id: null, // owner 10.12: no reserved bays
             notlar: null,
             tutar_kurus: ilk,
             yontem: ilk > 0 ? yontem : null,
@@ -339,20 +337,6 @@ export default function AbonmanListe() {
               {ayinGunu(n)}
             </option>
           ))}
-        </Select>
-        <Select
-          label="Ayrılmış yer (isteğe bağlı)"
-          value={yer}
-          onChange={(e) => setYer(e.target.value)}
-        >
-          <option value="">Yer atanmadı</option>
-          {yerler
-            .filter((y) => y.rezerve)
-            .map((y) => (
-              <option key={y.id} value={y.id}>
-                {y.kod}
-              </option>
-            ))}
         </Select>
 
         <div className="space-y-3 border-t border-divider pt-4">
@@ -398,8 +382,9 @@ export default function AbonmanListe() {
                   ? `İlk ödeme ${formatTL(onay.tutar_kurus)} · ${ODEME_ETIKET[onay.yontem]}`
                   : 'İlk ödeme alınmadı'}
               </span>
-              {/* 115: a Personel's abonman counts once the Yönetici approves it. */}
-              {!yonetici && <span className="mt-1 block">Yönetici onayına gider.</span>}
+              {/* 115: a Personel's abonman counts once the Yönetici approves it —
+                  only while Tahsilat onayı is on (127). */}
+              {!yonetici && onayAcik && <span className="mt-1 block">Yönetici onayına gider.</span>}
             </>
           )
         }

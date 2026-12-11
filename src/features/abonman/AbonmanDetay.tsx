@@ -25,7 +25,7 @@ import {
   type AbonmanYama,
 } from './api'
 import { useAbonmanSil } from '../cop/api'
-import { useParkYerleri } from '../gise/api'
+import { useOnayAcik } from '../gise/api'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
@@ -51,6 +51,7 @@ export default function AbonmanDetay() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { profile } = useAuth()
+  const onayAcik = useOnayAcik() // 127
   const yonetici = isYonetici(profile)
   const adlar = useAdlar()
   const { data: a, isPending, error, refetch } = useAbonman(id)
@@ -60,7 +61,6 @@ export default function AbonmanDetay() {
     error: tahsilatError,
     refetch: tahsilatRefetch,
   } = useAbonmanTahsilatlari(id)
-  const { data: yerler = [] } = useParkYerleri()
   const guncelle = useAbonmanGuncelle()
   const plakaDegistir = useAbonmanPlakaDegistir()
   const tahsil = useAbonmanTahsil()
@@ -99,7 +99,6 @@ export default function AbonmanDetay() {
   const [tel, setTel] = useState('')
   const [gun, setGun] = useState(1)
   const [ucret, setUcret] = useState('')
-  const [yer, setYer] = useState('')
   const [notlar, setNotlar] = useState('')
 
   const [iptalAcik, setIptalAcik] = useState(false)
@@ -128,7 +127,6 @@ export default function AbonmanDetay() {
   }
 
   const kalan = gunFarki(a.bitis)
-  const yerKod = yerler.find((y) => y.id === a.park_yeri_id)?.kod ?? null
 
   /**
    * A renewal runs to the next payment day (062), and WHERE it starts depends
@@ -165,7 +163,6 @@ export default function AbonmanDetay() {
     setTel(a.musteri_tel ?? '')
     setGun(odemeGunu)
     setUcret(kurusToInput(a.ucret_kurus))
-    setYer(a.park_yeri_id ?? '')
     setNotlar(a.notlar ?? '')
     setHata(null)
     setDuzenle(true)
@@ -245,7 +242,6 @@ export default function AbonmanDetay() {
                 </dd>
               </div>
             )}
-            {yerKod && <Satir k="Ayrılmış yer" v={yerKod} />}
             {a.notlar && <Satir k="Not" v={a.notlar} />}
             {ekleyen && <Satir k="Ekleyen" v={`${ekleyen} · ${formatTam(a.created_at)}`} />}
             {a.ret_sebep && <Satir k="Ret sebebi" v={a.ret_sebep} />}
@@ -440,8 +436,8 @@ export default function AbonmanDetay() {
               <span className="mt-1 block tnum">
                 {tahsilOnay.yenile && yeniBit
                   ? `${formatTarih(yeniBit)} tarihine kadar uzar.`
-                  : 'Dönem değişmez.'}{' '}
-                Ödeme Yönetici onayına gider.
+                  : 'Dönem değişmez.'}
+                {onayAcik && ' Ödeme Yönetici onayına gider.'}
               </span>
             </>
           )
@@ -496,7 +492,6 @@ export default function AbonmanDetay() {
             // (bitis) stays as it is.
             yenileme_gunu: gun,
             ucret_kurus: kurus,
-            park_yeri_id: yer || null,
             notlar: notlar.trim() || null,
           }
           setHata(null)
@@ -547,21 +542,6 @@ export default function AbonmanDetay() {
           onChange={(e) => setUcret(e.target.value)}
           inputMode="decimal"
         />
-        <Select
-          id="abonman-yer"
-          label="Ayrılmış yer"
-          value={yer}
-          onChange={(e) => setYer(e.target.value)}
-        >
-          <option value="">Yer atanmadı</option>
-          {yerler
-            .filter((y) => y.rezerve || y.id === a.park_yeri_id)
-            .map((y) => (
-              <option key={y.id} value={y.id}>
-                {y.kod}
-              </option>
-            ))}
-        </Select>
         <Input
           label="Not"
           value={notlar}

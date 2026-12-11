@@ -11,8 +11,13 @@ import {
 import { FormModal } from '../../components/ui/FormModal'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { YontemSecici } from '../../components/ui/YontemSecici'
-import { DonemSecici, IstatKutu, useDonem } from '../yonetim/components'
-import { GrafikKart, SiraliCubuklar } from './charts'
+import {
+  DonemSecici,
+  IstatKutu,
+  useDonem,
+  FINANS_DONEMLERI,
+  FINANS_SECENEKLERI,
+} from '../yonetim/components'
 import {
   useDonemAralik,
   useKasaEkle,
@@ -26,13 +31,21 @@ import {
 import { formatTL, parseTLToKurus } from '../../lib/money'
 import { ayAraligi, ayEkle, formatAy, formatTarih, istanbulAy, istanbulGun } from '../../lib/dates'
 import { rpcErrorText } from '../../lib/errors'
-import { adCoz, kaydedenSatiri, tahsilatKisileri, type KimSatiri } from '../../lib/kimYapti'
-import { KimSatirlari } from '../../components/ui/KimSatirlari'
+import { adCoz, kaydedenSatiri, tahsilatKisileri } from '../../lib/kimYapti'
+import {
+  defter,
+  kasaSatiri,
+  tekrarGunu,
+  yeniOnce,
+  type DefterAraclari,
+  type KasaSatiri,
+} from './kasaDefteri'
+import { KasaDefterListesi } from './KasaSatirKarti'
 import { useAdlar } from '../yonetim/api'
-import { IconArti, IconCop, IconKasa } from '../../components/ui/icons'
+import { useOnayAcik } from '../gise/api'
+import { IconArti, IconKasa } from '../../components/ui/icons'
 import {
   ODEME_ETIKET,
-  type KasaHareketi,
   type KasaTur,
   type OdemeYontemi,
 } from '../../lib/types'
@@ -50,66 +63,18 @@ const AY_TABAN = '2026-09'
  */
 const AY_ILERI = 12
 
-/** One list row, whatever produced it. */
-type KasaSatiri = {
-  id: string
-  /** Only a hand-made row can be deleted; null on a collection or a plan. */
-  kasaId: string | null
-  gun: string
-  tutar: number
-  baslik: string
-  alt: string | null
-  etiket: string | null
-  ton: 'accent' | 'warn' | 'neutral'
-  duzenli: boolean
-  /** Not written yet — projected from a rule, so it is not money that moved. */
-  planlanan: boolean
-  /** 063: who collected / approved / entered it. Empty on a planned row. */
-  kisiler: KimSatiri[]
-}
-
-const CHIP_TON: Record<KasaSatiri['ton'], string> = {
-  accent: 'bg-accent-soft text-accent',
-  warn: 'bg-warn-soft text-warn',
-  neutral: 'bg-field text-soft',
-}
-
-/** Newest first, by calendar day. 'YYYY-MM-DD' sorts lexicographically. */
-const gunAzalan = (a: KasaSatiri, b: KasaSatiri) =>
-  a.gun < b.gun ? 1 : a.gun > b.gun ? -1 : 0
-
-/**
- * A kasa row in list shape. Shared by the period list and the month list so
- * the two cannot drift in how they render the same record.
- */
-function kasaSatiri(k: KasaHareketi, adlar: Map<string, string>): KasaSatiri {
-  // ONE expression behind both the badge and the filter, so a row can never be
-  // badged "Düzenli" and then be missing from the Düzenli list.
-  const duzenliMi = k.tekrar_kural_id != null
-  return {
-    id: k.id,
-    kasaId: k.id,
-    gun: k.tarih,
-    tutar: k.tur === 'GELIR' ? k.tutar_kurus : -k.tutar_kurus,
-    baslik: k.aciklama || k.kategori || '—',
-    alt: k.kategori && k.aciklama ? k.kategori : null,
-    etiket: duzenliMi ? 'Düzenli' : null,
-    ton: duzenliMi ? 'accent' : 'neutral',
-    duzenli: duzenliMi,
-    planlanan: false,
-    // Pre-063 hand-made rows recorded nobody: no line rather than a guess.
-    kisiler: [kaydedenSatiri(adCoz(k.created_by, adlar), duzenliMi)].filter(
-      (x): x is KimSatiri => x !== null,
-    ),
-  }
-}
+/** Collections + kasa entries, one list: shared with Finans (kasaDefteri). */
+const ARACLAR: DefterAraclari = { adCoz, kaydedenSatiri, tahsilatKisileri, istanbulGun }
 
 /** Expenses and non-ticket income. Yönetici only — Personel never see this. */
 export default function Kasa() {
   // Tümü, like Finans: this IS the list of işlemler, and opening it on a
   // 30-day window hides older rows behind a filter nobody was told about.
-  const { donem, ozel, secim } = useDonem('TUMU', 'kasa')
+  // Owner 10.12: the same period as Finans, so "Tümünü gör" opens on what
+  // its last five came from.
+  const { donem, ozel, secim } = useDonem('TUMU', 'finans', FINANS_DONEMLERI)
   const adlar = useAdlar()
+  const onayAcik = useOnayAcik() // 127
   /** '' = one-off. Otherwise the day of the month, 1-28. */
   const [tekrarGun, setTekrarGun] = useState('')
   const { bas, bit, hazir, ilkGunHatasi } = useDonemAralik(donem, ozel)
@@ -145,23 +110,6 @@ export default function Kasa() {
   const [durdurulacak, setDurdurulacak] = useState<(typeof kurallar)[number] | null>(null)
   const [durdurHata, setDurdurHata] = useState<string | null>(null)
 
-  // Moved here from the Finans home: this screen IS the expense ledger, so
-  // the category split belongs beside the rows it summarises rather than on a
-  // dashboard that then needed a second link back here to see them.
-  const giderKategori = useMemo(() => {
-    const m = new Map<string, number>()
-    for (const h of liste) {
-      if (h.tur !== 'GIDER') continue
-      const k = h.kategori?.trim() || 'Diğer'
-      m.set(k, (m.get(k) ?? 0) + h.tutar_kurus)
-    }
-    return [...m.entries()].map(([etiket, deger]) => ({
-      etiket,
-      deger,
-      gosterim: formatTL(deger, { decimals: 0 }),
-    }))
-  }, [liste])
-
   /**
    * The two sources as one list, newest first.
    *
@@ -169,33 +117,10 @@ export default function Kasa() {
    * because a collection is undone by cancelling its ticket, not by removing a
    * line from the till.
    */
-  const satirlar = useMemo<KasaSatiri[]>(() => {
-    const kasa = liste.map((k) => kasaSatiri(k, adlar))
-    const tahsil: KasaSatiri[] = tahsilatlar.map((t) => ({
-      id: t.id,
-      kasaId: null,
-      gun: istanbulGun(new Date(t.created_at)),
-      tutar: t.tutar_kurus,
-      baslik: t.aciklama || (t.tur === 'BILET' ? 'Bilet tahsilatı' : 'Abonman tahsilatı'),
-      alt: null,
-      etiket: t.tur === 'BILET' ? 'Bilet' : 'Abonman',
-      ton: 'neutral',
-      // A collection is never rule-written: it comes from a car leaving, so it
-      // is one-off by definition and drops out under the filter.
-      duzenli: false,
-      planlanan: false,
-      // Only ONAYLANDI rows are here: collected by, then approved by.
-      kisiler: tahsilatKisileri({
-        tutar_kurus: t.tutar_kurus,
-        iptal_of: t.iptal_of,
-        durum: t.durum,
-        toplayan: adCoz(t.created_by, adlar),
-        onaylayan: adCoz(t.onaylayan, adlar),
-        onay_at: t.onay_at,
-      }),
-    }))
-    return [...kasa, ...tahsil].sort(gunAzalan)
-  }, [liste, tahsilatlar, adlar])
+  const satirlar = useMemo<KasaSatiri[]>(
+    () => defter(liste, tahsilatlar, adlar, ARACLAR),
+    [liste, tahsilatlar, adlar],
+  )
 
   /**
    * The filter offers itself only where the concept exists at all — an
@@ -275,11 +200,13 @@ export default function Kasa() {
         id: `plan-${k.id}-${gun}`,
         kasaId: null,
         gun,
+        zaman: '',
         tutar: k.tur === 'GELIR' ? k.tutar_kurus : -k.tutar_kurus,
+        tur: k.tur === 'GELIR' ? 'GELIR' : 'GIDER',
         baslik: k.aciklama || k.kategori || '—',
-        alt: k.kategori && k.aciklama ? k.kategori : null,
-        etiket: 'Planlanan',
-        ton: 'warn',
+        ikinci: tekrarGunu(gun),
+        yontem: k.yontem,
+        not: null,
         duzenli: true,
         planlanan: true,
         kisiler: [],
@@ -290,8 +217,8 @@ export default function Kasa() {
     if (!ayModu) return satirlar
     const gercek = (ayKasa.data ?? [])
       .filter((k) => k.tekrar_kural_id != null)
-      .map((k) => kasaSatiri(k, adlar))
-    return [...gercek, ...planlanan].sort(gunAzalan)
+      .map((k) => kasaSatiri(k, adlar, ARACLAR))
+    return [...gercek, ...planlanan].sort(yeniOnce)
   }, [ayModu, satirlar, ayKasa.data, planlanan, adlar])
 
   /** Signed, so a month of rent and electricity reads as one negative number
@@ -401,14 +328,23 @@ export default function Kasa() {
             ))}
           </div>
 
-          <p className="mt-3 text-label text-faint">
-            Bilet ve abonman tahsilatları yalnızca onaylandıktan sonra buraya girer.
-          </p>
+          {/* 127: with Tahsilat onayı off every collection is here at once. */}
+          {onayAcik && (
+            <p className="mt-3 text-label text-faint">
+              Bilet ve abonman tahsilatları yalnızca onaylandıktan sonra buraya girer.
+            </p>
+          )}
         </Card>
 
         {/* Under the totals, matching Finans and Raporlar: the number is the
             answer, the period is the follow-up question. */}
-        <DonemSecici value={donem} ozel={ozel} onChange={secim} />
+        <DonemSecici
+          value={donem}
+          ozel={ozel}
+          onChange={secim}
+          secenekler={FINANS_SECENEKLERI}
+          takvimSatirda
+        />
 
         {/* Only when there are any: a permanently empty card teaches the
             operator to stop reading this part of the screen. */}
@@ -450,14 +386,6 @@ export default function Kasa() {
           </Card>
         )}
 
-        {/* Only once there is something to break down — an empty chart above
-            an empty list is two ways of saying the same nothing. */}
-        {giderKategori.length > 0 && (
-          <GrafikKart baslik="Gider dağılımı" aciklama="Kategoriye göre">
-            <SiraliCubuklar satirlar={giderKategori} bos="" />
-          </GrafikKart>
-        )}
-
         {/* Deliberately NOT wired to the summary card above. That card's net
             is the same figure Finans reports, and the comment on its
             arithmetic says so — making a list filter silently re-cut it would
@@ -465,28 +393,39 @@ export default function Kasa() {
             total goes beside the chip instead, where it is plainly a subtotal
             of what is on screen. */}
         {duzenliVar && (
+          // Owner 10.12 (chose "list tabs"): as a chip it read as one more
+          // period next to Tümü / Bugün / 7 gün. Tabs say "which list".
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                aria-pressed={duzenliSuzgec}
-                onClick={() => setDuzenliSuzgec((v) => !v)}
-                className={[
-                  'min-h-[44px] shrink-0 rounded-chip px-4 text-body font-medium transition-colors',
-                  duzenliSuzgec ? 'bg-ink text-bg' : 'bg-field text-soft',
-                ].join(' ')}
-              >
-                Düzenli
-              </button>
-              {/* The sub-filter, and only while the filter it belongs to is on:
-                  on its own a month picker would look like it scoped the whole
-                  screen, which it does not.
-
-                  A compact native select rather than the Select primitive —
-                  that one is a labelled, full-width form field, and this has to
-                  sit beside a chip and read as one. Native so the phone opens
-                  its own wheel picker, which beats anything hand-rolled here. */}
-              {duzenliSuzgec && (
+            <div role="tablist" aria-label="Liste" className="flex gap-6 border-b border-divider">
+              {([
+                [false, 'Tüm işlemler'],
+                [true, 'Düzenli'],
+              ] as const).map(([deger, ad]) => {
+                const secili = duzenliSuzgec === deger
+                return (
+                  <button
+                    key={ad}
+                    type="button"
+                    role="tab"
+                    aria-selected={secili}
+                    onClick={() => setDuzenliSuzgec(deger)}
+                    className={[
+                      '-mb-px min-h-11 border-b-2 text-body transition-colors',
+                      secili
+                        ? 'border-accent font-semibold text-ink'
+                        : 'border-transparent font-medium text-soft',
+                    ].join(' ')}
+                  >
+                    {ad}
+                  </button>
+                )
+              })}
+            </div>
+            {/* The month belongs to the Düzenli tab only: on its own it would
+                look like it scoped the whole screen. Native select so the
+                phone opens its own wheel picker. */}
+            {duzenliSuzgec && (
+              <div className="flex flex-wrap items-center gap-3">
                 <select
                   aria-label="Ay seç"
                   value={ay}
@@ -499,13 +438,11 @@ export default function Kasa() {
                     </option>
                   ))}
                 </select>
-              )}
-            </div>
-            {duzenliSuzgec && (
-              <p className="text-label text-faint tnum">
-                {formatAy(ay)} · {gosterilen.length} kayıt · {formatTL(duzenliNet)}
-                {planSayisi > 0 && ` · ${planSayisi} planlanan`}
-              </p>
+                <p className="text-label text-faint tnum">
+                  {gosterilen.length} kayıt · {formatTL(duzenliNet)}
+                  {planSayisi > 0 && ` · ${planSayisi} planlanan`}
+                </p>
+              </div>
             )}
           </div>
         )}
@@ -537,62 +474,7 @@ export default function Kasa() {
               />
             }
           >
-            {gosterilen.map((r) => (
-              <Card key={r.id} className="flex items-center gap-3">
-                <div className="min-w-0 flex-1">
-                  {/* A planned row is money that has NOT moved. It is dimmed
-                      rather than coloured so the eye reads the real entries
-                      first — the ledger is still the thing being reported. */}
-                  <p className={`truncate text-body ${r.planlanan ? 'text-soft' : 'text-ink'}`}>
-                    {r.baslik}
-                  </p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-2 text-label text-faint">
-                    <span>
-                      {formatTarih(r.gun)}
-                      {r.alt ? ` · ${r.alt}` : ''}
-                    </span>
-                    {/* Düzenli takes the accent tone because it is the one
-                        badge the filter above also selects on — the badge and
-                        the chip that finds it should look like the same idea.
-                        Planlanan takes warn, Bilet/Abonman stay neutral: those
-                        two only say where a row came from. The tone travels on
-                        the row itself, so it cannot disagree with the text. */}
-                    {r.etiket && (
-                      <span
-                        className={`rounded-chip px-2 py-0.5 text-micro font-medium ${CHIP_TON[r.ton]}`}
-                      >
-                        {r.etiket}
-                      </span>
-                    )}
-                  </p>
-                  <KimSatirlari className="mt-1" satirlar={r.kisiler} />
-                </div>
-                <span
-                  className={`shrink-0 text-body font-semibold tnum ${
-                    r.planlanan ? 'text-soft' : r.tutar >= 0 ? 'text-success' : 'text-danger'
-                  }`}
-                >
-                  {r.tutar >= 0 ? '+' : '−'}
-                  {formatTL(Math.abs(r.tutar))}
-                </span>
-                {/* Only hand-made entries carry a bin. A collection is undone
-                    by cancelling its ticket, which writes the counter-entry;
-                    deleting the line here would leave the two ledgers
-                    disagreeing about the same money. */}
-                {r.kasaId ? (
-                  <button
-                    type="button"
-                    onClick={() => setSilinecek(r.kasaId)}
-                    aria-label="Sil"
-                    className="flex size-11 shrink-0 items-center justify-center rounded-chip text-faint active:bg-field"
-                  >
-                    <IconCop size={18} />
-                  </button>
-                ) : (
-                  <span className="size-11 shrink-0" aria-hidden="true" />
-                )}
-              </Card>
-            ))}
+            <KasaDefterListesi satirlar={gosterilen} onSil={setSilinecek} />
           </ListeDurumu>
         </div>
       </div>
