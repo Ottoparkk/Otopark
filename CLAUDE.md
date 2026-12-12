@@ -263,6 +263,21 @@ bridge is Python, in `tools/kamera-koprusu/`.
   - The terminal's amount field (`tutarKurus`, `sayimIslem.ts`) reads "7.350"
     as 7.350 ₺ (a dot before exactly three digits groups thousands); the main
     app's `parseTLToKurus` refuses it. Known difference, left as is.
+- Günlük rapor (128, owner 12.12): one push a day to every Yönetici
+  (`GUNLUK_RAPOR`, link `/vardiya?gun=D`, Ayarlar switch). Layout (129,
+  owner 12.12 after seeing it on the phone): title `Günlük rapor · Perşembe`
+  (iPhone always adds "from Otopark" under it), then one line each with an
+  icon: `💰 Ciro …`, `🧮 Kasa 17 ₺ eksik/fazla (sayılan …)` / `✅ Kasa tuttu
+  (…)` / `❓ Kasa sayılmadı`, `💵 Nakit · Kart · Havale` (0 left out), a
+  `──────────` divider, `🚗 N giriş · N çıkış · N içeride`, `⚠️ N ücretsiz ·
+  N ödemesiz · N iptal` (0 left out). No comparison with another day
+  (owner). Text is built in SQL (`gunluk_rapor_bicim`, PASS 242). Sent when
+  the day's count is saved after 21:00, else at 21:00 if counted, else 00:00
+  with "Kasa sayılmadı" (`otopark-gunluk-rapor`, `0 18,21 * * *` UTC); once
+  a day, a later correction does not resend. Not `notify_yonetici` (it skips
+  the caller, so a Yönetici counting would not get it). `send-push` sends
+  TTL 6 h, Urgency high, a Topic per type and a Declarative Web Push copy
+  (`_shared/push.ts`, `tests/push.check.mjs`) for iPhones.
 
 **Migrations.**
 - Numbered, run by hand in the Supabase SQL editor, in order. There is no

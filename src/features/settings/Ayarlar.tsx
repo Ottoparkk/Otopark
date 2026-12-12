@@ -21,6 +21,7 @@ import { IconAy, IconGunes, IconIleri, IconZil } from '../../components/ui/icons
  * ANLASMA, CIKIS_DUZELTILDI tell the Yönetici).
  */
 const TERCIH_TURLERI: BildirimTur[] = [
+  'GUNLUK_RAPOR',
   'YENI_UYELIK',
   'VARDIYA_FARK',
   'VARDIYA_ACIK',

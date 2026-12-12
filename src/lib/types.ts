@@ -114,6 +114,9 @@ export type BildirimTur =
   // 123: a Personel's kasa sayımı or its correction waits for approval.
   // Yönetici-only.
   | 'KASA_SAYIM'
+  // 128: the day's report (ciro, kasa, yöntemler, cars) after the count, or
+  // at 00:05 if nobody counted. Yönetici-only.
+  | 'GUNLUK_RAPOR'
   // 123: the Yönetici's answer on a count or correction (or one that was
   // dropped), to the Personel who made it. No fark in it.
   | 'KASA_SAYIM_KARAR'
@@ -287,6 +290,8 @@ export const BILDIRIM_ETIKET: Record<BildirimTur, string> = {
   // 123: a Personel's count or correction, and the answer.
   KASA_SAYIM: 'Kasa sayımı',
   KASA_SAYIM_KARAR: 'Kasa sayımı kararı',
+  // 128: the day's report. Yönetici-only.
+  GUNLUK_RAPOR: 'Günlük rapor',
 }
 
 /* ------------------------------------------------------------------- rows */

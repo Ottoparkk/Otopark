@@ -17640,6 +17640,192 @@ end if;
 
 raise notice 'PASS 241: onay_acik''ı yalnızca Yönetici değiştirir (Personel''in güncellemesi etkisiz); onay_acik, onay_bekleyenleri_onayla ve tetik işlevi kimseye açık değil; varsayılan kapalı (127)';
 
+--  PASS 242  Günlük rapor metni: tutar biçimi, simgeli satırlar, ayraç, dört kasa satırı, boş satırlar düşer (128, 129)
+if public.tl_metin(742900) is distinct from '7.429 ₺' or public.tl_metin(742950) is distinct from '7.429,50 ₺'
+   or public.tl_metin(-1700) is distinct from '-17 ₺' or public.tl_metin(0) is distinct from '0 ₺'
+   or public.tl_metin(123456789) is distinct from '1.234.567,89 ₺' or public.tl_metin(5) is distinct from '0,05 ₺'
+   or public.tutar_metin(34000) is distinct from '340' or public.tutar_metin(100000) is distinct from '1.000' then
+  raise exception 'FAIL 242a: tutar biçimi yanlış (%, %, %, %)', public.tl_metin(742900), public.tl_metin(742950),
+    public.tl_metin(123456789), public.tutar_metin(100000);
+end if;
+select b.baslik, b.govde into v_txt, v_txt2 from public.gunluk_rapor_bicim(jsonb_build_object(
+  'gun', '2025-06-12', 'toplam', 742900, 'nakit', 436700, 'kart', 272200, 'havale', 34000,
+  'sayim', jsonb_build_object('sayilan', 435000, 'fark', -1700),
+  'giris', 60, 'cikis', 52, 'iceride', 12, 'ucretsiz', 3, 'odemesiz', 2, 'iptal', 1)) b;
+if v_txt is distinct from 'Günlük rapor · Perşembe'
+   or v_txt2 is distinct from E'💰 Ciro 7.429 ₺\n🧮 Kasa 17 ₺ eksik (sayılan 4.350 ₺)\n💵 Nakit 4.367 · Kart 2.722 · Havale 340\n──────────\n🚗 60 giriş · 52 çıkış · 12 içeride\n⚠️ 3 ücretsiz · 2 ödemesiz · 1 iptal' then
+  raise exception 'FAIL 242b: eksik kasa metni yanlış (% / %)', v_txt, v_txt2;
+end if;
+select b.baslik, b.govde into v_txt, v_txt2 from public.gunluk_rapor_bicim(jsonb_build_object(
+  'gun', '2025-06-15', 'toplam', 470700, 'nakit', 436700, 'kart', 0, 'havale', 34000,
+  'sayim', jsonb_build_object('sayilan', 439000, 'fark', 2000),
+  'giris', 5, 'cikis', 4, 'iceride', 1, 'ucretsiz', 0, 'odemesiz', 2, 'iptal', 0)) b;
+if v_txt is distinct from 'Günlük rapor · Pazar'
+   or v_txt2 is distinct from E'💰 Ciro 4.707 ₺\n🧮 Kasa 20 ₺ fazla (sayılan 4.390 ₺)\n💵 Nakit 4.367 · Havale 340\n──────────\n🚗 5 giriş · 4 çıkış · 1 içeride\n⚠️ 2 ödemesiz' then
+  raise exception 'FAIL 242c: fazla kasa / sıfır yöntem metni yanlış (% / %)', v_txt, v_txt2;
+end if;
+select b.baslik, b.govde into v_txt, v_txt2 from public.gunluk_rapor_bicim(jsonb_build_object(
+  'gun', '2025-06-10', 'toplam', 742950, 'nakit', 0, 'kart', 742950, 'havale', 0,
+  'sayim', jsonb_build_object('sayilan', 435000, 'fark', 0),
+  'giris', 1, 'cikis', 0, 'iceride', 1, 'ucretsiz', 0, 'odemesiz', 0, 'iptal', 0)) b;
+if v_txt is distinct from 'Günlük rapor · Salı'
+   or v_txt2 is distinct from E'💰 Ciro 7.429,50 ₺\n✅ Kasa tuttu (4.350 ₺)\n💵 Kart 7.429,50\n──────────\n🚗 1 giriş · 0 çıkış · 1 içeride' then
+  raise exception 'FAIL 242d: tutan kasa metni yanlış (% / %)', v_txt, v_txt2;
+end if;
+select b.baslik, b.govde into v_txt, v_txt2 from public.gunluk_rapor_bicim(jsonb_build_object(
+  'gun', '2025-06-11', 'toplam', 0, 'nakit', 0, 'kart', 0, 'havale', 0, 'sayim', null,
+  'giris', 0, 'cikis', 0, 'iceride', 0, 'ucretsiz', 0, 'odemesiz', 0, 'iptal', 0)) b;
+if v_txt is distinct from 'Günlük rapor · Çarşamba'
+   or v_txt2 is distinct from E'💰 Ciro 0 ₺\n❓ Kasa sayılmadı\n──────────\n🚗 0 giriş · 0 çıkış · 0 içeride' then
+  raise exception 'FAIL 242e: sayılmamış gün metni yanlış (% / %)', v_txt, v_txt2;
+end if;
+
+raise notice 'PASS 242: günlük rapor metni: başlık gün adı, ilk satır ciro, simgeli satırlar ve ödemeler ile araçlar arasında ayraç; kasa eksik / fazla / tuttu / sayılmadı, 0 ₺ yöntem ve sıfır kalemler düşer, kuruş yalnızca varsa (128, 129)';
+
+--  PASS 243  Günlük rapor verisi ve gönderimi: sayımla ya da gece 00:00'da, günde bir kez, yalnızca Yönetici'ye (128)
+update public.profiles set rol = 'YONETICI', durum = 'ACTIVE' where id = u_yonetici;
+update public.profiles set rol = 'PERSONEL', durum = 'ACTIVE' where id in (u_personel, u_personel2);
+if not exists (select 1 from public.vardiyalar v where v.kapanis_at is null) then
+  perform pg_temp.login(u_personel);
+  perform public.vardiya_ac(0);
+  perform pg_temp.logout();
+end if;
+select v.id into v_vardiya from public.vardiyalar v where v.kapanis_at is null limit 1;
+
+v_json := public.gunluk_rapor_verisi('2025-06-12');
+insert into public.tahsilatlar (tur, tutar_kurus, yontem, durum, created_by, created_at) values
+  ('BILET', 5000, 'NAKIT',       'ONAYLANDI',  u_personel, '2025-06-12 10:00+03'),
+  ('BILET', 2550, 'KREDI_KARTI', 'BEKLIYOR',   u_personel, '2025-06-11 21:00+03'),
+  ('BILET', 9000, 'HAVALE',      'REDDEDILDI', u_personel, '2025-06-12 11:00+03'),
+  ('BILET', 7000, 'NAKIT',       'ONAYLANDI',  u_personel, '2025-06-12 21:00+03'),
+  ('BILET', 6000, 'HAVALE',      'ONAYLANDI',  u_personel, '2025-06-11 20:59+03');
+insert into public.biletler (islem_id, plaka, giris_at, cikis_at, tarife_id, durum, ucret_kurus, tahsil_kurus,
+                             odeme_yontemi, giris_kaynak, cikis_kaynak, cikis_by, kapatan_vardiya_id)
+values (gen_random_uuid(), 'ZZ242A', '2025-06-12 09:00+03', '2025-06-12 11:00+03', v_tarife_eski, 'KAPALI',
+        5000, 5000, 'NAKIT', 'MOBIL', 'MOBIL', u_personel, v_vardiya),
+       (gen_random_uuid(), 'ZZ242C', '2025-06-12 08:00+03', '2025-06-12 12:00+03', v_tarife_eski, 'KAPALI',
+        10000, 0, null, 'MOBIL', 'MOBIL', u_personel, v_vardiya),
+       (gen_random_uuid(), 'ZZ242F', '2025-06-11 10:00+03', '2025-06-12 22:00+03', v_tarife_eski, 'KAPALI',
+        0, 0, null, 'MOBIL', 'MOBIL', u_personel, v_vardiya);
+insert into public.biletler (islem_id, plaka, giris_at, cikis_at, tarife_id, durum, ucret_kurus, tahsil_kurus,
+                             ucretsiz_sebep, ucretsiz_not, giris_kaynak, cikis_kaynak, cikis_by, kapatan_vardiya_id)
+values (gen_random_uuid(), 'ZZ242D', '2025-06-12 08:00+03', '2025-06-12 13:00+03', v_tarife_eski, 'KAPALI',
+        0, 0, 'DIGER', 'test', 'MOBIL', 'MOBIL', u_personel, v_vardiya);
+insert into public.biletler (islem_id, plaka, giris_at, tarife_id, durum, giris_kaynak, iptal_sebep, iptal_by, iptal_at)
+values (gen_random_uuid(), 'ZZ242E', '2025-06-12 14:00+03', v_tarife_eski, 'IPTAL', 'MOBIL', 'test', u_yonetici,
+        '2025-06-12 14:10+03');
+insert into public.biletler (islem_id, plaka, giris_at, tarife_id, durum, giris_kaynak)
+values (gen_random_uuid(), 'ZZ242B', '2025-06-12 20:30+03', v_tarife_eski, 'ACIK', 'MOBIL'),
+       (gen_random_uuid(), 'ZZ242G', '2025-06-12 21:30+03', v_tarife_eski, 'ACIK', 'MOBIL');
+v_json2 := public.gunluk_rapor_verisi('2025-06-12');
+
+if (v_json2 ->> 'nakit')::bigint - (v_json ->> 'nakit')::bigint <> 5000
+   or (v_json2 ->> 'kart')::bigint - (v_json ->> 'kart')::bigint <> 2550
+   or (v_json2 ->> 'havale')::bigint - (v_json ->> 'havale')::bigint <> 0
+   or (v_json2 ->> 'toplam')::bigint - (v_json ->> 'toplam')::bigint <> 7550
+   or (v_json2 ->> 'giris')::int - (v_json ->> 'giris')::int <> 5
+   or (v_json2 ->> 'cikis')::int - (v_json ->> 'cikis')::int <> 3
+   or (v_json2 ->> 'iceride')::int - (v_json ->> 'iceride')::int <> 2
+   or (v_json2 ->> 'ucretsiz')::int - (v_json ->> 'ucretsiz')::int <> 1
+   or (v_json2 ->> 'odemesiz')::int - (v_json ->> 'odemesiz')::int <> 1
+   or (v_json2 ->> 'iptal')::int - (v_json ->> 'iptal')::int <> 1
+   or v_json2 ->> 'gun' is distinct from '2025-06-12'
+   or v_json2 -> 'sayim' is distinct from 'null'::jsonb then
+  raise exception 'FAIL 243a: günlük rapor verisi yanlış (önce %, sonra %)', v_json, v_json2;
+end if;
+
+select count(*) into v_n from public.profiles p
+ where p.rol = 'YONETICI' and p.durum = 'ACTIVE'
+   and coalesce(p.notif_prefs ->> 'GUNLUK_RAPOR', 'true') <> 'false';
+if v_n < 1 then raise exception 'FAIL 243b: bildirim alacak Yönetici yok'; end if;
+
+if public.gunluk_rapor_gonder_an('2025-06-12', false, '2025-06-12 21:00+03')
+   or public.gunluk_rapor_gonder_an('2025-06-12', true, '2025-06-12 20:59+03')
+   or public.gunluk_rapor_cron_an('2025-06-12 21:00+03')
+   or exists (select 1 from public.notifications where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-12') then
+  raise exception 'FAIL 243c: sayımsız gün 21:00''de ya da gün bitmeden rapor gitti';
+end if;
+
+perform pg_temp.kimlik(u_personel);
+v_id := public.kasa_say_an('2025-06-12 20:45+03', 435000, null);
+perform pg_temp.logout();
+if exists (select 1 from public.notifications where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-12') then
+  raise exception 'FAIL 243d: 21:00''den önceki sayım raporu gün bitmeden gönderdi';
+end if;
+if not public.gunluk_rapor_cron_an('2025-06-12 21:00+03') then
+  raise exception 'FAIL 243e: sayılmış gün 21:00''de gönderilmedi';
+end if;
+select b.baslik, b.govde into v_txt, v_txt2 from public.gunluk_rapor_metni('2025-06-12') b;
+if (select count(*) from public.notifications
+     where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-12') <> v_n
+   or not exists (select 1 from public.notifications
+                   where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-12'
+                     and profile_id = u_yonetici and baslik = v_txt and govde = v_txt2)
+   or exists (select 1 from public.notifications
+               where tur::text = 'GUNLUK_RAPOR' and profile_id in (u_personel, u_personel2))
+   or (v_txt2 not like '%Kasa % (sayılan 4.350 ₺)%' and v_txt2 not like '%Kasa tuttu (4.350 ₺)%') then
+  raise exception 'FAIL 243e: rapor her Yönetici''ye birer kez, sayımın metniyle gitmedi (% / %)', v_txt, v_txt2;
+end if;
+if public.gunluk_rapor_gonder_an('2025-06-12', true, '2025-06-13 00:00+03')
+   or public.gunluk_rapor_cron_an('2025-06-13 00:00+03')
+   or (select count(*) from public.notifications
+        where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-12') <> v_n then
+  raise exception 'FAIL 243f: aynı günün raporu ikinci kez gitti';
+end if;
+
+perform pg_temp.kimlik(u_personel);
+perform public.kasa_say_an('2025-06-13 21:30+03', 100000, null);
+perform pg_temp.logout();
+if (select count(*) from public.notifications
+     where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-13') <> v_n then
+  raise exception 'FAIL 243g: 21:00''den sonraki sayım raporu hemen göndermedi';
+end if;
+
+if public.gunluk_rapor_cron_an('2025-06-14 21:00+03') then
+  raise exception 'FAIL 243h: sayılmamış gün 21:00''de gitti';
+end if;
+v_bool := public.gunluk_rapor_cron_an('2025-06-15 00:00+03');
+select string_agg(n.profile_id::text || ' | ' || n.baslik || ' | ' || replace(n.govde, E'\n', ' / '), ' ;; ') into v_txt
+  from public.notifications n where n.tur::text = 'GUNLUK_RAPOR' and n.link = '/vardiya?gun=2025-06-14';
+select string_agg(s.gun::text || ' ' || s.durum::text || ' ' || s.sayim_at::text, ', ') into v_txt2
+  from public.kasa_sayimlari s where s.gun between '2025-06-12' and '2025-06-15';
+if not v_bool
+   or not exists (select 1 from public.notifications
+                   where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-14'
+                     and profile_id = u_yonetici and baslik = 'Günlük rapor · Cumartesi'
+                     and govde like E'💰 Ciro % ₺\n❓ Kasa sayılmadı\n%') then
+  raise exception 'FAIL 243h: sayılmamış gün 00:00''da "Kasa sayılmadı" ile gitmedi (döndü %, satırlar %, sayımlar %, u_yonetici %)',
+    v_bool, v_txt, v_txt2, u_yonetici;
+end if;
+
+if to_regclass('cron.job') is not null and not exists (
+     select 1 from cron.job
+      where jobname = 'otopark-gunluk-rapor' and schedule = '0 18,21 * * *'
+        and command like '%gunluk_rapor_cron_an%') then
+  raise exception 'FAIL 243i: otopark-gunluk-rapor işi kurulu değil';
+end if;
+
+raise notice 'PASS 243: günlük rapor verisi 21:00 penceresinde (ret ve pencere dışı yok; ödemesiz, ücretsiz, iptal sayılır); sayım varsa 21:00''de ya da 21:00 sonrası sayımla hemen, yoksa 00:00''da "Kasa sayılmadı" ile; günde bir kez, her Yönetici''ye, Personel''e değil (128)';
+
+--  PASS 244  Günlük rapor işlevleri kimseye açık değil (128)
+foreach v_txt in array array['public.tl_metin(bigint)', 'public.tutar_metin(bigint)',
+    'public.gunluk_rapor_bicim(jsonb)', 'public.gunluk_rapor_verisi(date)', 'public.gunluk_rapor_metni(date)',
+    'public.gunluk_rapor_gonder_an(date, boolean, timestamp with time zone)', 'public.gunluk_rapor_gonder(date)',
+    'public.gunluk_rapor_cron_an(timestamp with time zone)', 'public.kasa_sayimi_gunluk_rapor()'] loop
+  if has_function_privilege('authenticated', v_txt, 'execute')
+     or has_function_privilege('anon', v_txt, 'execute')
+     or has_function_privilege('service_role', v_txt, 'execute') then
+    raise exception 'FAIL 244a: % kimseye açık olmamalı', v_txt;
+  end if;
+end loop;
+if not public.bildirim_yonetici_turu('GUNLUK_RAPOR')
+   or not exists (select 1 from pg_trigger t where t.tgrelid = 'public.kasa_sayimlari'::regclass
+                   and t.tgname = 'kasa_sayimlari_gunluk_rapor' and not t.tgisinternal) then
+  raise exception 'FAIL 244b: GUNLUK_RAPOR Yönetici türü değil ya da sayım tetiği yok';
+end if;
+
+raise notice 'PASS 244: günlük rapor işlevleri ve tetiği kimseye açık değil; GUNLUK_RAPOR yalnızca Yönetici türü (128)';
+
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';
 

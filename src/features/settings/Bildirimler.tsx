@@ -74,6 +74,8 @@ const TON: Record<BildirimTur, string> = {
   // 123: like the other requests and their answers.
   KASA_SAYIM: 'bg-warn-soft text-warn',
   KASA_SAYIM_KARAR: 'bg-accent-soft text-accent',
+  // 128: a routine daily summary, neutral like KAMERA_GUNLUK.
+  GUNLUK_RAPOR: 'bg-field text-soft',
 }
 
 export default function Bildirimler() {
@@ -132,7 +134,7 @@ export default function Bildirimler() {
                   )}
                 </div>
                 <p className="mt-2 text-body font-medium text-ink">{b.baslik}</p>
-                {b.govde && <p className="mt-0.5 text-body text-soft">{b.govde}</p>}
+                {b.govde && <p className="mt-0.5 whitespace-pre-line text-body text-soft">{b.govde}</p>}
                 <p className="mt-1.5 text-label text-faint">{formatGoreceli(b.created_at)}</p>
               </button>
             </Card>

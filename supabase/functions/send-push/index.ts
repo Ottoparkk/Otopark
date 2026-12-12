@@ -11,6 +11,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.112.3'
 import webpush from 'npm:web-push@3.6.7'
 import { json, safeEqual } from '../_shared/http.ts'
+import { pushGovdesi, pushSecenekleri, uygulamaKoku } from '../_shared/push.ts'
 
 interface Kayit {
   id: string
@@ -93,13 +94,16 @@ Deno.serve(async (req: Request) => {
 
     if (!subs?.length) return json({ ok: true, gonderilen: 0 }, 200)
 
-    const body = JSON.stringify({
-      title: kayit.baslik,
-      body: kayit.govde,
-      link: kayit.link ?? '/',
-      // Same-type notices collapse instead of stacking up on the lock screen.
-      tag: kayit.tur,
-    })
+    // Same-type notices collapse instead of stacking up on the lock screen
+    // (tag), and carry iOS 18.4+'s declarative copy (see _shared/push.ts).
+    const body = JSON.stringify(
+      pushGovdesi(
+        { title: kayit.baslik, body: kayit.govde, link: kayit.link, tag: kayit.tur },
+        uygulamaKoku(Deno.env.get('ALLOWED_ORIGINS')),
+      ),
+    )
+    // TTL 6 h, Urgency high, one Topic per type: iPhones get it promptly.
+    const secenek = pushSecenekleri(kayit.tur)
 
     let sent = 0
     const stale: string[] = []
@@ -110,6 +114,7 @@ Deno.serve(async (req: Request) => {
           await webpush.sendNotification(
             { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
             body,
+            secenek,
           )
           sent++
         } catch (err) {
