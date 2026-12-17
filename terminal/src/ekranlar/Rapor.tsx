@@ -16,10 +16,11 @@ import {
   izKonumu,
 } from '../../../src/features/rapor/takvim'
 import type { KasaGorunumu, RaporGorunumu, RaporGunu } from '../../../src/features/rapor/types'
-import { Dugme, Ekran, Geri, Hata, useTekSefer, useYukle } from '../parcalar'
-import { SimgeKalem } from '../simgeler'
+import { Dugme, Ekran, Geri, Hata, Iskelet, useTekSefer, useYukle } from '../parcalar'
+import { SimgeGeri, SimgeIleri, SimgeKalem } from '../simgeler'
 import { duzeltmeGirdisi, kasaSayimDuzelt } from '../sayimIslem'
-import { KasaSayimPenceresi, useSimdi } from './KasaSayimi'
+import { KasaSayimPenceresi } from './KasaSayimi'
+import { useSimdi } from './SayimKarti'
 import type { EkranOzellik } from '../main'
 
 /** The mockups say "Kart" here, not "Kredi Kartı" (the main app's YONTEM). */
@@ -46,7 +47,7 @@ export function Rapor({ s, git, gun: istenen, say = false }: EkranOzellik & { gu
   const acikGun = gun === bugun
   const sec = (g: string) => git(g === bugun ? { ekran: 'rapor' } : { ekran: 'rapor', gun: g })
 
-  const rapor = useYukle(() => raporAl(s, gun), [gun], 60000)
+  const rapor = useYukle(() => raporAl(s, gun), [gun], 60000, 'rapor:' + gun)
   // useYukle keeps the last day's answer while the next one loads.
   const v = rapor.veri && rapor.veri.gun === gun ? rapor.veri : null
   const hata = v ? null : rapor.hata
@@ -102,7 +103,7 @@ export function Rapor({ s, git, gun: istenen, say = false }: EkranOzellik & { gu
             disabled={!gunSecilir(onceki, sinir)}
             onClick={() => sec(onceki)}
           >
-            ‹
+            <SimgeGeri boyut={22} />
           </button>
           <button type="button" class="rapor-gun" aria-label="Gün seç" onClick={() => setSecici(true)}>
             <span class="rapor-gun-ad">{baslik.baslik} ▾</span>
@@ -115,7 +116,7 @@ export function Rapor({ s, git, gun: istenen, say = false }: EkranOzellik & { gu
             disabled={!gunSecilir(sonraki, sinir)}
             onClick={() => sec(sonraki)}
           >
-            ›
+            <SimgeIleri boyut={22} />
           </button>
         </div>
 
@@ -130,7 +131,7 @@ export function Rapor({ s, git, gun: istenen, say = false }: EkranOzellik & { gu
             </button>
           </div>
         ) : !v || !g ? (
-          <p class="bilgi rapor-yukleniyor">Yükleniyor…</p>
+          <Iskelet adet={1} sayfa />
         ) : bos ? (
           <div>
             <div class="rapor-kutu">
@@ -473,7 +474,7 @@ export function SayimDuzelt({ s, git, id, gun }: EkranOzellik & { id: string; gu
           <Dugme metin="Tekrar dene" onBas={rapor.yenile} ikincil />
         </div>
       ) : !v ? (
-        <p class="bilgi">Yükleniyor…</p>
+        <Iskelet adet={1} sayfa />
       ) : !sayim ? (
         <p class="bilgi">Sayım bulunamadı.</p>
       ) : (

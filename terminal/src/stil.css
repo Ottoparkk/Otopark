@@ -444,17 +444,40 @@ body {
   background: var(--surface);
 }
 .sekme {
+  display: -webkit-flex;
+  display: flex;
   -webkit-flex: 1;
   flex: 1;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
   border: 0;
   background: transparent;
   color: var(--faint);
   font: inherit;
-  font-size: 15px;
+  font-size: 12px;
   font-weight: 600;
 }
 .sekme.etkin {
   color: var(--accent);
+}
+/* Owner 18.12, as the main app: the open tab's icon on a tinted pill. */
+.sekme-simge {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  width: 48px;
+  height: 28px;
+  margin-bottom: 3px;
+  border-radius: 14px;
+}
+.sekme.etkin .sekme-simge {
   background: var(--accent-soft);
 }
 .fab {
@@ -517,7 +540,7 @@ body {
   background: rgba(0, 0, 0, 0.45);
   color: #fff;
 }
-/* The one animation on the terminal (owner 09.12: a spinner on the photo). */
+/* Owner 09.12: a spinner on the photo (Okut). */
 .okut-donen {
   display: block;
   width: 48px;
@@ -950,10 +973,6 @@ textarea.alan-girdi {
   color: var(--accent);
   font-weight: 600;
 }
-.arac-uyari {
-  border-color: var(--warn-soft);
-  background: var(--warn-soft);
-}
 
 /* ---- List rows, as the main app's BiletKart / CikanKart (owner 28.11) ---- */
 .tile {
@@ -970,6 +989,11 @@ textarea.alan-girdi {
   height: 44px;
   margin-right: 14px;
   border-radius: 10px;
+}
+.tile-kucuk {
+  width: 36px;
+  height: 36px;
+  margin-right: 12px;
 }
 .tile-rozet {
   position: absolute;
@@ -2196,6 +2220,12 @@ textarea.alan-girdi {
   margin: 0 0 16px;
 }
 .rapor-ok {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
   -webkit-flex: none;
   flex: none;
   width: 44px;
@@ -2300,8 +2330,8 @@ textarea.alan-girdi {
   align-items: center;
   -webkit-justify-content: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   color: var(--dk-ok);
 }
@@ -2619,10 +2649,6 @@ textarea.alan-girdi {
   margin: 14px 0 12px;
   color: var(--soft);
 }
-.rapor-yukleniyor {
-  padding: 40px 0;
-  text-align: center;
-}
 .rapor-hata {
   padding: 16px;
   border-radius: 14px;
@@ -2796,3 +2822,107 @@ textarea.alan-girdi {
   color: var(--havale);
 }
 /* -- son: tahsilat-kart */
+
+/* ---- Owner 18.12: speed feel (instant answer to a tap, no blank waits) ----
+   Only opacity and transform, short, so the P2 keeps 60 fps. No new layout. */
+
+/* A press shows at once, before the next screen is drawn. */
+.dugme,
+.arac,
+.cip,
+.secenek,
+.liste-dugme,
+.ust-dugme,
+.ust-ekle,
+.fab {
+  transition: transform 0.08s ease-out;
+}
+.dugme:active:not(:disabled),
+.arac:active,
+.cip:active,
+.secenek:active:not(:disabled),
+.liste-dugme:active,
+.ust-dugme:active,
+.ust-ekle:active,
+.fab:active {
+  transform: scale(0.97);
+}
+.arac:active,
+.liste-dugme:active {
+  background: var(--field);
+}
+.sekme:active .sekme-simge {
+  background: var(--field);
+}
+
+/* A page opened from another fades in; returns and tabs don't (main.tsx).
+   The content only: the top bar stays put, so nothing flickers. */
+.gecis-gir .icerik {
+  animation: gecis-gir 0.16s ease-out;
+}
+@keyframes gecis-gir {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Sheets rise from the bottom over a fading backdrop. */
+.onay-ortu {
+  animation: ortu-gel 0.2s ease-out;
+}
+.onay,
+.alt-sayfa {
+  animation: sayfa-gel 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ortu-gel {
+  from {
+    background: transparent;
+  }
+}
+@keyframes sayfa-gel {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* Placeholders shaped like the cards that are coming (Iskelet). */
+.iskelet {
+  height: 64px;
+  margin: 0 0 8px;
+  padding: 16px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  animation: iskelet-nabiz 0.9s ease-in-out infinite alternate;
+}
+.iskelet-sayfa {
+  height: 160px;
+}
+.iskelet i {
+  display: block;
+  width: 40%;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--field);
+}
+.iskelet i + i {
+  width: 65%;
+  margin-top: 10px;
+}
+@keyframes iskelet-nabiz {
+  to {
+    opacity: 0.5;
+  }
+}
+
+/* A busy button spins next to "Bekleyin…". */
+.dugme-don {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin: 0 8px -3px 0;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: okut-don 0.8s linear infinite;
+}

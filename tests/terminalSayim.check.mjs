@@ -26,7 +26,7 @@ const d = (s) => new Date(s)
 // (anları tests/raporGunu.check.mjs sınar, iki saat diliminde).
 const oku = (p) => readFileSync(new URL(`../terminal/src/${p}`, import.meta.url), 'utf8')
 esit('sayimIslem gün kuralını kopyalamaz', /getUTCHours|function (sayimGunu|giseKartiGorunur)/.test(oku('sayimIslem.ts')), false)
-for (const f of ['main.tsx', 'ekranlar/KasaSayimi.tsx'])
+for (const f of ['main.tsx', 'ekranlar/SayimKarti.tsx'])
   esit(`${f} kuralı gun.ts'ten alır`, /import \{[^}]*sayimGunu[^}]*\} from '[./]*src\/features\/rapor\/gun'/.test(oku(f)), true)
 
 // --- tutar ayrıştırma ---

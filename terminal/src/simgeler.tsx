@@ -77,6 +77,43 @@ export const SimgeZil = ({ boyut }: B) => (
   </Simge>
 )
 
+export const SimgeGeri = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="m14.5 5-7 7 7 7" />
+  </Simge>
+)
+
+/* Owner 18.12: the bottom tabs' icons (main app IconVardiya, IconAbonman,
+   IconKisi) and Çözülmemiş kayıtlar's photo camera (IconKamera). */
+export const SimgeSaat = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7v5.2l3.2 1.9" />
+  </Simge>
+)
+
+export const SimgeAbonman = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <rect x="2.5" y="5" width="19" height="14" rx="2.4" />
+    <path d="M2.5 10h19" />
+    <path d="M6.5 14.5h4" />
+  </Simge>
+)
+
+export const SimgeKisi = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+  </Simge>
+)
+
+export const SimgeFotoKamera = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="M3 8.5A2 2 0 0 1 5 6.5h1.6a1 1 0 0 0 .8-.4l1-1.3a1 1 0 0 1 .8-.4h4.6a1 1 0 0 1 .8.4l1 1.3a1 1 0 0 0 .8.4H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+    <circle cx="12" cy="12.5" r="3.2" />
+  </Simge>
+)
+
 export const SimgeIleri = ({ boyut }: B) => (
   <Simge boyut={boyut}>
     <path d="m9.5 5 7 7-7 7" />
@@ -128,8 +165,8 @@ export const SimgeQr = ({ boyut }: B) => (
 )
 
 /** A thick arrow, for Gişe's top card. */
-export const SimgeOk = ({ d }: { d: string }) => (
-  <Simge boyut={14} kalin>
+export const SimgeOk = ({ d, boyut = 14 }: { d: string; boyut?: number }) => (
+  <Simge boyut={boyut} kalin>
     <path d={d} />
   </Simge>
 )

@@ -4,7 +4,7 @@ import { formatGoreceli } from '../../../src/lib/dates'
 import { kartGirissizCikis } from '../../../src/features/gise/degistir'
 import { aciklama, baslangicPlakasi, eylemler, kapatSebebi, kartYonEtiketi, kisaDurum, tahminNotu } from '../../../src/features/istisna/kart'
 import type { Istisna } from '../../../src/lib/types'
-import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Kart, Onay, PlakaNotu, useTekSefer, useYukle } from '../parcalar'
+import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Iskelet, Kart, Onay, PlakaNotu, useTekSefer, useYukle } from '../parcalar'
 import { bekleyenIstisnalar, istisnaBiletAc, istisnaGirissizBiletAc, istisnaKapat, kartCikisOnizle } from '../istisnaIslem'
 import { kartCikisBiletYok, kartCikisSonucu, type KartCikisi } from '../../../src/features/istisna/cikisSaati'
 import { Bilet } from './Bilet'
@@ -21,7 +21,7 @@ const PLAKA = { normalizePlaka, plakaGecerli }
  */
 export function Istisnalar(o: EkranOzellik) {
   const { s, git } = o
-  const y = useYukle(() => bekleyenIstisnalar(s), [])
+  const y = useYukle(() => bekleyenIstisnalar(s), [], 15000, 'istisnalar')
   const [basari, setBasari] = useState<{
     plaka: string
     biletId: string
@@ -40,7 +40,7 @@ export function Istisnalar(o: EkranOzellik) {
         </Kart>
       )}
       <Hata metin={y.hata} />
-      {!y.veri && !y.hata && <Bilgi metin="Yükleniyor…" />}
+      {!y.veri && !y.hata && <Iskelet adet={2} sayfa />}
       {y.veri && y.veri.length === 0 && <Bilgi metin="Bekleyen kayıt yok." />}
       {y.veri &&
         y.veri.map((i) => (

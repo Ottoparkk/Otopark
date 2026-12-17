@@ -1,5 +1,5 @@
 import { render } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { rpcErrorText } from '../../src/lib/errors'
 import { terminalOku } from '../../src/features/terminal/terminal'
 import { sunucuKur, type Depo, type Sunucu } from './sunucu'
@@ -18,9 +18,11 @@ import { Istisnalar } from './ekranlar/Istisnalar'
 import { Abonman, AbonmanDetay } from './ekranlar/Abonman'
 import { Profil } from './ekranlar/Profil'
 import { BildirimlerTembel } from './bildirimTembel'
+import { tembelEkran } from './tembel'
 import { sayimGunu } from '../../src/features/rapor/gun'
-import { Rapor, SayimDuzelt } from './ekranlar/Rapor'
+import type { Rapor as RaporT, SayimDuzelt as SayimDuzeltT } from './ekranlar/Rapor'
 import { temaOku, temaUygula } from './tema'
+import { onbellek } from './onbellek'
 import { Sekmeler } from './parcalar'
 import './stil.css'
 
@@ -33,6 +35,12 @@ function depoAl(): Depo | null {
 }
 
 const depo = depoAl()
+// Owner 18.12: Rapor (with the Kasa sayımı sheet) and Sayımı düzelt load when
+// opened, about once a day; the room goes to the speed work in the start files.
+const RaporTembel = tembelEkran<Parameters<typeof RaporT>[0]>('Rapor', () => import('./ekranlar/Rapor').then((m) => m.Rapor))
+const SayimDuzeltTembel = tembelEkran<Parameters<typeof SayimDuzeltT>[0]>('Sayımı düzelt', () =>
+  import('./ekranlar/Rapor').then((m) => m.SayimDuzelt),
+)
 // Koyu mod is per device (Profil), set before the first paint.
 temaUygula(temaOku(depo))
 const sunucu: Sunucu = sunucuKur({
@@ -84,8 +92,23 @@ function geriKaydir(hedef: number): () => void {
   return dur
 }
 
+/** The bottom tabs' screens: switching between them never animates. */
+const ANA_EKRANLAR = ['gise', 'rapor', 'abonman', 'profil', 'kurulum', 'pin']
+
 function Uygulama() {
   const [hash, setHash] = useState(window.location.hash)
+  // Owner 18.12: a page opened from another fades in (160 ms, opacity only:
+  // a moving wrapper would carry its fixed buttons); returns and tabs don't.
+  const kap = useRef<HTMLDivElement>(null)
+  const gir = useRef(false)
+  useEffect(() => {
+    const el = kap.current
+    if (!el) return
+    el.classList.remove('gecis-gir')
+    if (!gir.current) return
+    void el.offsetWidth // restart the animation
+    el.classList.add('gecis-gir')
+  }, [hash])
   useEffect(() => {
     // A new screen starts at the top; back to the screen just left (Gişe
     // after a ticket) lands where it was (kaydirma.ts, owner 03.12).
@@ -102,6 +125,8 @@ function Uygulama() {
       const r = kaydirmaGecisi(yigin, onceki, window.pageYOffset, yeni)
       yigin = r.yigin
       onceki = yeni
+      const hedefYol = yolOku(yeni)
+      gir.current = !r.geri && hedefYol !== null && ANA_EKRANLAR.indexOf(hedefYol.ekran) < 0
       setHash(yeni)
       if (iptal) iptal()
       iptal = null
@@ -115,7 +140,11 @@ function Uygulama() {
     }
   }, [])
 
-  const yol = acilisYolu(terminalOku(depo) !== null, sunucu.oturum() !== null, yolOku(hash))
+  // Owner 18.12: remembered answers belong to who is signed in; Devral or
+  // sign-out forgets them before any screen reads one.
+  const kim = sunucu.oturum()
+  onbellek.sahip(kim ? kim.user_id : null)
+  const yol = acilisYolu(terminalOku(depo) !== null, kim !== null, yolOku(hash))
   const o: EkranOzellik = { s: sunucu, depo, git }
 
   if (yol.ekran === 'kurulum') return <Kurulum {...o} />
@@ -134,7 +163,9 @@ function Uygulama() {
           : 'gise'
   return (
     <div class="kabuk">
-      <Ekranlar yol={yol} o={o} />
+      <div ref={kap}>
+        <Ekranlar yol={yol} o={o} />
+      </div>
       <Sekmeler etkin={sekme} git={git} />
     </div>
   )
@@ -168,11 +199,11 @@ function Ekranlar({ yol, o }: { yol: Yol; o: EkranOzellik }) {
       return <BildirimlerTembel {...o} />
     // Owner 16.12: the count is a sheet on Rapor; this route opens it there.
     case 'kasaSayimi':
-      return <Rapor {...o} gun={sayimGunu(new Date()) || undefined} say />
+      return <RaporTembel {...o} gun={sayimGunu(new Date()) || undefined} say />
     case 'rapor':
-      return <Rapor {...o} gun={yol.gun} />
+      return <RaporTembel {...o} gun={yol.gun} />
     case 'sayimDuzelt':
-      return <SayimDuzelt key={yol.id} {...o} id={yol.id} gun={yol.gun} />
+      return <SayimDuzeltTembel key={yol.id} {...o} id={yol.id} gun={yol.gun} />
     default:
       return <Gise {...o} />
   }

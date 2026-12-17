@@ -12,7 +12,7 @@ import {
   tumuGruplari,
   type BildirimBolum,
 } from '../../../src/features/settings/bolumler'
-import { Bilgi, Ekran, Geri, Hata, useYukle, type Ton } from '../parcalar'
+import { Ekran, Geri, Hata, Iskelet, type Ton, useYukle } from '../parcalar'
 import { bildirimler, bildirimYolu, hepsiniOkundu, okunmamislar } from '../bildirimIslem'
 import { SimgeCikis, SimgeKalem, SimgeKasa, SimgeUyari, SimgeZil } from '../simgeler'
 import {
@@ -127,7 +127,7 @@ export function Bildirimler({ s, git }: EkranOzellik) {
   const bolum: BildirimBolum = secim.bolum || ilkBolum(anlik || [])
   const filtre = secim.filtre
   const turler = filtreTurleri(bolum, filtre)
-  const liste = useYukle(() => bildirimler(s, turler), [bolum, filtre], 30000)
+  const liste = useYukle(() => bildirimler(s, turler), [bolum, filtre], 30000, 'bildirim:' + bolum + '|' + filtre)
   const sayilar = bolumSayilari(anlik || [])
   const yeniler: { [id: string]: boolean } = {}
   for (const o of anlik || []) yeniler[o.id] = true
@@ -184,7 +184,7 @@ export function Bildirimler({ s, git }: EkranOzellik) {
         })}
       </div>
       <Hata metin={liste.hata} />
-      {!liste.veri && !liste.hata && <Bilgi metin="Yükleniyor…" />}
+      {!liste.veri && !liste.hata && <Iskelet />}
       {liste.veri && liste.veri.length === 0 && (
         <div class="bos">
           <p class="bos-baslik">Burada bildirim yok</p>

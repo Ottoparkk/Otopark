@@ -23,15 +23,16 @@ import {
   Ekran,
   Geri,
   Hata,
+  Iskelet,
   Kart,
   OdemeCip,
   Onay,
   PlakaNotu,
   Rozet,
   Satir,
-  YontemSecici,
   useTekSefer,
   useYukle,
+  YontemSecici,
 } from '../parcalar'
 import { SimgeAra } from '../simgeler'
 import {
@@ -71,8 +72,8 @@ function bosForm(): AbonmanFormu {
  * form, the read-back sheet sends it (abonman_ekle with its first payment).
  */
 export function Abonman({ s, git }: EkranOzellik) {
-  const y = useYukle(() => abonmanlar(s), [], 60000)
-  const onayAcik = useYukle(() => onayAcikOku(s), [], 600000).veri === true // 127
+  const y = useYukle(() => abonmanlar(s), [], 60000, 'abonmanlar')
+  const onayAcik = useYukle(() => onayAcikOku(s), [], 600000, 'onayAcik').veri === true // 127
   const [filtre, setFiltreH] = useState<AbonmanDurum>(durum.filtre)
   const [q, setQH] = useState(durum.q)
   const [siralama, setSiralamaH] = useState<AbonmanSiralama>(durum.siralama)
@@ -262,7 +263,7 @@ export function Abonman({ s, git }: EkranOzellik) {
         </Kart>
       )}
       <Hata metin={y.hata} />
-      {!y.veri && !y.hata && <Bilgi metin="Yükleniyor…" />}
+      {!y.veri && !y.hata && <Iskelet />}
       {y.veri && liste.length === 0 && (
         <div class="bos">
           <p class="bos-baslik">{bosMetni}</p>
@@ -310,8 +311,8 @@ export function Abonman({ s, git }: EkranOzellik) {
 
 /** One abonman: details, "Tahsilat al" (every staff role, 062), its payments. */
 export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
-  const y = useYukle(() => Promise.all([abonmanAl(s, id), abonmanTahsilatlari(s, id)]), [id], 60000)
-  const onayAcik = useYukle(() => onayAcikOku(s), [], 600000).veri === true // 127
+  const y = useYukle(() => Promise.all([abonmanAl(s, id), abonmanTahsilatlari(s, id)]), [id], 60000, 'abonman:' + id)
+  const onayAcik = useYukle(() => onayAcikOku(s), [], 600000, 'onayAcik').veri === true // 127
   const [acik, setAcik] = useState(false)
   const [tutar, setTutar] = useState('')
   const [yontem, setYontem] = useState<OdemeYontemi | null>(null)
@@ -324,7 +325,7 @@ export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
     return (
       <Ekran baslik="Abonman" ust={geri}>
         <Hata metin={y.hata} />
-        {!y.hata && <Bilgi metin="Yükleniyor…" />}
+        {!y.hata && <Iskelet adet={2} sayfa />}
       </Ekran>
     )
   }

@@ -58,4 +58,13 @@ const once = [{ hash: '#/gise', y: 5 }]
 kaydirmaGecisi(once, '#/bilet/x', 1, '#/gise')
 esit('girdi değişmez', once, [{ hash: '#/gise', y: 5 }])
 
+// Owner 18.12 (motion): a new page fades in, a return does not ("geri").
+r = kaydirmaGecisi(BOS_YIGIN, '#/gise', 300, '#/bilet/x')
+esit('ileri: geri değil', r.geri, false)
+r = kaydirmaGecisi(r.yigin, '#/bilet/x', 0, '#/gise')
+esit('dönüş: geri', r.geri, true)
+esit('aynı ekran: geri değil', kaydirmaGecisi(BOS_YIGIN, '#/gise', 0, '#/gise').geri, false)
+r = kaydirmaGecisi(kaydirmaGecisi(BOS_YIGIN, '#/gise', 0, '#/bilet/x').yigin, '#/bilet/x', 0, '#/fis/x')
+esit('yığında derindeki ekrana başka yoldan: yeni ziyaret', kaydirmaGecisi(r.yigin, '#/fis/x', 0, '#/gise').geri, false)
+
 console.log(`terminalKaydirma: ${gecen} geçti`)

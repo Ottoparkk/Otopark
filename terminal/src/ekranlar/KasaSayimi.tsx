@@ -2,44 +2,9 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { formatTL } from '../../../src/lib/money'
 import { gunBasligi } from '../../../src/features/rapor/takvim'
 import { tahsilatKarti, type TahsilatKarti } from '../../../src/features/rapor/tahsilatKarti'
-import { Dugme, Hata, Kart, useTekSefer, useYukle } from '../parcalar'
-import { giseKartiGorunur, sayimGunu } from '../../../src/features/rapor/gun'
-import { canliSayim, kasaSay, raporGunuAl, sayimGirdisi } from '../sayimIslem'
+import { Dugme, Hata, useTekSefer, useYukle } from '../parcalar'
+import { kasaSay, raporGunuAl, sayimGirdisi } from '../sayimIslem'
 import type { Sunucu } from '../sunucu'
-import type { EkranOzellik } from '../main'
-
-/** The minute clock both pieces run on (the main app ticks the same way). */
-export function useSimdi(ms: number): Date {
-  const [simdi, setSimdi] = useState(() => new Date())
-  useEffect(() => {
-    const t = window.setInterval(() => setSimdi(new Date()), ms)
-    return () => window.clearInterval(t)
-  }, [])
-  return simdi
-}
-
-/**
- * Gişe reminder (the main app's SayimKarti): from 20:45 until that day's count
- * is saved (waiting or approved). The day is only asked about inside the
- * window; not drawn until the answer is in.
- */
-export function SayimKarti({ s, git }: Pick<EkranOzellik, 's' | 'git'>) {
-  const simdi = useSimdi(60000)
-  const pencere = giseKartiGorunur(simdi, false)
-  const gun = pencere ? sayimGunu(simdi) : null
-  const rapor = useYukle(() => (gun ? raporGunuAl(s, gun) : Promise.resolve(null)), [gun], gun ? 60000 : 0)
-  const v = rapor.veri
-  if (!pencere || !v || v.gun !== gun || !giseKartiGorunur(simdi, canliSayim(v.sayim) !== null)) return null
-  return (
-    <Kart ton="uyari">
-      <p class="sayim-kart-baslik">Kasa sayımı zamanı</p>
-      <p class="sayim-kart-alt">Günün sayımı 21:00'de.</p>
-      <div class="sayim-kart-dugme">
-        <Dugme metin="Kasayı say" buyuk onBas={() => git({ ekran: 'kasaSayimi' })} />
-      </div>
-    </Kart>
-  )
-}
 
 /**
  * Kasayı say as a sheet over Rapor's day page (owner 16.12, "A"; the main

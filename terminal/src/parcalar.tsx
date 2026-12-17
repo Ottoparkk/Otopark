@@ -7,7 +7,8 @@ import type { OdemeYontemi } from '../../src/lib/types'
 import type { Sunucu } from './sunucu'
 import type { Yol } from './yol'
 import { okunmamisSayisi } from './bildirimIslem'
-import { SimgeZil } from './simgeler'
+import { onbellek } from './onbellek'
+import { SimgeAbonman, SimgeAraba, SimgeKisi, SimgeSaat, SimgeZil } from './simgeler'
 
 /**
  * The terminal's few building blocks. Flat, ≥ 44 px targets, no animation
@@ -41,6 +42,7 @@ export function Dugme({
   return (
     <button type="button" class={sinif} disabled={mesgul || devreDisi} onClick={onBas}>
       {!mesgul && simge ? <span class="dugme-simge">{simge}</span> : null}
+      {mesgul ? <span class="dugme-don" aria-hidden="true" /> : null}
       {mesgul ? 'Bekleyin…' : metin}
     </button>
   )
@@ -99,19 +101,23 @@ export function Ekran({ baslik, children, ust }: { baslik: string; children: Com
 
 /* ---- Whole terminal (owner 28.11): parts for the Personel screens ---------- */
 
-/** Bottom tab bar, like the main app's for a Personel: Gişe, Rapor, Abonman, Profil. */
+/**
+ * Bottom tab bar, like the main app's for a Personel: Gişe, Rapor, Abonman,
+ * Profil. Owner 18.12: the main app's icons, the open tab's on a tinted pill.
+ */
 export function Sekmeler({ etkin, git }: { etkin: 'gise' | 'rapor' | 'abonman' | 'profil' | null; git: (y: Yol) => void }) {
-  const s = (ad: 'gise' | 'rapor' | 'abonman' | 'profil', metin: string) => (
+  const s = (ad: 'gise' | 'rapor' | 'abonman' | 'profil', metin: string, simge: ComponentChildren) => (
     <button type="button" class={etkin === ad ? 'sekme etkin' : 'sekme'} onClick={() => git({ ekran: ad })}>
-      {metin}
+      <span class="sekme-simge">{simge}</span>
+      <span class="sekme-ad">{metin}</span>
     </button>
   )
   return (
     <nav class="sekmeler">
-      {s('gise', 'Gişe')}
-      {s('rapor', 'Rapor')}
-      {s('abonman', 'Abonman')}
-      {s('profil', 'Profil')}
+      {s('gise', 'Gişe', <SimgeAraba />)}
+      {s('rapor', 'Rapor', <SimgeSaat />)}
+      {s('abonman', 'Abonman', <SimgeAbonman />)}
+      {s('profil', 'Profil', <SimgeKisi />)}
     </nav>
   )
 }
@@ -138,6 +144,26 @@ export function YontemSecici({ deger, sec }: { deger: OdemeYontemi | null; sec: 
 /** A white card. */
 export function Kart({ children, ton }: { children: ComponentChildren; ton?: 'uyari' | 'basari' | 'marka' }) {
   return <section class={ton ? `kart kart-${ton}` : 'kart'}>{children}</section>
+}
+
+/**
+ * Owner 18.12: grey blocks shaped like what is coming (cards, or one page
+ * block), instead of the word "Yükleniyor…", so nothing jumps when it lands.
+ */
+export function Iskelet({ adet = 3, sayfa = false }: { adet?: number; sayfa?: boolean }) {
+  const bloklar = []
+  for (let i = 0; i < adet; i++)
+    bloklar.push(
+      <div key={i} class={sayfa && i === 0 ? 'iskelet iskelet-sayfa' : 'iskelet'}>
+        <i />
+        <i />
+      </div>,
+    )
+  return (
+    <div role="status" aria-label="Yükleniyor">
+      {bloklar}
+    </div>
+  )
 }
 
 /** One label / value line. */
@@ -174,7 +200,7 @@ export function Geri({ onBas, metin = 'Geri' }: { onBas: () => void; metin?: str
 
 /** The notifications bell in the top bar (owner 15.12: Gişe, left of Devral), with the unread count. */
 export function UstZil({ s, git }: { s: Sunucu; git: (y: Yol) => void }) {
-  const sayi = useYukle(() => okunmamisSayisi(s), [], 60000)
+  const sayi = useYukle(() => okunmamisSayisi(s), [], 60000, 'zil')
   const n = sayi.veri || 0
   return (
     <button
@@ -223,15 +249,20 @@ export function useTekSefer(): [boolean, (is: () => Promise<unknown>, bitti?: ()
 }
 
 /** Loads now and again every `ms` (spec: polling, no realtime). */
-export function useYukle<T>(yukle: () => Promise<T>, bagimli: unknown[], ms = 15000) {
-  const [veri, setVeri] = useState<T | null>(null)
+export function useYukle<T>(yukle: () => Promise<T>, bagimli: unknown[], ms = 15000, anahtar?: string) {
+  // Owner 18.12: with a key, the last answer (onbellek.ts) is drawn at once
+  // and refreshed behind it. Lists and summaries only, never a fee to collect.
+  const [veri, setVeri] = useState<T | null>(() => (anahtar ? onbellek.oku<T>(anahtar) : undefined) ?? null)
   const [hata, setHata] = useState<string | null>(null)
   const sira = useRef(0)
+  const ilk = useRef(true)
   function yenile() {
     const benim = ++sira.current
+    const k = anahtar
     yukle().then(
       (v) => {
         if (benim !== sira.current) return
+        if (k) onbellek.yaz(k, v)
         setVeri(v)
         setHata(null)
       },
@@ -242,6 +273,12 @@ export function useYukle<T>(yukle: () => Promise<T>, bagimli: unknown[], ms = 15
     )
   }
   useEffect(() => {
+    // A new filter or page with a remembered answer shows it at once.
+    if (!ilk.current && anahtar) {
+      const eski = onbellek.oku<T>(anahtar)
+      if (eski !== undefined) setVeri(eski)
+    }
+    ilk.current = false
     yenile()
     if (!ms) return undefined
     const t = window.setInterval(yenile, ms)

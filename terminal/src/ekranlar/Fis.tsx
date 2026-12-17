@@ -21,7 +21,7 @@ import { formatSaat, formatTam } from '../../../src/lib/dates'
 import { ucretsizEtiket } from '../../../src/lib/ucretsiz'
 import { formatPlaka } from '../../../src/lib/plaka'
 import { ODEME_ETIKET, type GirisModu } from '../../../src/lib/types'
-import { Alan, AltBar, Bilgi, Dugme, Ekran, Hata, Onay, YontemSecici, useYukle } from '../parcalar'
+import { Alan, AltBar, Bilgi, Dugme, Ekran, Hata, Iskelet, Onay, useYukle, YontemSecici } from '../parcalar'
 import { onayAcik as onayAcikOku } from '../giseIslem'
 import { cikisFisiBas, fisVerisi, girisFisiBas, girisFisiYalin, type FisVerisi, type FisYardimcilari } from '../fisIslem'
 import { qrKodu } from '../../../src/features/fis/qrKod'
@@ -263,7 +263,7 @@ export function Fis({ s, git, biletId, tur = 'GIRIS' }: EkranOzellik & { biletId
         <Bilgi metin={uyari} />
         <Hata metin={yukHata} />
         {yukHata && <Dugme metin="Tekrar dene" onBas={yukle} ikincil />}
-        {!veri && !yukHata && <Bilgi metin="Yükleniyor…" />}
+        {!veri && !yukHata && <Iskelet adet={1} sayfa />}
 
         {veri && sec && (
           <>

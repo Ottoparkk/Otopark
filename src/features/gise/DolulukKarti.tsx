@@ -32,14 +32,14 @@ export function DolulukKarti({ ozet }: { ozet: GunlukOzet }) {
 
       <div className="mt-2.5 flex gap-7 border-t border-white/20 pt-2.5 tnum">
         <p className="flex items-center gap-2 text-body">
-          <span className="isaret-giris flex size-6 shrink-0 items-center justify-center rounded-full">
-            <IconOkAsagi size={14} />
+          <span className="isaret-giris flex size-5 shrink-0 items-center justify-center rounded-full">
+            <IconOkAsagi size={12} />
           </span>
           <span className="text-[20px] leading-6 font-bold">{ozet.giris}</span> giriş
         </p>
         <p className="flex items-center gap-2 text-body">
-          <span className="isaret-cikis flex size-6 shrink-0 items-center justify-center rounded-full">
-            <IconOkYukari size={14} />
+          <span className="isaret-cikis flex size-5 shrink-0 items-center justify-center rounded-full">
+            <IconOkYukari size={12} />
           </span>
           <span className="text-[20px] leading-6 font-bold">{ozet.cikis}</span> çıkış
         </p>

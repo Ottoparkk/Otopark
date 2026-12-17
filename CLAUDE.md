@@ -384,6 +384,22 @@ bridge is Python, in `tools/kamera-koprusu/`.
   start files in `index.html` count (≤ 100 KB gzip); each lazy chunk
   ≤ 20 KB and all lazy chunks together ≤ 35 KB. New heavy code goes behind
   `import()` (the QR reader, the QR drawer), never into the start files.
+  Speed layer (owner 18.12, "speed is the main goal"): Rapor, Sayımı düzelt
+  and the Kasa sayımı sheet load on open (`tembel.tsx`); `useYukle` takes a
+  memory key (`onbellek.ts`: lists and summaries draw their last answer at
+  once and refresh behind it, forgotten when the signed-in person changes;
+  never a fee to collect); Bilet asks everything in one round trip
+  (`biletYukle.ts`) and a Gişe card press starts that read (`biletVeri.ts`,
+  first load only) (`tests/terminalOnbellek.check.mjs`). Feel: `:active`
+  press on buttons / cards / tabs, a new page's content fades in 160 ms
+  (never on return or tab switch, `kaydirma.ts` `geri`), sheets rise,
+  `Iskelet` blocks instead of "Yükleniyor…", a spinner in busy buttons.
+  Opacity / transform only; a transform on a screen wrapper would carry its
+  fixed buttons, so screens only fade.
+  Same day (owner picks): the bottom tabs carry the main app's icons on a
+  tinted pill; Çözülmemiş kayıtlar is the main app's card (camera tile,
+  orange while open, no count badge); while Gişe loads it shows no
+  "Vardiya", no "olay yok" and no "İçeride 0"; Rapor's ‹ › are chevrons.
 - Bildirimler (owner 15.12, design "A, three tabs"): no Doluluk chip in
   Gişe's header. A bell with the unread count sits top right on the main
   screens only, the bottom tabs (owner 17.12, `src/app/anaEkranlar.ts`,

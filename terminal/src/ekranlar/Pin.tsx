@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { pinGecerli, terminalOku, terminalYaz } from '../../../src/features/terminal/terminal'
-import { Bilgi, Dugme, Ekran, Hata } from '../parcalar'
+import { Bilgi, Dugme, Ekran, Hata, Iskelet } from '../parcalar'
 import { personelListesi, pinIleGir, type TerminalPersonel } from '../oturumIslem'
 import { giseDurumunuSifirla } from '../giseDurum'
 import { ICERIDE_SAYFA } from '../../../src/features/gise/iceride'
@@ -87,7 +87,7 @@ export function Pin({ s, depo, git }: EkranOzellik) {
         {devral && <Bilgi metin="Vardiyayı devralacak kişiyi seçin." />}
         <Hata metin={listeHata} />
         {listeHata && <Dugme metin="Tekrar dene" onBas={listeAl} ikincil />}
-        {!liste && !listeHata && <Bilgi metin="Yükleniyor…" />}
+        {!liste && !listeHata && <Iskelet />}
         {liste && liste.length === 0 && <Bilgi metin="Personel yok. Yönetici, Personel ekranından PIN versin." />}
         {liste &&
           liste.map((p) => (

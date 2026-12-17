@@ -102,6 +102,11 @@ if (htmlVar) {
   esit('QR okuyucu sonradan yüklenen bir parçada', /BarcodeDetector/.test(tembelJs), true)
   esit('QR okuyucu başlangıçta yok', baslangic.some((f) => /BarcodeDetector/.test(readFileSync(f, 'utf8'))), false)
   esit(`CSS ≤ 15 KB gzip (${cssBoyut})`, cssBoyut <= 15360, true)
+  // Owner 18.12: Rapor, Sayımı düzelt and the Kasa sayımı sheet load when
+  // opened (about once a day), to make room for the speed work in the start files.
+  const baslangicJs = baslangic.map((f) => readFileSync(f, 'utf8')).join(' ')
+  for (const m of ['Düzeltmeyi gönder', 'Yönetici onaylayınca kesinleşir'])
+    esit(`başlangıçta yok, sonradan yüklenir: ${m}`, [baslangicJs.includes(m), tembelJs.includes(m)], [false, true])
 
   // Owner 29.11: no parking spots on the terminal (the main app keeps them for now).
   const butunJs = js.map((f) => readFileSync(f, 'utf8')).join(' ')

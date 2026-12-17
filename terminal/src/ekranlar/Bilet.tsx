@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
 import { formatTL, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
@@ -53,14 +53,13 @@ import {
   istanbulYerel,
   yereldenISO,
 } from '../../../src/features/gise/degistir'
-import { ODEME_ETIKET, type Bilet as BiletTipi, type OdemeYontemi, type UcretsizSebep } from '../../../src/lib/types'
-import { kartCikisUyarisi, yeniBiletNotu, type KartCikisi, type KartCikisOnizleme } from '../../../src/features/istisna/cikisSaati'
+import { ODEME_ETIKET, type OdemeYontemi, type UcretsizSebep } from '../../../src/lib/types'
+import { kartCikisUyarisi, yeniBiletNotu, type KartCikisi } from '../../../src/features/istisna/cikisSaati'
 import type { BiletKapatSonuc } from '../../../src/lib/types'
 import {
+  Alan,
   AltBar,
   AltSayfa,
-  Alan,
-  Bilgi,
   Cip,
   Dugme,
   Ekran,
@@ -68,15 +67,16 @@ import {
   Geri,
   Hata,
   Ikili,
+  Iskelet,
   Kart,
   OdemeCip,
   Onay,
   PlakaBasligi,
+  PlakaNotu,
   Satir,
-  YontemSecici,
   useTekSefer,
   useYukle,
-  PlakaNotu,
+  YontemSecici,
 } from '../parcalar'
 import * as G from '../giseIslem'
 import * as I from '../istisnaIslem'
@@ -85,60 +85,11 @@ import { yapanGoster } from '../../../src/lib/olusturan'
 import { MusteriAlanlari } from './Giris'
 import { SimgeAraba, SimgeCikis, SimgeEtiket, SimgeKasa } from '../simgeler'
 import type { EkranOzellik } from '../main'
+import { biletVerisi } from '../biletVeri'
 
 const PLAKA = { normalizePlaka, plakaGecerli }
 const DEGISTIR_ARACLARI = { normalizePlaka, plakaGecerli, parseTLToKurus, kurusToInput }
 const DUZELT_ARACLARI = { istanbulYerel, yereldenISO, parseTLToKurus } // 114
-
-interface Yuk {
-  bilet: BiletTipi
-  ucret: number | null
-  yikamaTarife: number | null
-  /** 113: Büyük oto yıkama price; null = not offered. */
-  buyukYikamaTarife: number | null
-  ticariTarife: number | null
-  vardiyam: string | null
-  fisler: { tur: 'GIRIS' | 'CIKIS'; created_at: string }[]
-  adlar: Map<string, string>
-  /** 100: the card's row (card time + fee then); null = no longer valid. */
-  kartSatir: KartCikisOnizleme | null
-  /** 114: this Personel's Çıkış düzenlemesi waiting for the Yönetici. */
-}
-
-// The extras never block the ticket: a failed name or bay lookup shows less, not nothing.
-function sessiz<T>(p: Promise<T>, yedek: T): Promise<T> {
-  return p.then(
-    (v) => v,
-    () => yedek,
-  )
-}
-
-async function yukle(s: EkranOzellik['s'], id: string, kart: KartCikisi | null): Promise<Yuk> {
-  const bilet = await G.biletAl(s, id)
-  const acik = bilet.durum === 'ACIK'
-  // 100: in the card's sheet the fee is the card's (card time), re-checked each load.
-  const kartSatir =
-    acik && kart
-      ? await I.kartCikisOnizle(s, kart.istisnaId, kart.plaka, PLAKA).then((r) =>
-          r.length === 1 && r[0] && r[0].bilet_id === id ? r[0] : null,
-        )
-      : null
-  // 114: a closed ticket's Çıkışı düzelt offers the same switches as the main
-  // app (the tarife's prices), so the prices load for it too — quietly.
-  const kapali = bilet.durum === 'KAPALI'
-  const [ucret, yikamaTarife, buyukYikamaTarife, ticariTarife, vardiyam, fisler, adlar] = await Promise.all([
-    acik ? (kart ? Promise.resolve(kartSatir ? kartSatir.ucret_kurus : null) : G.ucretOnizle(s, id)) : Promise.resolve(null),
-    acik ? G.yikamaUcreti(s) : kapali ? sessiz(G.yikamaUcreti(s), null) : Promise.resolve(null),
-    // 113: a failed lookup only hides the Büyük oto yıkama switch.
-    acik || kapali ? sessiz(G.buyukYikamaUcreti(s), null) : Promise.resolve(null),
-    // 093: a failed lookup only hides the Ticari button.
-    acik || kapali ? sessiz(G.ticariUcreti(s), null) : Promise.resolve(null),
-    acik ? Promise.resolve(null) : G.vardiyamId(s),
-    sessiz(G.fisBasimlari(s, id), []),
-    sessiz(G.adlar(s), new Map<string, string>()),
-  ])
-  return { bilet, ucret, yikamaTarife, buyukYikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir }
-}
 
 type Acik =
   | null
@@ -178,9 +129,19 @@ export function Bilet({
   /** Closes the sheet; `sonuc` = what the card's list should say. */
   kapat?: (sonuc: { plaka: string; biletId: string; metin: string } | null) => void
 }) {
-  const y = useYukle(() => yukle(s, biletId, kart), [biletId], 30000)
+  // Owner 18.12: the first load may take the read a Gişe card press started.
+  const ilkYuk = useRef(true)
+  const y = useYukle(
+    () => {
+      const ilk = ilkYuk.current
+      ilkYuk.current = false
+      return biletVerisi(s, biletId, kart, ilk)
+    },
+    [biletId],
+    30000,
+  )
   // 127: the "Yönetici onayına gider" lines only while Tahsilat onayı is on.
-  const onayAcik = useYukle(() => G.onayAcik(s), [], 600000).veri === true
+  const onayAcik = useYukle(() => G.onayAcik(s), [], 600000, 'onayAcik').veri === true
   const [acik, setAcik] = useState<Acik>(null)
   const [mesgul, calistir] = useTekSefer()
   const [hata, setHata] = useState<string | null>(null)
@@ -279,7 +240,7 @@ export function Bilet({
       'Bilet',
       <>
         <Hata metin={y.hata} />
-        {y.hata ? <Dugme metin="Tekrar dene" onBas={y.yenile} ikincil /> : <Bilgi metin="Yükleniyor…" />}
+        {y.hata ? <Dugme metin="Tekrar dene" onBas={y.yenile} ikincil /> : <Iskelet adet={3} sayfa />}
       </>,
     )
   }
