@@ -4,9 +4,13 @@ import { Button } from '../../components/ui/primitives'
 import { KimSatirlari } from '../../components/ui/KimSatirlari'
 import { IconAbonman, IconCop, IconFis, IconKasa, IconTekrar } from '../../components/ui/icons'
 import { formatTL } from '../../lib/money'
-import { formatGunSaat, formatTarih, istanbulGun } from '../../lib/dates'
+import { formatGunSaat, formatSaat, formatTarih, istanbulGun } from '../../lib/dates'
+import { sureMetni } from '../../lib/sure'
+import { buyukFoto, kucukFoto } from '../../lib/fotoYakin'
 import { ODEME_ETIKET, type OdemeYontemi } from '../../lib/types'
-import { gunBasligi, gunGruplari, type KasaSatiri } from './kasaDefteri'
+import { FotoGoruntuleyici } from '../../components/ui/FotoGoruntuleyici'
+import { useFotoUrl } from '../gise/api'
+import { gunBasligi, gunGruplari, type KasaFotolari, type KasaSatiri } from './kasaDefteri'
 
 /** The method under the amount, in its own colour (owner 10.12). */
 const YONTEM_RENK: Record<OdemeYontemi, string> = {
@@ -114,24 +118,27 @@ export function KasaDefterListesi({
         open={acik !== null}
         onOpenChange={(o) => !o && setAcik(null)}
         baslik={acik?.baslik ?? ''}
-        aciklama="İşlem ayrıntısı"
+        aciklama={acik?.tur === 'BILET' ? 'Bilet tahsilatı' : 'İşlem ayrıntısı'}
       >
         {acik && (
           <div className="space-y-4">
+            {/* Owner 17.12 ("A"): the ticket's two photos first, with times. */}
+            {acik.fotolar && <FotoCifti f={acik.fotolar} saat={acik.saatler} />}
             <div className="flex items-center gap-3">
               <SatirIkonu r={acik} />
               <Tutar r={acik} className="text-lead" />
+              {acik.yontem && (
+                <span className={`ml-auto text-body font-semibold ${YONTEM_RENK[acik.yontem]}`}>
+                  {ODEME_ETIKET[acik.yontem]}
+                </span>
+              )}
             </div>
             <dl className="space-y-2 text-body">
               <Bilgi ad="Tarih">
                 {acik.zaman ? formatGunSaat(acik.zaman) : formatTarih(acik.gun)}
               </Bilgi>
-              {acik.yontem && (
-                <Bilgi ad="Ödeme">
-                  <span className={`font-medium ${YONTEM_RENK[acik.yontem]}`}>
-                    {ODEME_ETIKET[acik.yontem]}
-                  </span>
-                </Bilgi>
+              {acik.saatler?.cikis && (
+                <Bilgi ad="İçeride">{sureMetni(acik.saatler.giris, acik.saatler.cikis)}</Bilgi>
               )}
               {/* On a collection the grey line is the person, already in the
                   who-lines below; only İade adds something. */}
@@ -162,6 +169,58 @@ export function KasaDefterListesi({
         )}
       </AltSayfa>
     </>
+  )
+}
+
+/**
+ * Giriş and Çıkış side by side (owner 17.12, design "A"), each with its time;
+ * a tap opens it full screen, like Gişe's BiletFoto. A side with no photo
+ * keeps its place with a short line, so the two never swap sides.
+ */
+function FotoCifti({ f, saat }: { f: KasaFotolari; saat: KasaSatiri['saatler'] }) {
+  const giris = useFotoUrl(f.giris_foto)
+  const cikis = useFotoUrl(f.cikis_foto)
+  const girisYakin = useFotoUrl(f.giris_yakin)
+  const cikisYakin = useFotoUrl(f.cikis_yakin)
+  const [buyuk, setBuyuk] = useState<{ url: string; etiket: string } | null>(null)
+  const kareler = [
+    { etiket: 'Giriş', path: f.giris_foto, q: giris, yakin: f.giris_yakin, yq: girisYakin, zaman: saat?.giris ?? null },
+    { etiket: 'Çıkış', path: f.cikis_foto, q: cikis, yakin: f.cikis_yakin, yq: cikisYakin, zaman: saat?.cikis ?? null },
+  ]
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      {kareler.map((k) => {
+        // A disabled query (no path) also reports pending: check the path first.
+        const bekliyor = Boolean(k.path) && (k.q.isPending || Boolean(k.yakin && k.yq.isPending))
+        const kucuk = k.path && !bekliyor ? kucukFoto(k.q.data, k.yq.data) : null
+        const tam = k.path && !bekliyor ? buyukFoto(k.q.data, k.yq.data) : null
+        return (
+          <figure key={k.etiket}>
+            {kucuk ? (
+              <button
+                type="button"
+                onClick={() => setBuyuk({ url: tam ?? kucuk, etiket: k.etiket })}
+                aria-label={`${k.etiket} fotoğrafını büyüt`}
+                className="block aspect-[4/3] w-full overflow-hidden rounded-card bg-field"
+              >
+                <img src={kucuk} alt={`${k.etiket} fotoğrafı`} className="size-full object-cover" />
+              </button>
+            ) : bekliyor ? (
+              <div className="aspect-[4/3] animate-pulse rounded-card bg-field" aria-hidden="true" />
+            ) : (
+              <div className="flex aspect-[4/3] items-center justify-center rounded-card border border-dashed border-border p-2 text-center text-label text-faint">
+                Fotoğraf yok
+              </div>
+            )}
+            <figcaption className="mt-1.5 flex justify-between gap-2 text-label">
+              <span className="font-semibold text-ink">{k.etiket}</span>
+              {k.zaman && <span className="text-faint tnum">{formatSaat(k.zaman)}</span>}
+            </figcaption>
+          </figure>
+        )
+      })}
+      <FotoGoruntuleyici url={buyuk?.url ?? null} etiket={buyuk?.etiket} onKapat={() => setBuyuk(null)} />
+    </div>
   )
 }
 

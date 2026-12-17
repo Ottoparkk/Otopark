@@ -5,6 +5,7 @@
 import { defter, sonIslemler, gunGruplari, gunBasligi } from '../src/features/finans/kasaDefteri.ts'
 import { adCoz, kaydedenSatiri, tahsilatKisileri } from '../src/lib/kimYapti.ts'
 import { istanbulGun } from '../src/lib/dates.ts'
+import { readFileSync } from 'node:fs'
 
 let gecen = 0
 let kalan = 0
@@ -27,7 +28,7 @@ const kasa = (o) => ({
 const tah = (o) => ({
   id: o.id, tur: o.tur ?? 'BILET', bilet_id: 'b', abonman_id: null, tutar_kurus: o.tutar ?? 20000,
   yontem: o.yontem ?? 'NAKIT', vardiya_id: null, iptal_of: o.iptal_of ?? null, aciklama: o.aciklama ?? null,
-  bilet: o.plaka ? { plaka: o.plaka } : null, created_by: 'u1',
+  bilet: o.plaka ? { plaka: o.plaka, ...(o.foto ?? {}) } : null, created_by: 'u1',
   created_at: o.created_at, durum: 'ONAYLANDI', onay_notu: null, onaylayan: null, onay_at: null,
 })
 
@@ -78,6 +79,25 @@ esit('başlık: yıl başında dün', gunBasligi('2025-12-31', '2026-01-01'), 'D
 esit('başlık: tarih', gunBasligi('2026-12-08', '2026-12-10'), '8 Aralık')
 esit('başlık: gelecek', gunBasligi('2026-12-15', '2026-12-10'), '15 Aralık')
 esit('başlık: başka yıl', gunBasligi('2025-03-02', '2026-12-10'), '2 Mart 2025')
+
+// Owner 17.12 (design "A"): a ticket row's detail sheet shows its Giriş /
+// Çıkış photos side by side with their times, and how long the car stayed.
+const FOTO = { giris_foto: 'g/1.jpg', cikis_foto: 'c/1.jpg', giris_yakin: 'g/1y.jpg', cikis_yakin: null }
+const SAAT = { giris_at: '2026-12-10T11:12:00Z', cikis_at: '2026-12-10T13:47:00Z' }
+const fotolu = defter([], [tah({ id: 'f', created_at: '2026-12-10T06:00:00Z', plaka: '35FOT01', foto: { ...FOTO, ...SAAT } })], adlar, araclar)[0]
+esit('bilet: foto yolları', fotolu.fotolar, FOTO)
+esit('bilet: giriş / çıkış saati', fotolu.saatler, { giris: SAAT.giris_at, cikis: SAAT.cikis_at })
+const fotosuz = defter([], [tah({ id: 'f0', created_at: '2026-12-10T06:00:00Z', plaka: '35FOT02', foto: { giris_foto: null, cikis_foto: null, ...SAAT } })], adlar, araclar)[0]
+esit('bilet: iki foto da yoksa null', fotosuz.fotolar, null)
+esit('bilet: foto yokken saatler durur', fotosuz.saatler, { giris: SAAT.giris_at, cikis: SAAT.cikis_at })
+const tekFoto = defter([], [tah({ id: 'f1', created_at: '2026-12-10T06:00:00Z', plaka: '35FOT03', foto: { giris_foto: null, cikis_foto: 'c/3.jpg' } })], adlar, araclar)[0]
+esit('bilet: tek foto', tekFoto.fotolar, { giris_foto: null, cikis_foto: 'c/3.jpg', giris_yakin: null, cikis_yakin: null })
+esit('bilet: saat yoksa null', tekFoto.saatler, null)
+esit('abonman ve kasa: foto ve saat yok', [satirlar[0].fotolar, satirlar[1].fotolar, satirlar[0].saatler, satirlar[1].saatler], [null, null, null, null])
+esit('plakasız bilet: foto yok', [plakasiz.fotolar, plakasiz.saatler], [null, null])
+const kaynak = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
+esit('sorgu foto ve saatleri getirir', /bilet:biletler\(plaka, giris_at, cikis_at, giris_foto, cikis_foto, giris_yakin, cikis_yakin\)/.test(kaynak('src/features/finans/api.ts')), true)
+esit('ayrıntı sayfası iki fotoğrafı gösterir', /<FotoCifti\b/.test(kaynak('src/features/finans/KasaSatirKarti.tsx')), true)
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

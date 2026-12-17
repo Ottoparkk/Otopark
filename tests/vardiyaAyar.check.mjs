@@ -71,17 +71,17 @@ esit('hata: eşik 72 sınırda geçer', vardiyaAyarHatasi({ ...iyi, esik: '72' }
 esit(
   'hata: eşik 3',
   vardiyaAyarHatasi({ ...iyi, esik: '3' }, ARACLAR),
-  'Vardiya kapanma eşiği 4-72 saat arasında olmalı.',
+  'Kasa kapanma süresi 4-72 saat arasında olmalı.',
 )
 esit(
   'hata: eşik 73',
   vardiyaAyarHatasi({ ...iyi, esik: '73' }, ARACLAR),
-  'Vardiya kapanma eşiği 4-72 saat arasında olmalı.',
+  'Kasa kapanma süresi 4-72 saat arasında olmalı.',
 )
 esit(
   'hata: eşik boş',
   vardiyaAyarHatasi({ ...iyi, esik: '' }, ARACLAR),
-  'Vardiya kapanma eşiği 4-72 saat arasında olmalı.',
+  'Kasa kapanma süresi 4-72 saat arasında olmalı.',
 )
 esit(
   'hata: okunamayan nakit',

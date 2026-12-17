@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useEkranDurumu } from '../../lib/useEkranDurumu'
 import { useLocation, useNavigate } from 'react-router'
 import { BrandPanel, OranCubugu, ScreenHeader } from '../../components/ui/primitives'
-import { DolulukRozeti, VardiyaUyarisi, dolulukYuzde } from './components'
+import { VardiyaUyarisi, dolulukYuzde } from './components'
 import { GirisBolumu } from './Giris'
 import { AracListesi, Tahsilat } from './Cikis'
 import { useAcikBiletler, useGunlukOzet, useKameraDurumOzet, useKameraGirisiKapali, useOnayAcik } from './api'
@@ -162,11 +162,7 @@ export default function Gise() {
   if (girisAcik) {
     return (
       <div className="flex min-h-dvh flex-col md:min-h-0">
-        <ScreenHeader
-          title="Araç Girişi"
-          back="/gise"
-          right={ozet ? <DolulukRozeti dolu={ozet.doluluk} kapasite={ozet.kapasite} /> : null}
-        />
+        <ScreenHeader title="Araç Girişi" back="/gise" />
         {/* 085: only the Yönetici — shifts reopen by themselves within a
             minute, and Personel have no Vardiya screen to fix it from. */}
         {yonetici && (
@@ -181,10 +177,9 @@ export default function Gise() {
 
   return (
     <div className="flex min-h-dvh flex-col md:min-h-0">
-      <ScreenHeader
-        title="Gişe"
-        right={ozet ? <DolulukRozeti dolu={ozet.doluluk} kapasite={ozet.kapasite} /> : null}
-      />
+      {/* Owner 15.12: no 82/50 chip up here any more — the Doluluk card
+          says it; the header's right is the notifications bell. */}
+      <ScreenHeader title="Gişe" />
 
       <div className="space-y-4 px-5">
         {yonetici && <VardiyaUyarisi />}

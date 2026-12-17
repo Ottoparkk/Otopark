@@ -1,5 +1,4 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
 import {
   Button,
   Card,
@@ -77,7 +76,6 @@ import {
 import {
   IconAraba,
   IconCikis,
-  IconIleri,
   IconKalem,
   IconKamyon,
   IconGuvenlikKamerasi,
@@ -315,23 +313,19 @@ export function BiletKart({
  * say so. Silent by construction is exactly the failure this app exists to end.
  */
 export function VardiyaUyarisi() {
-  const navigate = useNavigate()
   const { data: ozet, isPending } = useVardiyaOzetim()
   // Nothing while the answer is unknown: a warning that flashes on every load
   // and then disappears is one operators learn to ignore.
   if (isPending || ozet) return null
+  // Owner 16.12: no Kasa / Vardiya screen to send anyone to; the server
+  // opens a shift by itself within a minute (085's cron).
   return (
-    <button
-      type="button"
-      onClick={() => navigate('/vardiya/kasa')}
-      className="flex w-full items-center gap-3 rounded-card bg-warn-soft px-4 py-3 text-left"
-    >
+    <div className="flex w-full items-center gap-3 rounded-card bg-warn-soft px-4 py-3">
       <IconUyari size={20} className="shrink-0 text-warn" />
       <span className="flex-1 text-body font-medium text-warn">
-        Vardiya açık değil — tahsilat hiçbir sayıma girmez
+        Kasa açık değil — tahsilat hiçbir sayıma girmez
       </span>
-      <IconIleri size={17} className="shrink-0 text-warn" />
-    </button>
+    </div>
   )
 }
 

@@ -38,6 +38,8 @@ export interface PersonelSatiri {
   odeme_gunu: number | null
   maas_yontemi: OdemeYontemi | null
   created_at: string
+  /** 132: added with name + PIN (no email); can never be made Yönetici. */
+  pin_personeli: boolean
 }
 
 export function usePersonelListesi() {

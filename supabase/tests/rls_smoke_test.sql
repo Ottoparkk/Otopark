@@ -17741,9 +17741,8 @@ if v_n < 1 then raise exception 'FAIL 243b: bildirim alacak Yönetici yok'; end 
 
 if public.gunluk_rapor_gonder_an('2025-06-12', false, '2025-06-12 21:00+03')
    or public.gunluk_rapor_gonder_an('2025-06-12', true, '2025-06-12 20:59+03')
-   or public.gunluk_rapor_cron_an('2025-06-12 21:00+03')
    or exists (select 1 from public.notifications where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-12') then
-  raise exception 'FAIL 243c: sayımsız gün 21:00''de ya da gün bitmeden rapor gitti';
+  raise exception 'FAIL 243c: sayım beklenen gönderim sayımsız ya da gün bitmeden gitti';
 end if;
 
 perform pg_temp.kimlik(u_personel);
@@ -17781,9 +17780,6 @@ if (select count(*) from public.notifications
   raise exception 'FAIL 243g: 21:00''den sonraki sayım raporu hemen göndermedi';
 end if;
 
-if public.gunluk_rapor_cron_an('2025-06-14 21:00+03') then
-  raise exception 'FAIL 243h: sayılmamış gün 21:00''de gitti';
-end if;
 v_bool := public.gunluk_rapor_cron_an('2025-06-15 00:00+03');
 select string_agg(n.profile_id::text || ' | ' || n.baslik || ' | ' || replace(n.govde, E'\n', ' / '), ' ;; ') into v_txt
   from public.notifications n where n.tur::text = 'GUNLUK_RAPOR' and n.link = '/vardiya?gun=2025-06-14';
@@ -17825,6 +17821,136 @@ if not public.bildirim_yonetici_turu('GUNLUK_RAPOR')
 end if;
 
 raise notice 'PASS 244: günlük rapor işlevleri ve tetiği kimseye açık değil; GUNLUK_RAPOR yalnızca Yönetici türü (128)';
+
+--  PASS 245  Kasayı say: rapor_gunu'nda günün gideri yalnızca Yönetici'ye (130)
+v_gun := ((now() at time zone 'Europe/Istanbul') + interval '3 hours')::date;
+perform pg_temp.login(u_yonetici);
+v_json := public.rapor_gunu(v_gun);
+if jsonb_typeof(v_json -> 'gider' -> 'kurus') is distinct from 'number'
+   or jsonb_typeof(v_json -> 'gider' -> 'adet') is distinct from 'number' then
+  raise exception 'FAIL 245a: Yönetici''nin rapor_gunu cevabında gider yok (%)', v_json -> 'gider';
+end if;
+v_bigint := (v_json -> 'gider' ->> 'kurus')::bigint;
+v_n := (v_json -> 'gider' ->> 'adet')::integer;
+v_bigint2 := (v_json ->> 'toplam')::bigint;
+insert into public.kasa_hareketleri (tur, tutar_kurus, aciklama, tarih) values
+  ('GIDER', 25000, 'test 245 gider', v_gun),
+  ('GIDER', 100, 'test 245 gider', v_gun),
+  ('GELIR', 99900, 'test 245 gelir', v_gun),
+  ('GIDER', 70000, 'test 245 dünkü gider', v_gun - 1);
+v_json := public.rapor_gunu(v_gun);
+if (v_json -> 'gider' ->> 'kurus')::bigint is distinct from v_bigint + 25100
+   or (v_json -> 'gider' ->> 'adet')::integer is distinct from v_n + 2 then
+  raise exception 'FAIL 245b: gider yalnızca o günün GIDER satırlarını toplamalı (önce % / %, sonra %)',
+    v_bigint, v_n, v_json -> 'gider';
+end if;
+if (v_json ->> 'toplam')::bigint is distinct from v_bigint2 then
+  raise exception 'FAIL 245c: gider tahsilat toplamını değiştirmemeli (%)', v_json ->> 'toplam';
+end if;
+perform pg_temp.login(u_personel);
+v_json := public.rapor_gunu(v_gun);
+if v_json ? 'gider' or v_json::text ~ '"gider"' then
+  raise exception 'FAIL 245d: Personel gideri görüyor (%)', v_json -> 'gider';
+end if;
+
+raise notice 'PASS 245: rapor_gunu Yönetici''ye günün giderini verir (o tarihli GIDER satırları, gelir ve başka gün yok; tahsilat toplamı aynı), Personel''e vermez (130)';
+
+--  PASS 246  Günlük rapor her gün 21:00'de gider, sayılmadıysa "Kasa sayılmadı" ile; sonraki sayım ikinci rapor göndermez (131)
+perform pg_temp.logout();
+select count(*) into v_n from public.profiles p
+ where p.rol = 'YONETICI' and p.durum = 'ACTIVE'
+   and coalesce(p.notif_prefs ->> 'GUNLUK_RAPOR', 'true') <> 'false';
+if exists (select 1 from public.kasa_sayimlari where gun = '2025-06-16')
+   or exists (select 1 from public.notifications where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-16') then
+  raise exception 'FAIL 246a: 2025-06-16 boş değil, test günü seçilemez';
+end if;
+if public.gunluk_rapor_gonder_an('2025-06-16', true, '2025-06-16 20:59+03') then
+  raise exception 'FAIL 246b: rapor 21:00''den önce gitti';
+end if;
+v_bool := public.gunluk_rapor_cron_an('2025-06-16 21:00+03');
+if not v_bool
+   or (select count(*) from public.notifications
+        where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-16') <> v_n
+   or not exists (select 1 from public.notifications
+                   where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-16'
+                     and profile_id = u_yonetici and baslik = 'Günlük rapor · Pazartesi'
+                     and govde like E'💰 Ciro % ₺\n❓ Kasa sayılmadı\n%') then
+  raise exception 'FAIL 246c: sayılmamış gün 21:00''de "Kasa sayılmadı" ile her Yönetici''ye gitmedi (döndü %)', v_bool;
+end if;
+perform pg_temp.kimlik(u_personel);
+perform public.kasa_say_an('2025-06-16 21:30+03', 100000, null);
+perform pg_temp.logout();
+if public.gunluk_rapor_cron_an('2025-06-17 00:00+03')
+   or (select count(*) from public.notifications
+        where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-16') <> v_n then
+  raise exception 'FAIL 246d: 21:00 sonrası sayım ya da 00:00 ikinci rapor gönderdi';
+end if;
+if has_function_privilege('authenticated', 'public.gunluk_rapor_cron_an(timestamp with time zone)', 'execute')
+   or has_function_privilege('anon', 'public.gunluk_rapor_cron_an(timestamp with time zone)', 'execute')
+   or has_function_privilege('service_role', 'public.gunluk_rapor_cron_an(timestamp with time zone)', 'execute') then
+  raise exception 'FAIL 246e: gunluk_rapor_cron_an kimseye açık olmamalı';
+end if;
+
+raise notice 'PASS 246: günlük rapor her gün 21:00''de gider (sayılmadıysa "Kasa sayılmadı"), 21:00 sonrası sayım ve 00:00 ikinci rapor göndermez (131)';
+
+--  PASS 247  Yönetici başka bir Yönetici'nin ismini değiştiremez; isim + PIN personeli Yönetici yapılamaz (132)
+perform pg_temp.logout();
+v_id := gen_random_uuid();
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
+                        email_confirmed_at, created_at, updated_at,
+                        raw_app_meta_data, raw_user_meta_data)
+values ('00000000-0000-0000-0000-000000000000'::uuid, v_id, 'authenticated', 'authenticated',
+        'p-test247@personel.otopark.invalid', '', now(), now(), now(),
+        '{"pin_personel": true}'::jsonb, '{"ad_soyad": "Test Pin Personel"}'::jsonb);
+update public.profiles set rol = 'YONETICI', durum = 'ACTIVE' where id = u_pending;
+
+perform pg_temp.login(u_yonetici);
+begin
+  perform public.approve_signup(v_id, 'YONETICI');
+  raise exception 'FAIL 247a: isim + PIN personeli Yönetici olarak onaylandı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+perform public.approve_signup(v_id, 'PERSONEL');
+begin
+  perform public.set_role(v_id, 'YONETICI');
+  raise exception 'FAIL 247b: isim + PIN personeli Yönetici yapıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+perform public.set_role(u_personel2, 'YONETICI');
+perform public.set_role(u_personel2, 'PERSONEL');
+begin
+  perform public.personel_ad_degistir(u_pending, 'Başka Yönetici Değişti');
+  raise exception 'FAIL 247c: Yönetici başka bir Yönetici''nin ismini değiştirdi';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+end;
+perform public.personel_ad_degistir(u_yonetici, 'Test Yönetici');
+perform public.personel_ad_degistir(v_id, 'Pin Personel Yeni');
+if not exists (select 1 from public.personel_listesi() l where l.id = v_id and l.pin_personeli)
+   or not exists (select 1 from public.personel_listesi() l where l.id = u_personel2 and not l.pin_personeli) then
+  raise exception 'FAIL 247f: personel_listesi isim + PIN personelini doğru işaretlemiyor';
+end if;
+perform pg_temp.logout();
+
+if (select rol from public.profiles where id = v_id) is distinct from 'PERSONEL'
+   or (select durum from public.profiles where id = v_id) is distinct from 'ACTIVE'
+   or (select rol from public.profiles where id = u_personel2) is distinct from 'PERSONEL'
+   or exists (select 1 from public.profiles where id = u_pending and ad_soyad = 'Başka Yönetici Değişti')
+   or not exists (select 1 from public.profiles where id = v_id and ad_soyad = 'Pin Personel Yeni')
+   or not exists (select 1 from public.profiles where id = u_yonetici and ad_soyad = 'Test Yönetici') then
+  raise exception 'FAIL 247d: roller ya da isimler beklenen gibi değil';
+end if;
+if to_regprocedure('public.pin_personeli(uuid)') is null
+   or has_function_privilege('authenticated', 'public.pin_personeli(uuid)', 'execute')
+   or has_function_privilege('anon', 'public.pin_personeli(uuid)', 'execute')
+   or has_function_privilege('service_role', 'public.pin_personeli(uuid)', 'execute') then
+  raise exception 'FAIL 247e: pin_personeli yok ya da birine açık';
+end if;
+update public.profiles set rol = null, durum = 'PENDING' where id = u_pending;
+
+raise notice 'PASS 247: Yönetici başka Yönetici''nin ismini değiştiremez (kendi ve Personel''inkini değiştirir); isim + PIN personeli Yönetici olarak onaylanamaz ya da yapılamaz (132)';
 
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';

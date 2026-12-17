@@ -173,8 +173,8 @@ export default function VardiyaRaporu() {
         </div>
 
         {acik && (
-          <Button size="lg" block onClick={() => navigate('/vardiya/kasa')}>
-            Kasayı say ve kapat
+          <Button size="lg" block onClick={() => navigate('/vardiya?say=1')}>
+            Kasayı say
           </Button>
         )}
       </div>

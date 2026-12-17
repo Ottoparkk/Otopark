@@ -40,6 +40,18 @@ export type KasaSatiri = {
   planlanan: boolean
   /** 063: who collected / approved / entered it. Empty on a planned row. */
   kisiler: KimSatiri[]
+  /** Owner 17.12 ("A"): a ticket row's camera photos for the detail sheet;
+   *  null when it has none (or is not a ticket). */
+  fotolar: KasaFotolari | null
+  /** The ticket's entry and exit time (the photos' captions, "İçeride"). */
+  saatler: { giris: string; cikis: string | null } | null
+}
+
+export type KasaFotolari = {
+  giris_foto: string | null
+  cikis_foto: string | null
+  giris_yakin: string | null
+  cikis_yakin: string | null
 }
 
 export type DefterAraclari = {
@@ -56,8 +68,19 @@ export type DefterAraclari = {
   istanbulGun: (d?: Date) => string
 }
 
-/** A collection as the ledger reads it: `bilet` is the embedded plate. */
-export type DefterTahsilati = Tahsilat & { bilet?: { plaka: string } | null }
+/** A collection as the ledger reads it: `bilet` is the embedded ticket
+ *  (plate, times and photo paths; only the plate before 17.12). */
+export type DefterTahsilati = Tahsilat & {
+  bilet?: {
+    plaka: string
+    giris_at?: string | null
+    cikis_at?: string | null
+    giris_foto?: string | null
+    cikis_foto?: string | null
+    giris_yakin?: string | null
+    cikis_yakin?: string | null
+  } | null
+}
 
 /** Newest first: by day ('YYYY-MM-DD' sorts as text), then by time. */
 export function yeniOnce(a: KasaSatiri, b: KasaSatiri): number {
@@ -97,6 +120,8 @@ export function kasaSatiri(
     not: null,
     duzenli: duzenliMi,
     planlanan: false,
+    fotolar: null,
+    saatler: null,
     // Pre-063 hand-made rows recorded nobody: no line rather than a guess.
     kisiler: [a.kaydedenSatiri(a.adCoz(k.created_by, adlar), duzenliMi)].filter(
       (x): x is KimSatiri => x !== null,
@@ -115,6 +140,16 @@ export function tahsilatSatiri(
   const toplayan = a.adCoz(t.created_by, adlar)
   // An abonman collection already carries its plate as `aciklama`.
   const plaka = bilet ? (t.bilet?.plaka ?? null) : t.aciklama
+  const b = bilet ? t.bilet : null
+  const fotolar: KasaFotolari | null =
+    b && (b.giris_foto || b.cikis_foto)
+      ? {
+          giris_foto: b.giris_foto ?? null,
+          cikis_foto: b.cikis_foto ?? null,
+          giris_yakin: b.giris_yakin ?? null,
+          cikis_yakin: b.cikis_yakin ?? null,
+        }
+      : null
   return {
     id: t.id,
     kasaId: null,
@@ -129,6 +164,8 @@ export function tahsilatSatiri(
     // A collection comes from a car leaving: one-off by definition.
     duzenli: false,
     planlanan: false,
+    fotolar,
+    saatler: b?.giris_at ? { giris: b.giris_at, cikis: b.cikis_at ?? null } : null,
     kisiler: a.tahsilatKisileri({
       tutar_kurus: t.tutar_kurus,
       iptal_of: t.iptal_of,

@@ -25,7 +25,6 @@ import AccountDisabled from './features/auth/AccountDisabled'
 
 const Gise = lazy(() => import('./features/gise/Gise'))
 const BiletDetay = lazy(() => import('./features/gise/BiletDetay'))
-const Vardiya = lazy(() => import('./features/vardiya/Vardiya'))
 const Bildirimler = lazy(() => import('./features/settings/Bildirimler'))
 const Ayarlar = lazy(() => import('./features/settings/Ayarlar'))
 
@@ -46,7 +45,6 @@ const Biletler = lazy(() => import('./features/finans/Biletler'))
 // Vardiyalar.tsx (the calendar-day list) stays on disk, unrouted since the
 // 21:00 Rapor (Task 5) — a candidate for the owner to delete.
 const Rapor = lazy(() => import('./features/rapor/Rapor'))
-const KasaSayimi = lazy(() => import('./features/rapor/KasaSayimi'))
 const SayimDuzelt = lazy(() => import('./features/rapor/SayimDuzelt'))
 const VardiyaRaporu = lazy(() => import('./features/finans/VardiyaRaporu'))
 const GunRaporu = lazy(() => import('./features/finans/GunRaporu'))
@@ -181,9 +179,10 @@ export default function App() {
                 beklenen / fark — rapor_gunu enforces both. The count, the
                 day's details and shift reports below stay Yönetici-only. */}
             <Route path="/vardiya" element={<Rapor />} />
-            {/* Personel's 21:00 count and the count correction, both roles
-                (a Yönetici landing on the count is sent to /vardiya/kasa). */}
-            <Route path="/kasa-sayimi" element={<KasaSayimi />} />
+            {/* Owner 16.12: Kasayı say is a pop-up on Rapor (both roles), so
+                the old count screen only opens it there. The correction keeps
+                its own screen. */}
+            <Route path="/kasa-sayimi" element={<Navigate to="/vardiya?say=1" replace />} />
             <Route path="/kasa-sayimi/duzelt/:id" element={<SayimDuzelt />} />
 
             {/* Yönetici only. The guard mirrors RLS for UX; RLS and the RPCs
@@ -192,7 +191,10 @@ export default function App() {
               {/* 085/086: Personel no longer open or close shifts; the
                   Yönetici's "Kasayı say" is the close (and, 123, the day's
                   count). /vardiya itself is above, open to both roles. */}
-              <Route path="/vardiya/kasa" element={<Vardiya />} />
+              {/* Owner 16.12: no Kasa / Vardiya screen any more; the shift is
+                  plumbing. Old links open the Kasayı say pop-up on Rapor.
+                  Its two settings moved to Otopark ayarları. */}
+              <Route path="/vardiya/kasa" element={<Navigate to="/vardiya?say=1" replace />} />
               <Route path="/vardiya/gun/:gun" element={<GunRaporu />} />
               <Route path="/vardiya/:id" element={<VardiyaRaporu />} />
               <Route path="/yonetim" element={<Panel />} />

@@ -75,7 +75,7 @@ export function vardiyaAyarHatasi(
   }
   const esik = /^\d+$/.test(t.esik.trim()) ? Number(t.esik.trim()) : NaN
   if (!(esik >= ESIK_MIN && esik <= ESIK_MAX)) {
-    return `Vardiya kapanma eşiği ${ESIK_MIN}-${ESIK_MAX} saat arasında olmalı.`
+    return `Kasa kapanma süresi ${ESIK_MIN}-${ESIK_MAX} saat arasında olmalı.`
   }
   return null
 }

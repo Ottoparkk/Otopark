@@ -17,6 +17,8 @@ import { useRaporGunu } from './api'
 import { farkRengi } from './SayimParcalari'
 import { GunSecici } from './GunSecici'
 import type { KasaGorunumu, RaporGorunumu, RaporGunu } from './types'
+import { BildirimZili } from '../settings/BildirimZili'
+import { KasaSayimPenceresi } from './KasaSayimPenceresi'
 
 const GUN_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -47,7 +49,6 @@ export default function Rapor() {
   const { profile } = useAuth()
   const yonetici = isYonetici(profile)
   const rol = yonetici ? 'YONETICI' : 'PERSONEL'
-  const navigate = useNavigate()
   const onayAcik = useOnayAcik() // 127
   const [params, setParams] = useSearchParams()
   const [secici, setSecici] = useState(false)
@@ -93,7 +94,31 @@ export default function Rapor() {
   const g = v
     ? raporGorunumu(v, rol, now, { raporGunu, sayimGunu, takvimGunu, formatSaat }, sayimGunuSayildi, onayAcik)
     : null
-  const kasayiSay = () => navigate(yonetici ? '/vardiya/kasa' : '/kasa-sayimi')
+  // Kasayı say (owner 16.12, "A"): a pop-up over this page, never another
+  // screen. The count lands on the Istanbul calendar day (20:30–23:59 the
+  // count day; a Yönetici's close at another hour, the calendar day). Saved:
+  // the day it landed on is shown, its count row outlined for a moment.
+  const sayimGun = sg ?? takvimGunu(now)
+  const [pencere, setPencere] = useState(false)
+  const [vurgu, setVurgu] = useState<string | null>(null)
+  const kasayiSay = () => setPencere(true)
+  useEffect(() => {
+    if (params.get('say') !== '1') return
+    const p = new URLSearchParams(params)
+    p.delete('say')
+    setParams(p, { replace: true })
+    // Gişe's "Kasayı say" and old links: open it here (Personel only in the window).
+    if (yonetici || sg !== null) setPencere(true)
+  }, [params])
+  useEffect(() => {
+    if (!vurgu) return
+    const t = window.setTimeout(() => setVurgu(null), 3000)
+    return () => window.clearTimeout(t)
+  }, [vurgu])
+  const kaydedildi = () => {
+    if (sayimGun !== gun) sec(sayimGun)
+    setVurgu(sayimGun)
+  }
   // Mockup Aplus-2105: right after 21:00 today is just "0 ₺" and a sentence.
   const bos =
     v !== undefined &&
@@ -139,6 +164,8 @@ export default function Rapor() {
           >
             ›
           </button>
+          {/* Owner 15.12: the notifications bell on every screen. */}
+          <BildirimZili />
         </div>
 
         {/* ---- day track: 21:00 to 21:00, how far in */}
@@ -166,7 +193,7 @@ export default function Rapor() {
           </>
         ) : (
           <>
-            <ParaKutusu v={v} g={g} yonetici={yonetici} kasayiSay={kasayiSay} />
+            <ParaKutusu v={v} g={g} yonetici={yonetici} kasayiSay={kasayiSay} vurgu={vurgu === v.gun} />
             {g.ayrintilar && (
               <Link
                 to={`/vardiya/gun/${gun}`}
@@ -191,6 +218,13 @@ export default function Rapor() {
         bugun={bugun}
         enEski={enEski}
         onSec={sec}
+      />
+      <KasaSayimPenceresi
+        open={pencere}
+        onOpenChange={setPencere}
+        gun={sayimGun}
+        yonetici={yonetici}
+        onKaydedildi={kaydedildi}
       />
     </div>
   )
@@ -263,11 +297,14 @@ function ParaKutusu({
   g,
   yonetici,
   kasayiSay,
+  vurgu,
 }: {
   v: RaporGunu
   g: RaporGorunumu
   yonetici: boolean
   kasayiSay: () => void
+  /** Just saved: outline the count row for a moment. */
+  vurgu: boolean
 }) {
   const navigate = useNavigate()
   const dolu = g.satirlar.filter((s) => s.yuzde > 0)
@@ -339,7 +376,9 @@ function ParaKutusu({
       </div>
 
       {/* ---- cash count, at the bottom of the same box */}
-      <KasaBolumu kasa={g.kasa} gun={v.gun} sayimId={v.sayim?.id ?? null} yonetici={yonetici} kasayiSay={kasayiSay} />
+      <div className={`rounded-field transition-shadow ${vurgu ? 'ring-2 ring-accent ring-offset-4 ring-offset-surface' : ''}`}>
+        <KasaBolumu kasa={g.kasa} gun={v.gun} sayimId={v.sayim?.id ?? null} yonetici={yonetici} kasayiSay={kasayiSay} />
+      </div>
     </div>
   )
 }

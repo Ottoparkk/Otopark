@@ -171,6 +171,15 @@ export const IconZil = (p: IconProps) => (
   </Icon>
 )
 
+/** The bell struck through: this phone gets no push (Profil, owner 17.12). */
+export const IconZilKapali = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M18 8.5a6 6 0 1 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 14.5 18 8.5" />
+    <path d="M13.7 19.5a2 2 0 0 1-3.4 0" />
+    <path d="m3 3 18 18" />
+  </Icon>
+)
+
 export const IconGeri = (p: IconProps) => (
   <Icon {...p}>
     <path d="m14.5 5-7 7 7 7" />

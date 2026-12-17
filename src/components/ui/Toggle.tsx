@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 
 /** A switch with its label, sized for a thumb (the whole row is the target). */
 export function Toggle({
@@ -6,12 +6,15 @@ export function Toggle({
   onChange,
   label,
   hint,
+  ek,
   disabled = false,
 }: {
   checked: boolean
   onChange: (v: boolean) => void
   label: string
   hint?: string
+  /** Something under the hint (Profil's Doluluk limit). */
+  ek?: ReactNode
   disabled?: boolean
 }) {
   const id = useId()
@@ -22,6 +25,7 @@ export function Toggle({
           {label}
         </label>
         {hint && <p className="mt-0.5 text-label text-faint">{hint}</p>}
+        {ek}
       </div>
       <button
         id={id}

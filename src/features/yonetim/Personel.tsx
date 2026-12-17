@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ComponentType } from 'react'
 import { useNavigate } from 'react-router'
-import { Button, Card, EmptyState, Input, LoadError, ScreenHeader, Select } from '../../components/ui/primitives'
+import { Button, EmptyState, Input, LoadError, ScreenHeader, Select } from '../../components/ui/primitives'
 import { FormModal } from '../../components/ui/FormModal'
+import { AltSayfa } from '../../components/ui/AltSayfa'
+import { basHarf, eylemler, gruplar, type Eylem } from './personelEylem'
 import {
   usePersonelOlustur,
   usePersonelVardiyaSaati,
@@ -14,7 +16,6 @@ import { digitsOnly } from '../../lib/money'
 import { Spinner } from '../../components/ui/Spinner'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { RolBilgisi } from './RolBilgisi'
-import { SegmentedControl } from '../../components/ui/primitives'
 import {
   useApproveSignup,
   usePersonelAdDegistir,
@@ -25,9 +26,18 @@ import {
 } from './api'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { formatGoreceli } from '../../lib/dates'
-import { formatTL } from '../../lib/money'
 import { rpcErrorText } from '../../lib/errors'
-import { IconCop, IconKalem, IconKisi } from '../../components/ui/icons'
+import {
+  IconArti,
+  IconCop,
+  IconIleri,
+  IconKalem,
+  IconKasa,
+  IconKisi,
+  IconTekrar,
+  IconTerminal,
+  IconVardiya,
+} from '../../components/ui/icons'
 import type { Rol } from '../../lib/types'
 
 export default function Personel() {
@@ -45,6 +55,7 @@ export default function Personel() {
   const [durumHedef, setDurumHedef] = useState<PersonelSatiri | null>(null)
   const [hata, setHata] = useState<string | null>(null)
   const [rolBilgisi, setRolBilgisi] = useState(false)
+  const [secili, setSecili] = useState<PersonelSatiri | null>(null)
 
   // ---- 084: name + PIN workers for the shared terminal ------------------
   const olustur = usePersonelOlustur()
@@ -81,14 +92,8 @@ export default function Personel() {
   const saatGecerli =
     (saatBas === '' && saatBit === '') || (saatBas !== '' && saatBit !== '' && saatBas !== saatBit)
 
-  const { bekleyen, aktif, kapali } = useMemo(
-    () => ({
-      bekleyen: liste.filter((p) => p.durum === 'PENDING'),
-      aktif: liste.filter((p) => p.durum === 'ACTIVE'),
-      kapali: liste.filter((p) => p.durum === 'DISABLED'),
-    }),
-    [liste],
-  )
+  const bekleyen = useMemo(() => liste.filter((p) => p.durum === 'PENDING'), [liste])
+  const gruplu = useMemo(() => gruplar(liste), [liste])
 
   if (error) {
     return (
@@ -101,18 +106,25 @@ export default function Personel() {
 
   return (
     <div>
-      {/* Reference, not an action, so it stays quiet — but labelled, because
-          a lone icon here would be a guess about what it opens. */}
+      {/* Owner 17.12, "A's list with B's menu" (after Square / Shopify): a
+          plain list grouped by role, no buttons on the rows; tapping a person
+          opens one bottom menu. What it offers is `personelEylem.ts`. */}
       <ScreenHeader
         title="Personel"
         back="/yonetim"
         right={
           <button
             type="button"
-            onClick={() => setRolBilgisi(true)}
-            className="rounded-chip bg-field px-3 py-2 text-label font-medium text-soft active:bg-border"
+            onClick={() => {
+              setEkleAd('')
+              setEklePin('')
+              setFormHata(null)
+              setEkleAcik(true)
+            }}
+            className="flex min-h-[44px] items-center gap-1.5 rounded-chip bg-accent px-3.5 text-label font-semibold text-accent-ink active:brightness-95"
           >
-            Rol bilgisi
+            <IconArti size={16} />
+            Ekle
           </button>
         }
       />
@@ -128,121 +140,131 @@ export default function Personel() {
           <>
             {bekleyen.length > 0 && (
               <section>
-                <Baslik>Onay bekleyen ({bekleyen.length})</Baslik>
-                <div className="space-y-2">
+                <Baslik>Onay bekleyen</Baslik>
+                <div className="divide-y divide-divider rounded-card border border-border bg-surface">
                   {bekleyen.map((p) => (
-                    <Card key={p.id}>
-                      <p className="text-body font-medium text-ink">{p.ad_soyad || 'İsimsiz'}</p>
-                      <p className="mt-0.5 text-label text-faint">
-                        {formatGoreceli(p.created_at)} tarihinde kaydoldu
-                      </p>
-                      <button
-                        type="button"
+                    <div key={p.id} className="flex min-h-[64px] items-center gap-3 px-4 py-2">
+                      <Avatar ad={p.ad_soyad} rol={null} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-body font-semibold text-ink">{p.ad_soyad || 'İsimsiz'}</p>
+                        <p className="text-label text-soft">{formatGoreceli(p.created_at)}</p>
+                      </div>
+                      <Button
                         onClick={() => {
                           setSecilenRol('PERSONEL')
                           setHata(null)
                           setOnaylanan(p)
                         }}
-                        className="mt-3 min-h-[44px] w-full rounded-field bg-accent text-body font-medium text-accent-ink"
                       >
-                        Onayla ve rol ata
-                      </button>
-                    </Card>
+                        Onayla
+                      </Button>
+                    </div>
                   ))}
                 </div>
               </section>
             )}
 
-            {/* 084: workers on the shared terminal never type an email —
-                a name and a 4-digit PIN is the whole account for them. */}
-            <Button
-              variant="soft"
-              block
-              onClick={() => {
-                setEkleAd('')
-                setEklePin('')
-                setFormHata(null)
-                setEkleAcik(true)
-              }}
+            {gruplu.length === 0 && bekleyen.length === 0 ? (
+              <EmptyState icon={<IconKisi size={40} />} title="Personel yok" />
+            ) : (
+              gruplu.map((g) => (
+                <section key={g.etiket}>
+                  <Baslik>{g.etiket}</Baslik>
+                  <div className="divide-y divide-divider overflow-hidden rounded-card border border-border bg-surface">
+                    {g.kisiler.map((p) => {
+                      const s = p.rol === 'PERSONEL' && p.durum === 'ACTIVE' ? saatler.get(p.id) : undefined
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setSecili(p)}
+                          className="flex min-h-[64px] w-full items-center gap-3 px-4 py-2 text-left active:bg-field"
+                        >
+                          <Avatar ad={p.ad_soyad} rol={p.durum === 'ACTIVE' ? p.rol : null} />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-body font-semibold text-ink">
+                              {p.ad_soyad || 'İsimsiz'}
+                              {ben?.id === p.id && <span className="ml-1.5 font-normal text-soft">(siz)</span>}
+                            </p>
+                            {s && (
+                              <p className="text-label text-soft tnum">
+                                {s.bas} – {s.bit}
+                              </p>
+                            )}
+                          </div>
+                          <IconIleri size={18} className="shrink-0 text-soft" />
+                        </button>
+                      )
+                    })}
+                  </div>
+                </section>
+              ))
+            )}
+
+            <button
+              type="button"
+              onClick={() => setRolBilgisi(true)}
+              className="min-h-[44px] w-full text-center text-label font-semibold text-soft"
             >
-              Personel ekle (isim + PIN)
-            </Button>
-
-            <section>
-              <Baslik>Aktif ({aktif.length})</Baslik>
-              {aktif.length === 0 ? (
-                <EmptyState icon={<IconKisi size={40} />} title="Aktif personel yok" />
-              ) : (
-                <div className="space-y-2">
-                  {aktif.map((p) => (
-                    <KisiKart
-                      key={p.id}
-                      p={p}
-                      ben={ben?.id === p.id}
-                      onAc={() => navigate(`/yonetim/personel/${p.id}`)}
-                      onRol={() => {
-                        setSecilenRol(p.rol === 'YONETICI' ? 'PERSONEL' : 'YONETICI')
-                        setHata(null)
-                        setRolHedef(p)
-                      }}
-                      onDurum={() => {
-                        setHata(null)
-                        setDurumHedef(p)
-                      }}
-                      onAd={() => {
-                        setYeniAd(p.ad_soyad)
-                        setFormHata(null)
-                        setAdHedef(p)
-                      }}
-                      onPin={
-                        p.rol === 'PERSONEL'
-                          ? () => {
-                              setYeniPin('')
-                              setFormHata(null)
-                              setPinHedef(p)
-                            }
-                          : undefined
-                      }
-                      saat={p.rol === 'PERSONEL' ? (saatler.get(p.id) ?? null) : undefined}
-                      onSaat={
-                        p.rol === 'PERSONEL'
-                          ? () => {
-                              const mevcut = saatler.get(p.id)
-                              setSaatBas(mevcut?.bas ?? '')
-                              setSaatBit(mevcut?.bit ?? '')
-                              setFormHata(null)
-                              setSaatHedef(p)
-                            }
-                          : undefined
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {kapali.length > 0 && (
-              <section>
-                <Baslik>Silinen ({kapali.length})</Baslik>
-                <div className="space-y-2">
-                  {kapali.map((p) => (
-                    <KisiKart
-                      key={p.id}
-                      p={p}
-                      ben={ben?.id === p.id}
-                      onAc={() => navigate(`/yonetim/personel/${p.id}`)}
-                      onDurum={() => {
-                        setHata(null)
-                        setDurumHedef(p)
-                      }}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
+              Rol bilgisi
+            </button>
           </>
         )}
       </div>
+
+      {/* ---- one menu per person (owner 17.12, design "B") -------------- */}
+      <AltSayfa
+        open={secili !== null}
+        onOpenChange={(v) => !v && setSecili(null)}
+        baslik={secili?.ad_soyad || 'Personel'}
+      >
+        {secili && (
+          <div className="divide-y divide-divider">
+            {eylemler(secili, ben?.id === secili.id).map((e) => {
+              const p = secili
+              const s = saatler.get(p.id)
+              const M = MENU[e]
+              const kirmizi = e === 'SIL'
+              return (
+                <button
+                  key={e}
+                  type="button"
+                  onClick={() => {
+                    setSecili(null)
+                    setHata(null)
+                    setFormHata(null)
+                    if (e === 'ODEMELER') navigate(`/yonetim/personel/${p.id}`)
+                    else if (e === 'ISIM') {
+                      setYeniAd(p.ad_soyad)
+                      setAdHedef(p)
+                    } else if (e === 'PIN') {
+                      setYeniPin('')
+                      setPinHedef(p)
+                    } else if (e === 'SAAT') {
+                      setSaatBas(s?.bas ?? '')
+                      setSaatBit(s?.bit ?? '')
+                      setSaatHedef(p)
+                    } else if (e === 'ROL') {
+                      setSecilenRol(p.rol === 'YONETICI' ? 'PERSONEL' : 'YONETICI')
+                      setRolHedef(p)
+                    } else setDurumHedef(p)
+                  }}
+                  className={`flex min-h-[52px] w-full items-center gap-3 text-left text-body font-medium active:bg-field ${kirmizi ? 'text-danger' : 'text-ink'}`}
+                >
+                  <M.ikon size={20} className={kirmizi ? 'text-danger' : 'text-soft'} />
+                  <span className="flex-1">{M.etiket}</span>
+                  {e === 'SAAT' && (
+                    <span className="text-label text-soft tnum">{s ? `${s.bas} – ${s.bit}` : 'Yok'}</span>
+                  )}
+                  {e === 'ROL' && (
+                    <span className="text-label text-soft">{p.rol === 'YONETICI' ? 'Yönetici' : 'Personel'}</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        )}
+      </AltSayfa>
 
       {/* ---- approve ------------------------------------------------- */}
       <ConfirmDialog
@@ -476,16 +498,47 @@ function Baslik({ children }: { children: React.ReactNode }) {
   )
 }
 
+// Two separate buttons, never a merged bar (owner 15.12).
 function RolSecici({ value, onChange }: { value: Rol; onChange: (r: Rol) => void }) {
   return (
-    <SegmentedControl
-      value={value}
-      onChange={onChange}
-      options={[
-        { value: 'PERSONEL', label: 'Personel' },
-        { value: 'YONETICI', label: 'Yönetici' },
-      ]}
-    />
+    <div className="flex gap-2">
+      {(['PERSONEL', 'YONETICI'] as const).map((r) => (
+        <button
+          key={r}
+          type="button"
+          aria-pressed={value === r}
+          onClick={() => onChange(r)}
+          className={`min-h-[44px] flex-1 rounded-chip px-4 text-body font-semibold ${value === r ? 'bg-accent-soft text-accent ring-2 ring-accent ring-inset' : 'bg-field text-ink'}`}
+        >
+          {r === 'YONETICI' ? 'Yönetici' : 'Personel'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const MENU: Record<Eylem, { etiket: string; ikon: ComponentType<{ size?: number; className?: string }> }> = {
+  ODEMELER: { etiket: 'Ödemeler', ikon: IconKasa },
+  ISIM: { etiket: 'İsmi düzenle', ikon: IconKalem },
+  PIN: { etiket: 'PIN değiştir', ikon: IconTerminal },
+  SAAT: { etiket: 'Vardiya saati', ikon: IconVardiya },
+  ROL: { etiket: 'Rol değiştir', ikon: IconKisi },
+  SIL: { etiket: 'Sil', ikon: IconCop },
+  GERI_VER: { etiket: 'Erişimi geri ver', ikon: IconTekrar },
+}
+
+/** Initials in ink on the role's tint: Yönetici blue, Personel green, else
+ *  grey (ink, not the role colour: the blue was only 4.6:1 in dark mode). */
+function Avatar({ ad, rol }: { ad: string; rol: Rol | null }) {
+  const renk =
+    rol === 'YONETICI' ? 'bg-kart-soft text-ink' : rol === 'PERSONEL' ? 'bg-success-soft text-ink' : 'bg-field text-ink'
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex size-10 shrink-0 items-center justify-center rounded-full text-label font-bold ${renk}`}
+    >
+      {basHarf(ad)}
+    </span>
   )
 }
 
@@ -513,142 +566,3 @@ function SaatSecimi({
   )
 }
 
-function KisiKart({
-  p,
-  ben,
-  onRol,
-  onDurum,
-  onAc,
-  onAd,
-  onPin,
-  saat,
-  onSaat,
-}: {
-  p: PersonelSatiri
-  ben: boolean
-  onRol?: () => void
-  onDurum?: () => void
-  /** 092: correct the name. Active people only. */
-  onAd?: () => void
-  /** 084: set the worker's terminal PIN. Personel only. */
-  onPin?: () => void
-  /** 085: the worker's shift hours; null = none set, undefined = not shown. */
-  saat?: { bas: string; bit: string } | null
-  onSaat?: () => void
-  /** Opens the pay screen. Absent for people who have no pay to show. */
-  onAc?: () => void
-}) {
-  const aktif = p.durum === 'ACTIVE'
-  return (
-    <Card>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="truncate text-body font-semibold text-ink">
-            {p.ad_soyad || 'İsimsiz'}
-            {ben && <span className="ml-2 text-label font-normal text-faint">(siz)</span>}
-          </p>
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            {/* The role as a chip rather than a grey line: it is a label on a
-                person, and it reads as one. */}
-            <span className="inline-block rounded-chip bg-field px-2 py-0.5 text-micro font-medium text-soft">
-              {p.rol === 'YONETICI' ? 'Yönetici' : p.rol === 'PERSONEL' ? 'Personel' : 'Rol yok'}
-            </span>
-            {/* Under the name now (owner, 2026-11-07), so the top right is
-                free for the actions. Only when a salary is set — ₺0 for staff
-                paid another way would read as an error. */}
-            {p.maas_kurus > 0 && (
-              <span className="text-label text-soft tnum">Maaş {formatTL(p.maas_kurus)}</span>
-            )}
-            {saat !== undefined && (
-              <span className="text-label text-soft tnum">
-                {saat ? `Vardiya ${saat.bas} – ${saat.bit}` : 'Vardiya saati yok'}
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Role and status are never self-served — blocked server-side too,
-            so on your own card these would only ever produce a refusal.
-            Icons, not labelled buttons (owner): the one wide button below is
-            Ödemeler, the thing this list is opened for most. */}
-        {!ben && (onRol || onDurum) && (
-          <div className="flex shrink-0 items-center gap-1.5">
-            {onRol && (
-              <button
-                type="button"
-                onClick={onRol}
-                aria-label="Rol değiştir"
-                className="flex size-11 items-center justify-center rounded-field bg-field text-soft active:brightness-95"
-              >
-                <IconKalem size={18} />
-              </button>
-            )}
-            {onDurum &&
-              (aktif ? (
-                <button
-                  type="button"
-                  onClick={onDurum}
-                  aria-label="Sil"
-                  className="flex size-11 items-center justify-center rounded-field bg-danger-soft text-danger active:brightness-95"
-                >
-                  <IconCop size={18} />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={onDurum}
-                  className="min-h-[44px] rounded-chip bg-success-soft px-3.5 text-label font-semibold text-success active:brightness-95"
-                >
-                  Geri ver
-                </button>
-              ))}
-          </div>
-        )}
-      </div>
-
-      {/* Offered for YOURSELF too: a Yönetici who pays themselves a salary
-          still needs the screen. */}
-      {(onAc || onAd || onPin || onSaat) && (
-        <div className="mt-3 flex gap-2">
-          {onAc && (
-            <button
-              type="button"
-              onClick={onAc}
-              className="min-h-[44px] flex-1 rounded-field bg-accent-soft text-body font-medium text-accent"
-            >
-              Ödemeler
-            </button>
-          )}
-          {onAd && (
-            <button
-              type="button"
-              onClick={onAd}
-              aria-label="İsmi düzenle"
-              className="min-h-[44px] shrink-0 rounded-field bg-field px-4 text-body font-medium text-ink active:brightness-95"
-            >
-              İsim
-            </button>
-          )}
-          {onPin && (
-            <button
-              type="button"
-              onClick={onPin}
-              className="min-h-[44px] shrink-0 rounded-field bg-field px-4 text-body font-medium text-ink active:brightness-95"
-            >
-              PIN
-            </button>
-          )}
-          {onSaat && (
-            <button
-              type="button"
-              onClick={onSaat}
-              className="min-h-[44px] shrink-0 rounded-field bg-field px-4 text-body font-medium text-ink active:brightness-95"
-            >
-              Saat
-            </button>
-          )}
-        </div>
-      )}
-    </Card>
-  )
-}

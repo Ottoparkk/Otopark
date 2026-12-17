@@ -224,7 +224,8 @@ export const KAMERA_YON_ETIKET: Record<KameraYon, string> = {
 export const BILDIRIM_ETIKET: Record<BildirimTur, string> = {
   YENI_UYELIK: 'Yeni kayıt isteği',
   ABONMAN_BITIYOR: 'Abonman bitiyor',
-  VARDIYA_FARK: 'Vardiya farkı',
+  // Owner 17.12: no screen says "vardiya" any more; the shift is plumbing.
+  VARDIYA_FARK: 'Kasa eksik / fazla',
   TERK_EDILMIS: 'Terk edilmiş araç',
   DOLULUK: 'Doluluk uyarısı',
   BILET_IPTAL: 'Bilet iptali',
@@ -233,7 +234,7 @@ export const BILDIRIM_ETIKET: Record<BildirimTur, string> = {
   KAMERA: 'Kamera arızası',
   KAMERA_HAREKET: 'Kameradan giriş/çıkış',
   ISTISNA: 'Çözülmemiş kayıt',
-  VARDIYA_ACIK: 'Açık kalan vardiya',
+  VARDIYA_ACIK: 'Kasa kendiliğinden kapandı',
   ONAY_BEKLIYOR: 'Onay bekleyen tahsilat',
   PLAKA_SUPHE: 'Plaka doğru okunmamış olabilir',
   VARDIYA_KAPATMA: 'Vardiya kapatma isteği',

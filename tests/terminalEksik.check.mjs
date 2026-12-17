@@ -242,8 +242,13 @@ const form = (o = {}) => ({ plaka: '34 ab 1234', ad: ' Kemal ', tel: '0532 111 2
 // --- Bildirimler -------------------------------------------------------------------------
 {
   const s = sahte({ 'sec:notifications': [] })
-  await B.bildirimler(s)
-  esit('bildirim sorgusu', s.kayit[0][1], 'select=*&order=created_at.desc&limit=100')
+  await B.bildirimler(s, ['KAMERA_HAREKET', 'ODEME_BEKLIYOR'])
+  esit('bildirim sorgusu (15.12: sekmenin türleri)', s.kayit[0][1], 'select=*&tur=in.(KAMERA_HAREKET,ODEME_BEKLIYOR)&order=created_at.desc&limit=100')
+}
+{
+  const s = sahte({ 'sec:notifications': [{ id: 'a', tur: 'KAMERA' }] })
+  esit('açılıştaki okunmamışlar', await B.okunmamislar(s), [{ id: 'a', tur: 'KAMERA' }])
+  esit('okunmamışlar sorgusu', s.kayit[0][1], 'select=id,tur&read_at=is.null&order=created_at.desc&limit=500')
 }
 {
   const s = sahte({ 'sec:notifications': [{ id: 1 }, { id: 2 }] })

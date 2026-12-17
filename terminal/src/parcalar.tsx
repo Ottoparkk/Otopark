@@ -6,6 +6,8 @@ import { formatPlaka, plakaGecerli, plakaUyarisi } from '../../src/lib/plaka'
 import type { OdemeYontemi } from '../../src/lib/types'
 import type { Sunucu } from './sunucu'
 import type { Yol } from './yol'
+import { okunmamisSayisi } from './bildirimIslem'
+import { SimgeZil } from './simgeler'
 
 /**
  * The terminal's few building blocks. Flat, ≥ 44 px targets, no animation
@@ -166,6 +168,23 @@ export function Geri({ onBas, metin = 'Geri' }: { onBas: () => void; metin?: str
   return (
     <button type="button" class="ust-dugme" onClick={onBas}>
       {metin}
+    </button>
+  )
+}
+
+/** The notifications bell in the top bar (owner 15.12: Gişe, left of Devral), with the unread count. */
+export function UstZil({ s, git }: { s: Sunucu; git: (y: Yol) => void }) {
+  const sayi = useYukle(() => okunmamisSayisi(s), [], 60000)
+  const n = sayi.veri || 0
+  return (
+    <button
+      type="button"
+      class="ust-zil"
+      aria-label={n > 0 ? `Bildirimler, ${n} okunmamış` : 'Bildirimler'}
+      onClick={() => git({ ekran: 'bildirimler' } as Yol)}
+    >
+      <SimgeZil boyut={24} />
+      {n > 0 && <span class="ust-zil-sayi">{n > 99 ? '99+' : n}</span>}
     </button>
   )
 }

@@ -475,8 +475,9 @@ export function useOnayliTahsilatlar(bas: string, bit: string, enabled = true) {
     queryFn: async (): Promise<DefterTahsilati[]> => {
       const { data, error } = await supabase
         .from('tahsilatlar')
-        // The ticket's plate is the row's title in the ledger (owner 10.12).
-        .select('*, bilet:biletler(plaka)')
+        // The ticket's plate is the row's title in the ledger (owner 10.12);
+        // its times and photos fill the detail sheet (owner 17.12, "A").
+        .select('*, bilet:biletler(plaka, giris_at, cikis_at, giris_foto, cikis_foto, giris_yakin, cikis_yakin)')
         .eq('durum', 'ONAYLANDI')
         .gte('created_at', `${bas}T00:00:00+03:00`)
         .lt('created_at', `${gunEkle(1, bit)}T00:00:00+03:00`)

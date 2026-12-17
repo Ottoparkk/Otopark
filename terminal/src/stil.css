@@ -11,8 +11,8 @@
   --field: #e4e9f1;
   --border: #dbe1ea;
   --ink: #14161a;
-  --soft: #474d56;
-  --faint: #5f666f;
+  --soft: #2b3038;
+  --faint: #3f444c;
   --accent: #0b5a6e;
   --accent-soft: #cfe9fa;
   --success: #0f7050;
@@ -42,8 +42,8 @@
   --field: #21242b;
   --border: #2c3037;
   --ink: #ecedef;
-  --soft: #a7adb6;
-  --faint: #8a919b;
+  --soft: #ccd1d8;
+  --faint: #b4bac2;
   --accent: #5ecfe8;
   --accent-ink: #0f1013;
   --accent-soft: #09293d;
@@ -131,6 +131,42 @@ body {
 }
 .icerik {
   padding: 16px;
+}
+/* 15.12 (owner): the bell left of Devral. */
+.ust-sag {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+}
+.ust-zil {
+  position: relative;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  width: 48px;
+  min-height: 44px;
+  border: 1px solid var(--on-brand);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--on-brand);
+}
+.ust-zil-sayi {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 20px;
+  padding: 0 5px;
+  border-radius: 10px;
+  background: var(--danger);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
 }
 
 /* ---- buttons ----------------------------------------------------------- */
@@ -1535,33 +1571,161 @@ textarea.alan-girdi {
   font-weight: 700;
 }
 .bildirim {
-  display: block;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
   width: 100%;
+  margin: 0 0 8px;
+  padding: 12px;
   color: var(--ink);
   font: inherit;
   text-align: left;
 }
-.bildirim.okundu {
-  opacity: 0.7;
+/* 15.12 (owner, design A): icon tile, plate-first title, time right. */
+.bildirim-simge {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin: 0 12px 0 0;
+  border-radius: 10px;
+}
+.bildirim-ic {
+  display: block;
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+}
+.bildirim-ust {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: baseline;
+  align-items: baseline;
 }
 .okunmadi-nokta {
-  width: 8px;
-  height: 8px;
-  margin: 6px 0 0 10px;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  margin: 8px 0 0 10px;
   border-radius: 50%;
   background: var(--accent);
 }
 .bildirim-baslik {
   display: block;
-  margin-top: 8px;
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
   font-weight: 600;
+  line-height: 1.35;
+}
+.bildirim.okundu .bildirim-baslik {
+  font-weight: 500;
+  color: var(--soft);
+}
+.bildirim-saat {
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  margin-left: 8px;
+  color: var(--faint);
+  font-size: 13px;
 }
 .bildirim-govde {
   display: block;
   margin-top: 2px;
   color: var(--soft);
+  font-size: 15px;
+  line-height: 1.4;
   /* 128: Günlük rapor satır satır gelir. */
   white-space: pre-line;
+}
+.bildirim-gun {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin: 12px 0 8px;
+  color: var(--faint);
+  font-size: 14px;
+  font-weight: 600;
+}
+/* Tümü grouped by filter (owner 15.12, "B"). */
+.bildirim-grup-simge {
+  display: -webkit-flex;
+  display: flex;
+  margin-right: 8px;
+}
+.bildirim-grup-sayi {
+  margin-left: auto;
+  font-weight: 500;
+}
+.bolum-sekmeler {
+  display: -webkit-flex;
+  display: flex;
+  margin: 0 -4px;
+}
+.bolum-sekme {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-flex: 1;
+  flex: 1;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  min-height: 44px;
+  margin: 0 4px;
+  padding: 0 6px;
+  /* Owner 15.12: separate buttons like Gişe's İçeride / Çıkanlar (.cip), not a merged bar. */
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+.bolum-sekme.secili {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.bolum-sekme.secili .bolum-sayi {
+  background: var(--accent-ink);
+  color: var(--accent);
+}
+.bolum-sayi {
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.bildirim-filtre {
+  margin: 12px -16px 4px;
+  padding: 0 16px;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.bildirim-filtre .cip {
+  display: inline-block;
+}
+.bildirim-filtre .cip.secili {
+  border-color: var(--accent-soft);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
 }
 .form-baslik {
   margin: 16px 0 10px;
@@ -1937,36 +2101,54 @@ textarea.alan-girdi {
   font-size: 13px;
   text-align: center;
 }
-.sayim-bitti {
-  padding-top: 72px;
+/* Kasayı say sheet (owner 16.12, "A"; the main app's FormModal): surface
+   sheet, the tahsilat card a flat well on it, ✕ top right. */
+.sayim-pencere {
+  padding: 16px 16px 20px;
+  background: var(--surface);
 }
-.sayim-tik {
-  display: -webkit-flex;
-  display: flex;
-  -webkit-align-items: center;
-  align-items: center;
-  -webkit-justify-content: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: var(--success-soft);
-  color: var(--success);
+.sayim-pencere .alt-sayfa-ust {
+  -webkit-align-items: flex-start;
+  align-items: flex-start;
+  margin-bottom: 12px;
 }
-.sayim-bitti-baslik {
-  margin: 20px 0 8px;
-  font-size: 26px;
-  font-weight: 700;
+.sayim-pencere-gun {
+  margin: 2px 0 0;
+  color: var(--faint);
+  font-size: 14px;
 }
-.sayim-bitti-tutar {
-  margin: 0 0 12px;
-  color: var(--soft);
-  font-size: 18px;
+.sayim-pencere-kapat {
+  width: 44px;
+  height: 44px;
+  margin: -8px -10px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--faint);
+  font: inherit;
+  font-size: 20px;
 }
-.sayim-don {
-  margin-top: 28px;
-  min-height: 52px;
-  color: var(--accent);
+.sayim-pencere .tahsilat-kart {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 0;
+  background: var(--bg);
+}
+.sayim-pencere .tahsilat-kart .tk-buyuk {
+  font-size: 28px;
+}
+.sayim-pencere .dugme {
+  margin-bottom: 8px;
+}
+/* After a save the count row is outlined for a moment (Rapor). */
+.rapor-kasa-vurgu {
+  border-radius: 8px;
+  -webkit-transition: box-shadow 0.3s;
+  transition: box-shadow 0.3s;
+}
+.rapor-kasa-vurgu.acik {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
 }
 
 /* ---- Rapor (owner 06.12; the main app's Personel Rapor) -----------------
@@ -2424,3 +2606,73 @@ textarea.alan-girdi {
   color: var(--soft);
   font-variant-numeric: tabular-nums;
 }
+
+/* ---- Kasayı say: tahsilat kartı (the main app's TahsilatKarti; no grid on Chrome 56) */
+.tahsilat-kart {
+  padding: 16px;
+}
+.tahsilat-kart p {
+  margin: 0;
+}
+.tahsilat-kart .tk-et {
+  color: var(--faint);
+}
+.tahsilat-kart .tk-buyuk {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.tahsilat-kart .tk-alt {
+  margin-top: 2px;
+  color: var(--faint);
+  font-size: 13px;
+}
+.tahsilat-kart .tk-iki {
+  margin-top: 8px;
+  font-size: 15px;
+}
+.tk-parca {
+  display: inline-block;
+  margin-right: 20px;
+}
+.tk-soluk {
+  color: var(--faint);
+}
+.tahsilat-kart b {
+  font-variant-numeric: tabular-nums;
+}
+.tk-gider {
+  color: var(--danger);
+}
+.tk-uc {
+  display: -webkit-flex;
+  display: flex;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.tahsilat-kart .tk-yontem {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
+  color: var(--faint);
+  font-size: 13px;
+}
+.tk-yontem b {
+  display: block;
+  margin-top: 2px;
+  font-size: 16px;
+}
+.tk-nakit {
+  color: var(--nakit);
+}
+.tk-kart {
+  color: var(--kart);
+}
+.tk-havale {
+  color: var(--havale);
+}
+/* -- son: tahsilat-kart */

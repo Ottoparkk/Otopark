@@ -8,6 +8,7 @@
 // terminal's Bildirimler (TON) and Ayarlar (TERCIH_TURLERI lists). The .tsx
 // files cannot be imported by Node, so their object keys are read from the text.
 import { readFileSync, readdirSync } from 'node:fs'
+import { ayarBolumleri } from '../src/features/settings/bildirimAyar.ts'
 
 let gecen = 0
 let kalan = 0
@@ -87,9 +88,10 @@ for (const m of types.matchAll(/^\s*(KASA_SAYIM(?:_KARAR)?):\s*'([^']*)'/gm)) {
 }
 
 // The switches: the Yönetici mutes the count requests, Personel the decisions.
-const ayarlar = oku('src/features/settings/Ayarlar.tsx')
-esit('Yönetici anahtarı KASA_SAYIM', liste(ayarlar, 'TERCIH_TURLERI').has('KASA_SAYIM'), true)
-esit('Personel anahtarı KASA_SAYIM_KARAR', liste(ayarlar, 'PERSONEL_TERCIH_TURLERI').has('KASA_SAYIM_KARAR'), true)
+// (Since 17.12 the lists live in bildirimAyar.ts.)
+const profilAnahtari = (yon) => new Set(ayarBolumleri(yon, true).flatMap((b) => b.satirlar.map((s) => s.tur)))
+esit('Yönetici anahtarı KASA_SAYIM', profilAnahtari(true).has('KASA_SAYIM'), true)
+esit('Personel anahtarı KASA_SAYIM_KARAR', profilAnahtari(false).has('KASA_SAYIM_KARAR'), true)
 
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 process.exit(kalan === 0 ? 0 : 1)

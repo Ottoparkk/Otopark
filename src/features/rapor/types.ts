@@ -35,6 +35,8 @@ export interface RaporGunu {
   /** null = no comparison (Personel: the compared day is older than their 7 days). */
   onceki_toplam: number | null
   onay?: { adet: number; tutar: number }
+  /** Yönetici only (130): the day's GIDER rows in the Kasa ledger. */
+  gider?: RaporToplam
   sayim: RaporSayim | null
 }
 

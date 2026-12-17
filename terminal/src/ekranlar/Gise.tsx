@@ -19,7 +19,7 @@ import { fisAdaylari } from '../../../src/features/fis/fisIste'
 import { girisKapaliSeridi } from '../../../src/features/gise/kameraSeridi'
 import { ODEME_DURUM_ETIKET, ODEME_ETIKET, type AcikBilet, type Kaynak } from '../../../src/lib/types'
 import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeQr, SimgeUyari, SimgeYikama } from '../simgeler'
-import { Bilgi, Ekran, Geri, Hata, Kart, Rozet, misafirRozeti, useYukle } from '../parcalar'
+import { Bilgi, Ekran, Geri, Hata, Kart, Rozet, UstZil, misafirRozeti, useYukle } from '../parcalar'
 import { benKimim, type Ben } from '../oturumIslem'
 import { giseDurumu, giseDurumunuSifirla, type GiseDonem, type GiseFiltre } from '../giseDurum'
 import {
@@ -202,7 +202,13 @@ export function Gise({ s, git }: EkranOzellik) {
     <Ekran
       baslik="Gişe"
       // Owner 29.11: no occupancy badge in the top bar; the Doluluk card says it.
-      ust={<Geri metin="Devral" onBas={() => git({ ekran: 'pin' })} />}
+      // Owner 15.12: the notifications bell sits left of Devral.
+      ust={
+        <span class="ust-sag">
+          <UstZil s={s} git={git} />
+          <Geri metin="Devral" onBas={() => git({ ekran: 'pin' })} />
+        </span>
+      }
     >
       <p class="serit">{ben ? `Vardiyada: ${ben.ad_soyad}` : 'Vardiya'}</p>
       <Hata metin={benHata} />

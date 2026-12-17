@@ -3,12 +3,18 @@
  * app's bell (src/features/bildirim). RLS shows each person their own.
  * Type-only imports (tests/terminalEksik.check.mjs).
  */
-import type { Bildirim } from '../../src/lib/types'
+import type { Bildirim, BildirimTur } from '../../src/lib/types'
 import type { Sunucu } from './sunucu'
 import type { Yol } from './yol'
 
-export function bildirimler(s: Sunucu): Promise<Bildirim[]> {
-  return s.sec<Bildirim>('notifications', 'select=*&order=created_at.desc&limit=100')
+/** One tab or filter (owner 15.12), like the main app's useBildirimler. */
+export function bildirimler(s: Sunucu, turler: BildirimTur[]): Promise<Bildirim[]> {
+  return s.sec<Bildirim>('notifications', `select=*&tur=in.(${turler.join(',')})&order=created_at.desc&limit=100`)
+}
+
+/** The unread rows as the screen opens: tab counts and dots (main app: useOkunmamislar). */
+export function okunmamislar(s: Sunucu): Promise<{ id: string; tur: BildirimTur }[]> {
+  return s.sec<{ id: string; tur: BildirimTur }>('notifications', 'select=id,tur&read_at=is.null&order=created_at.desc&limit=500')
 }
 
 export async function okunmamisSayisi(s: Sunucu): Promise<number> {

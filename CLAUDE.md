@@ -43,6 +43,14 @@ bridge is Python, in `tools/kamera-koprusu/`.
   closed ticket (collect, free exit, "Araç çıkmadı") stays own shift only.
 - New signups are `PENDING` with `rol = NULL` and see zero rows — keep that
   case tested.
+- Personel yetkileri (132, owner 17.12): a Yönetici renames only themself
+  and Personel, never another Yönetici (`personel_ad_degistir`); a name +
+  PIN worker (`app_metadata.pin_personel`, `pin_personeli`) can never be
+  made Yönetici (`set_role`, `approve_signup`). PASS 247. The screen
+  (owner "A's list with B's menu"): rows grouped Yönetici / Personel /
+  Silinen with initials, no buttons on rows; a tap opens one bottom menu
+  whose actions come from `personelEylem.ts` (`tests/personelEylem.check.mjs`);
+  `personel_listesi.pin_personeli` hides Rol değiştir.
 - Fiş QR (125, owner 10.12): every Giriş fişi print gets a fresh code
   (`giris_fisi_qr`, table `bilet_qr`, one row per ticket, so a reprint
   kills the old code); the QR is plain text `OT1:` + 32 hex, never a URL,
@@ -91,7 +99,8 @@ bridge is Python, in `tools/kamera-koprusu/`.
   Not this switch: Sorunlu olaylar › Onaylar (iptal, Misafir, kasa sayımı)
   and account approval.
 - Finans (owner 10.12): the Net header is a plain card (owner 11.12 "C3"):
-  Net, then Gelir / Gider in one row (gider red), then Nakit / Kredi Kartı /
+  Net, then Gelir / Gider in one row, each on a grey box
+  (owner 17.12; gider red), then Nakit / Kredi Kartı /
   Havale as three columns; no % chip, no sparkline. No Kasa or Bilet card; under the chips (Tümü,
   Bugün, 7 gün, calendar — no 30 gün, shared with Kasa as one remembered
   period) the Kasa ledger's last 5 rows (`kasaDefteri.ts`,
@@ -101,7 +110,11 @@ bridge is Python, in `tools/kamera-koprusu/`.
   its net; plate (or description) as title, person / category below, the
   amount with the method under it in its colour (`text-nakit/kart/havale`);
   an expense is ink, not red. A row opens a detail sheet; Sil (hand-made
-  entries only) lives there. Kasa's Düzenli is a tab (Tüm işlemler / Düzenli).
+  entries only) lives there. A ticket row's sheet (owner 17.12, design "A")
+  starts with Giriş / Çıkış photos side by side with their times (tap =
+  full screen; a missing one says "Fotoğraf yok", none = no photo row),
+  then the amount with its method and İçeride (`FotoCifti`, the ledger
+  query embeds the ticket's times and photo paths). Kasa's Düzenli is a tab (Tüm işlemler / Düzenli).
   The smoke test turns it on at the start; PASS 239–241 test it.
 - Otopark ücreti switch (108, owner 02.12): on Normal and Sabit ücretli
   open tickets only, and off only while an oto yıkama is on (then only the
@@ -255,7 +268,10 @@ bridge is Python, in `tools/kamera-koprusu/`.
     saved (main app and terminal). The count waits (BEKLIYOR) for the
     Yönetici in Sorunlu olaylar › Onaylar › Kasa sayımı.
   - The Yönetici's Kasayı say stays `vardiya_kapat` (close + count); between
-    20:30 and 23:59 it also writes the day's count, approved.
+    20:30 and 23:59 it also writes the day's count, approved. The shift is
+    plumbing only (owner 16.12): no Kasa / Vardiya screen, no "Kasada
+    bırakılan" (the next shift opens with Açılış nakdi); Açılış nakdi and
+    Kasa kapanma süresi live in Otopark ayarları › Kasa.
   - The pen corrects a count afterwards (`kasa_sayim_duzelt`): only the
     counted amount changes; Personel's waits for approval, the Yönetici's
     applies at once; the old amount stays in history. Reddet on a count
@@ -263,6 +279,20 @@ bridge is Python, in `tools/kamera-koprusu/`.
   - The terminal's amount field (`tutarKurus`, `sayimIslem.ts`) reads "7.350"
     as 7.350 ₺ (a dot before exactly three digits groups thousands); the main
     app's `parseTLToKurus` refuses it. Known difference, left as is.
+  - Kasayı say is a pop-up (owner 16.12, "A"), never a screen: a sheet over
+    that day's Rapor (`KasaSayimPenceresi`, both roles; terminal the same,
+    Personel only). Saved: it closes, Rapor shows the count day and outlines
+    its "Kasa sayımı, 21:00" row for 3 s. Gişe's card, `/kasa-sayimi`,
+    `/vardiya/kasa` and the terminal's `#/kasaSayimi` all open it
+    (`/vardiya?say=1`). The Yönetici sees "Olması gereken nakit" and a live
+    eksik / fazla under the field (`farkCumlesi`); Personel never does
+    (`tests/kasaSayimPenceresi.check.mjs`).
+  - Tahsilat kartı (130, owner 16.12, design "A"): at the top of the pop-up,
+    the day's tahsilat (`rapor_gunu`: total, Nakit / Kart / Havale), shaped
+    like Finans's Net card. With a gider that day the Yönetici sees Net big,
+    Tahsilat / Gider under it; `rapor_gunu.gider` (Kasa ledger GIDER rows dated that day) goes to
+    the Yönetici only (`tahsilatKarti.ts`, PASS 245). Personel now sees the
+    day's nakit while counting, never "olması gereken" or the difference.
 - Günlük rapor (128, owner 12.12): one push a day to every Yönetici
   (`GUNLUK_RAPOR`, link `/vardiya?gun=D`, Ayarlar switch). Layout (129,
   owner 12.12 after seeing it on the phone): title `Günlük rapor · Perşembe`
@@ -271,10 +301,11 @@ bridge is Python, in `tools/kamera-koprusu/`.
   (…)` / `❓ Kasa sayılmadı`, `💵 Nakit · Kart · Havale` (0 left out), a
   `──────────` divider, `🚗 N giriş · N çıkış · N içeride`, `⚠️ N ücretsiz ·
   N ödemesiz · N iptal` (0 left out). No comparison with another day
-  (owner). Text is built in SQL (`gunluk_rapor_bicim`, PASS 242). Sent when
-  the day's count is saved after 21:00, else at 21:00 if counted, else 00:00
-  with "Kasa sayılmadı" (`otopark-gunluk-rapor`, `0 18,21 * * *` UTC); once
-  a day, a later correction does not resend. Not `notify_yonetici` (it skips
+  (owner). Text is built in SQL (`gunluk_rapor_bicim`, PASS 242). Sent every
+  day at 21:00 (131, owner 17.12), with "Kasa sayılmadı" if nobody has
+  counted yet; once a day, so a later count or correction does not resend
+  (`otopark-gunluk-rapor`, `0 18,21 * * *` UTC; the 00:00 run and the count
+  trigger only send if 21:00 was missed, PASS 246). Not `notify_yonetici` (it skips
   the caller, so a Yönetici counting would not get it). `send-push` sends
   TTL 6 h, Urgency high, a Topic per type and a Declarative Web Push copy
   (`_shared/push.ts`, `tests/push.check.mjs`) for iPhones.
@@ -333,6 +364,37 @@ bridge is Python, in `tools/kamera-koprusu/`.
   start files in `index.html` count (≤ 100 KB gzip); each lazy chunk
   ≤ 20 KB and all lazy chunks together ≤ 35 KB. New heavy code goes behind
   `import()` (the QR reader, the QR drawer), never into the start files.
+- Bildirimler (owner 15.12, design "A, three tabs"): no Doluluk chip in
+  Gişe's header. A bell with the unread count sits top right on every
+  main-app screen (`ScreenHeader` `zil`, off only on Bildirimler; Rapor has
+  its own header, so it draws `BildirimZili` itself; hidden on desktop,
+  where the top bar has one). Terminal: a bell left of Devral (`UstZil`).
+  The screen has three tabs, Kamera / Personel / Diğer (separate buttons,
+  never a merged bar), each with filters. Tümü groups the list under the
+  filter names (owner "B", `tumuGruplari`; Kamera: Ödeme bekliyor,
+  Çözülmemiş, Arıza, Giriş / çıkış, Günlük özet), with "Dün 20:07" on
+  older cards; a single filter shows day headers.
+  One rule, `src/features/settings/bolumler.ts`: every type in exactly one
+  filter, `kartMetni` puts the plate first and formats amounts. Each tab
+  is its own query (`tur=in.(…)`), so camera traffic never pushes Personel
+  rows out of the 100 limit. Counts and dots come from the unread rows read
+  as the screen opens, before it marks everything read
+  (`tests/bildirimBolum.check.mjs`). The terminal screen is a lazy chunk
+  (`bildirimTembel.tsx`) for the size budget.
+  Profil's switches (owner 17.12, design "A", no list / phone split): the
+  same three sections as cards (Kamera blue, Personel amber, Diğer green),
+  each with its own switch, "Tüm bildirimler" above (one merged card was
+  tried and undone); no "Bildirimler" card (Anlık bildirim, Gelen
+  bildirimler) on Profil any more (owner 17.12); this phone's push is a
+  status row with one button, not a switch (design "A": Açık + Kapat, or
+  yellow Kapalı + Aç) above "Tüm bildirimler"; a row is only its name
+  and switch, no description or count under it (owner 17.12: "too much
+  text"); rows that wait for someone come first; the Doluluk limit is a
+  "%90 ›" chip on its row.
+  A switch off means the row is never written. One list,
+  `src/features/settings/bildirimAyar.ts` (no SURE_ASIMI; Personel also
+  gets Bilet iptali / Misafir kararı and Değişiklik geri alındı);
+  `tests/bildirimAyar.check.mjs`.
 
 **Working style.**
 - Keep it simple (SOLID / DRY / KISS / YAGNI). Small, reviewable changes.

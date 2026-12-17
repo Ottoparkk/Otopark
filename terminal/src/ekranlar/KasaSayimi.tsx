@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { formatTL } from '../../../src/lib/money'
-import { formatSaat } from '../../../src/lib/dates'
 import { gunBasligi } from '../../../src/features/rapor/takvim'
-import { Dugme, Ekran, Geri, Hata, Kart, useTekSefer, useYukle } from '../parcalar'
-import { SimgeTik } from '../simgeler'
-import { canliSayim, giseKartiGorunur, kasaSay, raporGunuAl, sayimGirdisi, sayimGunu, type RaporGunuOzeti } from '../sayimIslem'
+import { tahsilatKarti, type TahsilatKarti } from '../../../src/features/rapor/tahsilatKarti'
+import { Dugme, Hata, Kart, useTekSefer, useYukle } from '../parcalar'
+import { canliSayim, giseKartiGorunur, kasaSay, raporGunuAl, sayimGirdisi, sayimGunu } from '../sayimIslem'
 import type { Sunucu } from '../sunucu'
 import type { EkranOzellik } from '../main'
 
@@ -41,81 +40,37 @@ export function SayimKarti({ s, git }: Pick<EkranOzellik, 's' | 'git'>) {
   )
 }
 
-interface Okuma {
-  v: RaporGunuOzeti
-  /** When the read began: later than the save means it saw the save. */
-  basla: number
-}
-
-function okuma(s: Sunucu, gun: string): Promise<Okuma> {
-  const basla = Date.now()
-  return raporGunuAl(s, gun).then((v) => ({ v, basla }))
-}
-
 /**
- * Personel's 21:00 till count (the main app's KasaSayimi, Personel side;
- * blind: no expected amount, no difference). Open 20:30–23:59 Istanbul, the
- * server refuses outside. A correction is made from Rapor's pen (Rapor.tsx).
+ * Kasayı say as a sheet over Rapor's day page (owner 16.12, "A"; the main
+ * app's KasaSayimPenceresi, Personel side: blind, no expected amount, no
+ * difference). Saved: the sheet closes and Rapor shows the count at the
+ * bottom of that day. The server refuses outside 20:30–23:59.
  */
-export function KasaSayimi({ s, git }: EkranOzellik) {
-  const simdi = useSimdi(30000)
-  const gun = sayimGunu(simdi)
-  const rapor = useYukle(() => (gun ? okuma(s, gun) : Promise.resolve(null)), [gun], 0)
+export function KasaSayimPenceresi({
+  s,
+  gun,
+  kapat,
+  kaydedildi,
+  yenile,
+}: {
+  s: Sunucu
+  /** The count day (sayimGunu). */
+  gun: string
+  kapat: () => void
+  kaydedildi: () => void
+  /** After an error: the save may have gone through before a timeout. */
+  yenile: () => void
+}) {
+  const rapor = useYukle(() => raporGunuAl(s, gun), [gun], 0)
   const [tutar, setTutar] = useState('')
   const [not, setNot] = useState('')
   const [hata, setHata] = useState<string | null>(null)
-  // What this screen just saved; a later visit reads the same from the server.
-  const [yerel, setYerel] = useState<{ kurus: number; saat: string; at: number } | null>(null)
   const [mesgul, calistir] = useTekSefer()
   const odak = useRef<HTMLInputElement>(null)
 
-  const o = rapor.veri
-  // A rejected count is not live on the server (rapor_gunu leaves it out). The
-  // local copy only stands in until the server has been read after the save;
-  // from then on the server wins, so a rejection lets Personel count again.
-  const sunucu = o ? canliSayim(o.v.sayim) : null
-  const yerelGecerli = yerel !== null && (o === null || o.basla < yerel.at)
-  const kayit =
-    yerel && yerelGecerli
-      ? { kurus: yerel.kurus, saat: yerel.saat, bekliyor: true }
-      : sunucu && { kurus: sunucu.kurus, saat: formatSaat(sunucu.saat), bekliyor: sunucu.bekliyor }
-
   useEffect(() => {
-    if (odak.current && !kayit && o) odak.current.focus()
-  }, [!!o, !!kayit])
-
-  if (kayit) {
-    return (
-      <div class="ekran">
-        <main class="icerik sayim-bitti">
-          <span class="sayim-tik">
-            <SimgeTik boyut={32} />
-          </span>
-          <h1 class="sayim-bitti-baslik">Sayım kaydedildi</h1>
-          <p class="sayim-bitti-tutar">
-            {formatTL(kayit.kurus)}, {kayit.saat}.
-          </p>
-          {kayit.bekliyor && (
-            <p>
-              <span class="cip-durum ton-uyari">Onay bekliyor</span>
-            </p>
-          )}
-          <button type="button" class="dugme dugme-ikincil sayim-don" onClick={() => git({ ekran: 'gise' })}>
-            Gişe'ye dön
-          </button>
-        </main>
-      </div>
-    )
-  }
-
-  const geri = <Geri metin="Gişe" onBas={() => git({ ekran: 'gise' })} />
-  if (gun === null) {
-    return (
-      <Ekran baslik="Kasa sayımı" ust={geri}>
-        <p class="bilgi">Sayım 20:30'dan sonra yapılır.</p>
-      </Ekran>
-    )
-  }
+    if (odak.current) odak.current.focus()
+  }, [])
 
   function gonder() {
     const g = sayimGirdisi(tutar)
@@ -126,64 +81,110 @@ export function KasaSayimi({ s, git }: EkranOzellik) {
     setHata(null)
     calistir(
       () => kasaSay(s, g.kurus, not),
-      () => {
-        setYerel({ kurus: g.kurus, saat: formatSaat(new Date()), at: Date.now() })
-        rapor.yenile()
-      },
+      kaydedildi,
       (m) => {
         setHata(m)
-        // The save may have gone through before a timeout: ask the server.
-        rapor.yenile()
+        yenile()
       },
     )
   }
 
   return (
-    <Ekran baslik="Kasa sayımı" ust={geri}>
-      <p class="sayim-gun">{gunBasligi(gun, gun).alt}, 21:00</p>
-      <Hata metin={rapor.hata} />
-      {rapor.hata && <Dugme metin="Tekrar dene" onBas={rapor.yenile} ikincil />}
-      {!o && !rapor.hata && <p class="bilgi">Yükleniyor…</p>}
-      {o && (
+    <div
+      class="onay-ortu"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !mesgul) kapat()
+      }}
+    >
+      <div class="alt-sayfa sayim-pencere" role="dialog" aria-label="Kasa sayımı">
+        <div class="alt-sayfa-ust">
+          <div>
+            <p class="onay-baslik">Kasa sayımı</p>
+            <p class="sayim-pencere-gun">{gunBasligi(gun, gun).alt}, 21:00</p>
+          </div>
+          <button type="button" class="sayim-pencere-kapat" aria-label="Kapat" disabled={mesgul} onClick={kapat}>
+            ✕
+          </button>
+        </div>
+        {rapor.veri && <TahsilatKutusu k={tahsilatKarti(rapor.veri)} />}
+        <label class="alan">
+          <span class="alan-etiket">Kasadaki nakit</span>
+          <span class="sayim-tutar">
+            <input
+              ref={odak}
+              class="sayim-tutar-girdi"
+              value={tutar}
+              inputMode="decimal"
+              autoComplete="off"
+              aria-label="Kasadaki nakit"
+              onInput={(e) => {
+                setTutar(e.currentTarget.value)
+                setHata(null)
+              }}
+            />
+            <span class="sayim-tl">₺</span>
+          </span>
+          <span class="alan-ipucu">Kasada ne varsa, açılış nakdi dahil.</span>
+        </label>
+        <label class="alan">
+          <span class="alan-etiket">
+            Not <span class="sayim-soluk">(isteğe bağlı)</span>
+          </span>
+          <textarea
+            class="alan-girdi alan-not"
+            rows={2}
+            maxLength={200}
+            value={not}
+            onInput={(e) => setNot(e.currentTarget.value)}
+          />
+        </label>
+        <Hata metin={hata} />
+        <Dugme metin="Sayımı kaydet" buyuk mesgul={mesgul} onBas={gonder} />
+        <p class="sayim-alt">Yönetici onaylayınca kesinleşir.</p>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The main app's TahsilatKarti (owner 16.12, design A): the day's takings
+ * at the top of the count sheet. The terminal does not know the role; rapor_gunu sends a
+ * gider only to a Yönetici, so Personel always sees the plain card.
+ */
+function TahsilatKutusu({ k }: { k: TahsilatKarti }) {
+  return (
+    <section class="kart tahsilat-kart">
+      {k.gider ? (
         <>
-          <section class="kart sayim-kutu">
-            <label class="alan">
-              <span class="alan-etiket">Kasadaki nakit</span>
-              <span class="sayim-tutar">
-                <input
-                  ref={odak}
-                  class="sayim-tutar-girdi"
-                  value={tutar}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  aria-label="Kasadaki nakit"
-                  onInput={(e) => {
-                    setTutar(e.currentTarget.value)
-                    setHata(null)
-                  }}
-                />
-                <span class="sayim-tl">₺</span>
-              </span>
-              <span class="alan-ipucu">Kasada ne varsa, açılış nakdi dahil.</span>
-            </label>
-            <label class="alan">
-              <span class="alan-etiket">
-                Not <span class="sayim-soluk">(isteğe bağlı)</span>
-              </span>
-              <textarea
-                class="alan-girdi alan-not"
-                rows={2}
-                maxLength={200}
-                value={not}
-                onInput={(e) => setNot(e.currentTarget.value)}
-              />
-            </label>
-          </section>
-          <Hata metin={hata} />
-          <Dugme metin="Sayımı kaydet" buyuk mesgul={mesgul} onBas={gonder} />
-          <p class="sayim-alt">Yönetici onaylayınca kesinleşir.</p>
+          <p class="tk-et">Bugün net</p>
+          <p class="tk-buyuk">{formatTL(k.gider.net)}</p>
+          <p class="tk-iki">
+            <span class="tk-parca">
+              <span class="tk-soluk">Tahsilat</span> <b>{formatTL(k.toplam)}</b>
+            </span>
+            <span class="tk-parca">
+              <span class="tk-soluk">Gider</span> <b class="tk-gider">{formatTL(k.gider.kurus)}</b>
+            </span>
+          </p>
+        </>
+      ) : (
+        <>
+          <p class="tk-et">Bugünkü tahsilat</p>
+          <p class="tk-buyuk">{formatTL(k.toplam)}</p>
+          <p class="tk-alt">{k.alt}</p>
         </>
       )}
-    </Ekran>
+      <div class="tk-uc">
+        <p class="tk-yontem">
+          Nakit<b class="tk-nakit">{formatTL(k.nakit)}</b>
+        </p>
+        <p class="tk-yontem">
+          Kart<b class="tk-kart">{formatTL(k.kart)}</b>
+        </p>
+        <p class="tk-yontem">
+          Havale<b class="tk-havale">{formatTL(k.havale)}</b>
+        </p>
+      </div>
+    </section>
   )
 }

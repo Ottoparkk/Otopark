@@ -177,8 +177,8 @@ export default function Finans() {
           ) : (
             /* ---- net: the number this whole section exists for ----------
                 Owner 11.12 ("C3", after Rocket Money / Monarch): a plain card,
-                the Net, then gelir and gider side by side (one row, not two
-                boxes; gider red), then the three methods as columns. The
+                the Net, then gelir and gider side by side (owner 17.12: each
+                on its own grey box again), then the three methods as columns. The
                 teal panel, its % chip and sparkline went with it.
 
                 The methods are a net per channel (gelir − gider), which is
@@ -192,11 +192,11 @@ export default function Finans() {
               <p className="mt-0.5 text-hero font-semibold tnum">{kisaTL(net)}</p>
 
               <div className="mt-3 grid grid-cols-2 gap-3">
-                <div>
+                <div className="rounded-field bg-field px-3 py-2.5">
                   <p className="text-label text-soft">Gelir</p>
                   <p className="text-lead font-semibold text-success tnum">{kisaTL(toplamGelir)}</p>
                 </div>
-                <div>
+                <div className="rounded-field bg-field px-3 py-2.5">
                   <p className="text-label text-soft">Gider</p>
                   <p className="text-lead font-semibold text-danger tnum">
                     {kisaTL(kasaToplam.gider)}

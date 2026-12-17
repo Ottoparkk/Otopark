@@ -17,8 +17,8 @@ import { Kayip } from './ekranlar/Kayip'
 import { Istisnalar } from './ekranlar/Istisnalar'
 import { Abonman, AbonmanDetay } from './ekranlar/Abonman'
 import { Profil } from './ekranlar/Profil'
-import { Bildirimler } from './ekranlar/Bildirimler'
-import { KasaSayimi } from './ekranlar/KasaSayimi'
+import { BildirimlerTembel } from './bildirimTembel'
+import { sayimGunu } from './sayimIslem'
 import { Rapor, SayimDuzelt } from './ekranlar/Rapor'
 import { temaOku, temaUygula } from './tema'
 import { Sekmeler } from './parcalar'
@@ -127,7 +127,7 @@ function Uygulama() {
   const sekme =
     yol.ekran === 'abonman' || yol.ekran === 'abonmanDetay'
       ? 'abonman'
-      : yol.ekran === 'profil' || yol.ekran === 'bildirimler'
+      : yol.ekran === 'profil'
         ? 'profil'
         : yol.ekran === 'rapor' || yol.ekran === 'sayimDuzelt'
           ? 'rapor'
@@ -165,9 +165,10 @@ function Ekranlar({ yol, o }: { yol: Yol; o: EkranOzellik }) {
     case 'profil':
       return <Profil {...o} />
     case 'bildirimler':
-      return <Bildirimler {...o} />
+      return <BildirimlerTembel {...o} />
+    // Owner 16.12: the count is a sheet on Rapor; this route opens it there.
     case 'kasaSayimi':
-      return <KasaSayimi {...o} />
+      return <Rapor {...o} gun={sayimGunu(new Date()) || undefined} say />
     case 'rapor':
       return <Rapor {...o} gun={yol.gun} />
     case 'sayimDuzelt':

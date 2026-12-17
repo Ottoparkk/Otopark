@@ -32,11 +32,12 @@
 
   /* --- text ----------------------------------------------------------- */
   --color-ink: #14161a; /* primary — 18.1:1 on surface */
-  --color-soft: #474d56; /* secondary — 8.5:1 on surface, 7.0:1 on field */
-  /* Labels. Measured against `field`, its WORST background — 4.76:1 there,
-     5.13:1 on bg, 5.81:1 on surface. Darkened alongside `field`: the old
-     #666d77 lands at 4.41 on this darker well and would have failed AA. */
-  --color-faint: #5f666f;
+  /* Owner 17.12: the greys were hard to read on the phone, so both are
+     darker (were #474d56 / #5f666f, faint 4.76:1 on field). */
+  --color-soft: #2b3038; /* secondary — 13.3:1 on surface, 10.9:1 on field */
+  /* Labels. Measured against `field`, its WORST background: 8.0:1 there,
+     8.7:1 on bg, 9.8:1 on surface. */
+  --color-faint: #3f444c;
 
   /* --- accent ---------------------------------------------------------
      Teal, and used boldly. 7.77:1 BOTH directions: as text on white, and as
@@ -170,8 +171,9 @@
   --color-divider: #24272e;
 
   --color-ink: #ecedef; /* 14.7:1 on surface */
-  --color-soft: #a7adb6; /* 7.6:1 */
-  --color-faint: #8a919b; /* 4.9:1 on field — its worst background */
+  /* Owner 17.12: lighter greys (were #a7adb6 / #8a919b). */
+  --color-soft: #ccd1d8; /* 11.2:1 on surface */
+  --color-faint: #b4bac2; /* 7.9:1 on field — its worst background */
 
   --color-accent: #5ecfe8; /* 9.5:1 on surface */
   --color-accent-ink: #0f1013; /* 10.5:1 on the filled button */

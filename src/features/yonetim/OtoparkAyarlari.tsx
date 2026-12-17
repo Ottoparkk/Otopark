@@ -14,7 +14,13 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Spinner } from '../../components/ui/Spinner'
 import { useAyarlar } from '../gise/api'
 import { useAyarGuncelle } from './api'
-import { digitsOnly } from '../../lib/money'
+import { digitsOnly, formatTL, kurusToInput, parseTLToKurus } from '../../lib/money'
+import {
+  vardiyaAyarBaslangic,
+  vardiyaAyarHatasi,
+  vardiyaAyarYamasi,
+  type VardiyaAyarTaslak,
+} from '../vardiya/vardiyaAyar'
 import { rpcErrorText } from '../../lib/errors'
 import type { PlakaSaglayici } from '../../lib/types'
 import { PLAKA_MODELLERI, plakaModeliMetni } from '../../lib/plakaModelleri'
@@ -25,6 +31,8 @@ import { MenuKart } from './components'
 // 0 is out of range since 024, but a row written before it can still hold one.
 const gunMetni = (g: number) => (g > 0 ? `${g} gün` : 'kapalı')
 const acikKapali = (v: boolean) => (v ? 'açık' : 'kapalı')
+/** The real money helpers, handed to the pure kasa settings module. */
+const PARA = { parseTLToKurus, kurusToInput }
 
 export default function OtoparkAyarlari() {
   const { data: ayar, isPending, error, refetch } = useAyarlar()
@@ -44,6 +52,9 @@ export default function OtoparkAyarlari() {
   const [onayAcik, setOnayAcik] = useState(false)
   // 127: Tahsilat onayı (not the dialog above — that is `onayAcik`).
   const [tahsilatOnayi, setTahsilatOnayi] = useState(false)
+  // Owner 16.12: the two kasa (shift) settings, moved here from the Kasa
+  // screen, which is gone.
+  const [kasa, setKasa] = useState<VardiyaAyarTaslak>({ acilisNakit: '', esik: '' })
   const [hata, setHata] = useState<string | null>(null)
   const [kaydedildi, setKaydedildi] = useState(false)
 
@@ -64,6 +75,7 @@ export default function OtoparkAyarlari() {
     setTkGiris(String(ayar.tek_kapi_giris_yoksay_dk ?? 2))
     setTkCikis(String(ayar.tek_kapi_cikis_yoksay_dk ?? 5))
     setTahsilatOnayi(ayar.onay_acik === true)
+    setKasa(vardiyaAyarBaslangic(ayar, PARA))
   }, [ayar])
 
 
@@ -107,10 +119,9 @@ export default function OtoparkAyarlari() {
     foto_saklama_gun: Number(saklama) || 0,
     terk_esik_saat: Number(terk) || 48,
     doluluk_uyari_yuzde: Number(dolulukUyari) || 90,
-    // The three shift settings are NOT here: they moved to the Vardiya
-    // screen (settings icon) and are saved from there, three keys only. Not
-    // sending them is what keeps this Kaydet from overwriting a change made
-    // there in the meantime.
+    // Owner 16.12: the two kasa settings are back here (the Kasa screen is
+    // gone). Sent only once they pass vardiyaAyarHatasi (dogrula).
+    ...(vardiyaAyarHatasi(kasa, PARA) === null && vardiyaAyarYamasi(kasa, PARA)),
     plaka_saglayici: saglayici,
     plaka_model: model.trim() || null,
     kamera_aktif: kameraAktif,
@@ -174,6 +185,11 @@ export default function OtoparkAyarlari() {
     )
   }
   fark('Tahsilat onayı', acikKapali(ayar.onay_acik === true), acikKapali(tahsilatOnayi))
+  if (vardiyaAyarHatasi(kasa, PARA) === null) {
+    const k = vardiyaAyarYamasi(kasa, PARA)
+    fark('Açılış nakdi', formatTL(ayar.vardiya_acilis_nakit_kurus ?? 0), formatTL(k.vardiya_acilis_nakit_kurus))
+    fark('Kasa kapanma süresi', `${ayar.vardiya_esik_saat ?? 16} saat`, `${k.vardiya_esik_saat} saat`)
+  }
   if (ayar.onay_acik === true && !tahsilatOnayi) {
     degisimListesi.push('Onay bekleyen tahsilat ve abonmanlar kasaya geçer')
   }
@@ -181,6 +197,8 @@ export default function OtoparkAyarlari() {
   /** The single validation site: the dialog never promises a save that cannot happen. */
   function dogrula(): string | null {
     if (kapasiteSayi < 1) return 'Kapasite en az 1 olmalı.'
+    const kasaSorun = vardiyaAyarHatasi(kasa, PARA)
+    if (kasaSorun) return kasaSorun
     // Mirrors the RPC's own ceiling, so the limit is explained here instead of
     // arriving as a rejection after the settings have already been written.
     if (kapasiteSayi > 2000) {
@@ -256,6 +274,25 @@ export default function OtoparkAyarlari() {
             label="Terk edilmiş sayılma süresi (saat)"
             value={terk}
             onChange={(e) => setTerk(digitsOnly(e.target.value, 3))}
+            inputMode="numeric"
+          />
+        </Card>
+
+        {/* Owner 16.12: moved from the Kasa screen. Açılış nakdi: what the
+            till starts with after each count. Kapanma süresi: a till not
+            counted for this long is closed by itself, with no count. */}
+        <Card className="space-y-4">
+          <p className="text-label font-medium tracking-wide text-faint uppercase">Kasa</p>
+          <Input
+            label="Açılış nakdi (₺)"
+            value={kasa.acilisNakit}
+            onChange={(e) => setKasa({ ...kasa, acilisNakit: e.target.value })}
+            inputMode="decimal"
+          />
+          <Input
+            label="Kasa kapanma süresi (saat)"
+            value={kasa.esik}
+            onChange={(e) => setKasa({ ...kasa, esik: digitsOnly(e.target.value, 2) })}
             inputMode="numeric"
           />
         </Card>

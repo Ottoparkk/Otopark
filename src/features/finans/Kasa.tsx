@@ -210,6 +210,8 @@ export default function Kasa() {
         duzenli: true,
         planlanan: true,
         kisiler: [],
+        fotolar: null,
+        saatler: null,
       }))
   }, [ayModu, ay, ayKasa.data, kurallar])
 

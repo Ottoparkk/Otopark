@@ -5,6 +5,7 @@
  * parser is the terminal's own (owner ruling). Type-only imports.
  */
 import type { Sunucu } from './sunucu'
+import type { TahsilatKartiGirdisi } from '../../src/features/rapor/tahsilatKarti'
 
 const SAAT = 3600000
 const TR = 3 * SAAT
@@ -74,7 +75,8 @@ export interface SayimOzeti {
   sayim_at: string
 }
 
-export interface RaporGunuOzeti {
+/** rapor_gunu's answer: the day's takings (the Kasayı say card) and its count. */
+export interface RaporGunuOzeti extends TahsilatKartiGirdisi {
   gun: string
   sayim: SayimOzeti | null
 }

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
-import type { Bildirim, Profile } from '../../lib/types'
+import type { Bildirim, BildirimTur, Profile } from '../../lib/types'
 
 /**
  * Unread badge count.
@@ -27,17 +27,45 @@ export function useOkunmamisSayisi(enabled: boolean) {
   })
 }
 
-export function useBildirimler() {
+/**
+ * One tab or filter of Bildirimler (owner 15.12): asked per type list, so a
+ * busy camera day cannot push the Personel rows out of a shared 100.
+ */
+export function useBildirimler(turler: BildirimTur[]) {
   return useQuery({
-    queryKey: ['bildirimler'],
+    queryKey: ['bildirimler', turler.join(',')],
     queryFn: async (): Promise<Bildirim[]> => {
       const { data, error } = await supabase
         .from('notifications')
         .select('*')
+        .in('tur', turler)
         .order('created_at', { ascending: false })
         .limit(100)
       if (error) throw error
       return data as Bildirim[]
+    },
+  })
+}
+
+/**
+ * The unread rows (id + type, newest first) as the screen opens: the tab
+ * counts and the blue dots come from this snapshot, because opening the
+ * screen marks everything read a moment later.
+ */
+export function useOkunmamislar() {
+  return useQuery({
+    queryKey: ['bildirim_okunmamis'],
+    gcTime: 0,
+    staleTime: Infinity,
+    queryFn: async (): Promise<{ id: string; tur: BildirimTur }[]> => {
+      const { data, error } = await supabase
+        .from('notifications')
+        .select('id,tur')
+        .is('read_at', null)
+        .order('created_at', { ascending: false })
+        .limit(500)
+      if (error) throw error
+      return data as { id: string; tur: BildirimTur }[]
     },
   })
 }

@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { formatTL, formatTutar, kurusToInput } from '../../../src/lib/money'
 import { formatSaat } from '../../../src/lib/dates'
 import type { OdemeYontemi } from '../../../src/lib/types'
@@ -19,7 +19,7 @@ import type { KasaGorunumu, RaporGorunumu, RaporGunu } from '../../../src/featur
 import { Dugme, Ekran, Geri, Hata, useTekSefer, useYukle } from '../parcalar'
 import { SimgeKalem } from '../simgeler'
 import { duzeltmeGirdisi, kasaSayimDuzelt } from '../sayimIslem'
-import { useSimdi } from './KasaSayimi'
+import { KasaSayimPenceresi, useSimdi } from './KasaSayimi'
 import type { EkranOzellik } from '../main'
 
 /** The mockups say "Kart" here, not "Kredi Kartı" (the main app's YONTEM). */
@@ -37,7 +37,7 @@ function raporAl(s: EkranOzellik['s'], gun: string): Promise<RaporGunu> {
  * draws the Personel view (`raporGorunumu`, rol PERSONEL).
  * No gun = today, which rolls over at 21:00.
  */
-export function Rapor({ s, git, gun: istenen }: EkranOzellik & { gun?: string }) {
+export function Rapor({ s, git, gun: istenen, say = false }: EkranOzellik & { gun?: string; say?: boolean }) {
   const now = useSimdi(30000)
   const [secici, setSecici] = useState(false)
   const bugun = raporGunu(now)
@@ -56,7 +56,31 @@ export function Rapor({ s, git, gun: istenen }: EkranOzellik & { gun?: string })
   const onceki = gunKaydir(gun, -1)
   const sonraki = gunKaydir(gun, 1)
   const sinir = { bugun, enEski }
-  const kasayiSay = () => git({ ekran: 'kasaSayimi' })
+  // Kasayı say (owner 16.12, "A"): a sheet over this page, never another
+  // screen. #/kasaSayimi (Gişe's card) opens this page on the count day with
+  // the sheet up. Saved: the count day is shown, its count row outlined.
+  const sg = sayimGunu(now)
+  const [pencere, setPencere] = useState(say && sg !== null)
+  const [vurgu, setVurgu] = useState<string | null>(null)
+  const kasayiSay = () => setPencere(true)
+  const pencereKapat = () => {
+    setPencere(false)
+    if (say) sec(gun)
+  }
+  const kaydedildi = () => {
+    setPencere(false)
+    if (sg && (say || sg !== gun)) sec(sg)
+    else rapor.yenile()
+    setVurgu(sg)
+  }
+  useEffect(() => {
+    if (say && sg) setPencere(true)
+  }, [say])
+  useEffect(() => {
+    if (!vurgu) return
+    const t = window.setTimeout(() => setVurgu(null), 3000)
+    return () => window.clearTimeout(t)
+  }, [vurgu])
   // Right after 21:00 today is just "0 ₺" and a sentence (main app, Aplus-2105).
   const bos =
     v !== null &&
@@ -123,7 +147,7 @@ export function Rapor({ s, git, gun: istenen }: EkranOzellik & { gun?: string })
             )}
           </div>
         ) : (
-          <ParaKutusu v={v} g={g} git={git} kasayiSay={kasayiSay} />
+          <ParaKutusu v={v} g={g} git={git} kasayiSay={kasayiSay} vurgu={vurgu === v.gun} />
         )}
       </div>
 
@@ -138,6 +162,9 @@ export function Rapor({ s, git, gun: istenen }: EkranOzellik & { gun?: string })
             sec(x)
           }}
         />
+      )}
+      {pencere && sg && (
+        <KasaSayimPenceresi s={s} gun={sg} kapat={pencereKapat} kaydedildi={kaydedildi} yenile={rapor.yenile} />
       )}
     </Ekran>
   )
@@ -194,11 +221,14 @@ function ParaKutusu({
   g,
   git,
   kasayiSay,
+  vurgu,
 }: {
   v: RaporGunu
   g: RaporGorunumu
   git: EkranOzellik['git']
   kasayiSay: () => void
+  /** Just saved: outline the count row for a moment. */
+  vurgu: boolean
 }) {
   const dolu = g.satirlar.filter((x) => x.yuzde > 0)
   return (
@@ -246,7 +276,9 @@ function ParaKutusu({
         ))}
       </div>
 
-      <KasaBolumu kasa={g.kasa} gun={v.gun} sayimId={v.sayim ? v.sayim.id : null} git={git} kasayiSay={kasayiSay} />
+      <div class={vurgu ? 'rapor-kasa-vurgu acik' : 'rapor-kasa-vurgu'}>
+        <KasaBolumu kasa={g.kasa} gun={v.gun} sayimId={v.sayim ? v.sayim.id : null} git={git} kasayiSay={kasayiSay} />
+      </div>
     </div>
   )
 }
