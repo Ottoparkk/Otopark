@@ -6226,23 +6226,12 @@ end if;
 
 select kamera_aktif into v_bool from public.otopark_ayarlari where id = 1;
 update public.otopark_ayarlari set kamera_aktif = true where id = 1;
-if public.kamera_gunluk_rapor(v_gun) is distinct from true then
-  raise exception 'FAIL 77c: kamera açıkken günlük özet yazılmadı';
-end if;
 select count(*) into v_n from public.notifications
- where tur::text = 'KAMERA_GUNLUK' and profile_id = u_yonetici
-   and link = '/yonetim/kameralar?gun=' || v_gun::text
-   and govde like '%' || (v_json2 ->> 'giris') || ' giriş%'
-   and govde like '%' || (v_json2 ->> 'cikis') || ' çıkış%'
-   and govde like '%' || (v_json2 ->> 'personele') || ' personele%';
-if v_n <> 1 then
-  raise exception 'FAIL 77c: Yönetici''ye % özet (1 beklenirdi, sayılarla)', v_n;
-end if;
+ where tur::text = 'KAMERA_GUNLUK' and link = '/yonetim/kameralar?gun=' || v_gun::text;
 if public.kamera_gunluk_rapor(v_gun) is distinct from false
    or (select count(*) from public.notifications
-        where tur::text = 'KAMERA_GUNLUK' and profile_id = u_yonetici
-          and link = '/yonetim/kameralar?gun=' || v_gun::text) <> 1 then
-  raise exception 'FAIL 77c: aynı gün için ikinci özet yazıldı';
+        where tur::text = 'KAMERA_GUNLUK' and link = '/yonetim/kameralar?gun=' || v_gun::text) <> v_n then
+  raise exception 'FAIL 77c: kamera açıkken de günlük özet yazılmamalı (133, Günlük rapor var)';
 end if;
 
 update public.otopark_ayarlari set kamera_aktif = false where id = 1;
@@ -6259,7 +6248,7 @@ if position('kamera_gunluk_rapor(' in v_txt) = 0 then
   raise exception 'FAIL 77e: run_gunluk_bakim kameranın günlük özetini çağırmıyor';
 end if;
 
-raise notice 'PASS 77: kameranın günlük özeti — gece işi bir önceki günü sayar, kamera açıkken Yönetici''ye günde tek bildirim';
+raise notice 'PASS 77: kameranın günlük sayımı doğru; özet bildirimi artık yazılmaz (133, Günlük rapor yeter)';
 
 --  78  Araç Girişi'nde giriş saati (059)
 perform pg_temp.logout();

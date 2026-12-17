@@ -104,7 +104,7 @@ export function Abonman({ s, git }: EkranOzellik) {
   const arti = (
     <button
       type="button"
-      class="ust-arti"
+      class="ust-ekle"
       aria-label="Abonman ekle"
       title="Abonman ekle"
       onClick={() => {
@@ -114,7 +114,7 @@ export function Abonman({ s, git }: EkranOzellik) {
         setAcik(true)
       }}
     >
-      +
+      Ekle +
     </button>
   )
 

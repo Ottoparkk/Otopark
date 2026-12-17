@@ -114,5 +114,15 @@ esit(
   ['vardiya_acilis_nakit_kurus', 'vardiya_esik_saat'],
 )
 
+// Owner 17.12: Kasa kapanma süresi left the screen (since 085 an unclosed
+// shift carries its cash into the next, so it changed nothing anyone saw).
+// The column and the 025 job stay; the form keeps sending the loaded value.
+{
+  const { readFileSync } = await import('node:fs')
+  const ekran = readFileSync(new URL('../src/features/yonetim/OtoparkAyarlari.tsx', import.meta.url), 'utf8')
+  esit('Otopark ayarları: Kasa kapanma süresi alanı yok', /label="Kasa kapanma süresi/.test(ekran), false)
+  esit('Otopark ayarları: Açılış nakdi kalır', /label="Açılış nakdi/.test(ekran), true)
+}
+
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 process.exit(kalan === 0 ? 0 : 1)

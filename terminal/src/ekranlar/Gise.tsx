@@ -197,6 +197,7 @@ export function Gise({ s, git }: EkranOzellik) {
   const odemeEtiket = odemeF ? odemeF.etiket : 'Tümü'
   const musteriF = MUSTERI_FILTRELERI.find((f) => f.deger === musteri)
   const musteriEtiket = musteriF ? musteriF.etiket : 'Tümü'
+  const musteriKisa = musteriF ? musteriF.kisa : 'Tümü'
 
   return (
     <Ekran
@@ -293,12 +294,26 @@ export function Gise({ s, git }: EkranOzellik) {
           <SimgeCikis boyut={18} />
           <span>Çıkanlar</span>
         </button>
+        {/* Owner 17.12, design "A" (as the main app's MusteriMenusu): the
+            customer type ends this row as text after a thin line, the short
+            name on the trigger ("Sabit"), the full one in the menu. */}
+        <div class="musteri-kutu">
+          <span class="musteri-ayrac" aria-hidden="true" />
+          <label class="musteri-metin">
+            <span class={musteri === 'TUMU' ? '' : 'musteri-cizgi musteri-' + musteri}>{musteriKisa}</span> ▾
+            <select aria-label="Müşteri türü" value={musteri} onChange={(e) => setMusteri(e.currentTarget.value as MusteriFiltre)}>
+              {MUSTERI_FILTRELERI.map((f) => (
+                <option key={f.deger} value={f.deger}>
+                  {f.etiket}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
-      {/* The filter row, on both views (owner 11.12): the customer type
-          narrows İçeride and Çıkanlar alike; it is last, as in the main app
-          (no room beside İçeride / Çıkanlar at 360 px). 067: Personel see
-          exits from today or the last 3 days — two chips, no calendar; with
-          Ödeme they are on Çıkanlar only (owner 29.11). */}
+      {/* 067: Personel see exits from today or the last 3 days — two chips,
+          no calendar; with Ödeme they are on Çıkanlar only (owner 29.11). */}
+      {filtre === 'CIKAN' && (
       <div class="cipler">
         {filtre === 'CIKAN' && (
           <button type="button" class={donem === 'BUGUN' ? 'cip secili' : 'cip'} onClick={() => setDonem('BUGUN')}>
@@ -322,17 +337,8 @@ export function Gise({ s, git }: EkranOzellik) {
             </select>
           </label>
         )}
-        <label class={musteri === 'TUMU' ? 'cip cip-menu' : 'cip cip-menu secili'}>
-          <span>{musteriEtiket} ▾</span>
-          <select aria-label="Müşteri türü" value={musteri} onChange={(e) => setMusteri(e.currentTarget.value as MusteriFiltre)}>
-            {MUSTERI_FILTRELERI.map((f) => (
-              <option key={f.deger} value={f.deger}>
-                {f.etiket}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
+      )}
 
       {filtre === 'ICERIDE' ? (
         <section>

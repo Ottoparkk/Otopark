@@ -22,7 +22,6 @@ import {
   SimgeGuvenlikKamerasi,
   SimgeKisi,
   SimgeOnay,
-  SimgeRapor,
   SimgeVardiya,
 } from '../bildirimSimgeleri'
 import type { EkranOzellik } from '../main'
@@ -82,7 +81,6 @@ const SIMGE: { [k: string]: Simge } = {
   ODEME: SimgeKasa,
   COZULMEMIS: SimgeUyari,
   ARIZA: SimgeGuvenlikKamerasi,
-  OZET: SimgeRapor,
   ONAY: SimgeOnay,
   UCRETSIZ: SimgeFis,
   DUZELTME: SimgeKalem,

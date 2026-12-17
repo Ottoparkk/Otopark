@@ -77,5 +77,26 @@ esit('parametre: misafir', musteriParametreleri('MISAFIR'), '&abonman_id=is.null
 esit('parametre: sabit', musteriParametreleri('SABIT'), '&abonman_id=is.null&misafir_kurus=gt.0')
 esit('parametre: müşteri', musteriParametreleri('MUSTERI'), '&abonman_id=is.null&misafir_kurus=is.null')
 
+// Owner 17.12, design "A": the menu sits on the İçeride / Çıkanlar row as
+// plain text behind a thin line. At 360 px that row has ~90 px left, so the
+// trigger uses a short name ("Sabit"); the menu keeps the full one.
+esit('kısa adlar', MUSTERI_FILTRELERI.map((f) => f.kisa), ['Tümü', 'Abone', 'Misafir', 'Sabit', 'Müşteri'])
+esit('menü adları aynı', MUSTERI_FILTRELERI.map((f) => f.etiket), ['Tümü', 'Abone', 'Misafir', 'Sabit ücretli', 'Müşteri'])
+esit('kısa ad ≤ 7 harf', MUSTERI_FILTRELERI.every((f) => [...(f.kisa || '')].length <= 7), true)
+
+import { readFileSync } from 'node:fs'
+const oku = (y) => readFileSync(new URL('../' + y, import.meta.url), 'utf8')
+// Main app: the type menu is inside the "Araç filtresi" row, not the other.
+const ana = oku('src/features/gise/Cikis.tsx')
+const arac = ana.slice(ana.indexOf('aria-label="Araç filtresi"'), ana.indexOf('aria-label="Liste filtresi"'))
+const liste = ana.slice(ana.indexOf('aria-label="Liste filtresi"'), ana.indexOf('BolumBasligi metin="İçeride"'))
+esit('ana: tür menüsü İçeride / Çıkanlar satırında', arac.includes('<MusteriMenusu'), true)
+esit('ana: alt satırda tür menüsü yok', liste.includes('Müşteri türü') || liste.includes('MusteriMenusu'), false)
+// Terminal: the select is in the same row as the İçeride / Çıkanlar chips.
+const ter = oku('terminal/src/ekranlar/Gise.tsx')
+const ilk = ter.slice(ter.indexOf("setFiltre('ICERIDE')"), ter.indexOf('<div class="cipler">', ter.indexOf("setFiltre('CIKAN')")))
+esit('terminal: tür menüsü İçeride / Çıkanlar satırında', ilk.includes('aria-label="Müşteri türü"') && ilk.includes('musteri-metin'), true)
+esit('terminal: CSS sınıfı var', oku('terminal/src/stil.css').includes('.musteri-metin'), true)
+
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

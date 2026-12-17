@@ -22,10 +22,11 @@ const per = A.ayarBolumleri(false, false)
 
 esit('Yönetici: üç bölüm, sırayla', yon.map((b) => b.etiket), ['Kamera', 'Personel', 'Diğer'])
 esit('Süre aşımı yok (110\'dan beri gönderilmiyor)', turler(yon).includes('SURE_ASIMI'), false)
+esit('Kamera günlük özeti yok (133, Günlük rapor var)', turler(yon).includes('KAMERA_GUNLUK'), false)
 esit('Vardiya kapatma isteği yok', turler(yon).includes('VARDIYA_KAPATMA'), false)
 esit('Onay kapalı: Onay bekleyen tahsilat yok', turler(yon).includes('ONAY_BEKLIYOR'), false)
 esit('Onay açık: Onay bekleyen tahsilat var', turler(yonOnay).includes('ONAY_BEKLIYOR'), true)
-esit('Yönetici: 24 anahtar', turler(yon).length, 24)
+esit('Yönetici: 23 anahtar (133: kamera özeti yok)', turler(yon).length, 23)
 const hepsi = [...turler(yon), ...turler(yonOnay), ...turler(per)]
 esit('her tür bir kez', turler(yonOnay).length, new Set(turler(yonOnay)).size)
 esit('her satır Bildirimler ekranındaki sekmesinde',

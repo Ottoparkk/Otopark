@@ -27,8 +27,8 @@ import {
 import { useAuth } from '../../app/providers/AuthProvider'
 import { formatGoreceli } from '../../lib/dates'
 import { rpcErrorText } from '../../lib/errors'
+import { EkleDugmesi } from '../../components/ui/EkleDugmesi'
 import {
-  IconArti,
   IconCop,
   IconIleri,
   IconKalem,
@@ -113,19 +113,15 @@ export default function Personel() {
         title="Personel"
         back="/yonetim"
         right={
-          <button
-            type="button"
+          <EkleDugmesi
+            etiket="Personel ekle"
             onClick={() => {
               setEkleAd('')
               setEklePin('')
               setFormHata(null)
               setEkleAcik(true)
             }}
-            className="flex min-h-[44px] items-center gap-1.5 rounded-chip bg-accent px-3.5 text-label font-semibold text-accent-ink active:brightness-95"
-          >
-            <IconArti size={16} />
-            Ekle
-          </button>
+          />
         }
       />
 

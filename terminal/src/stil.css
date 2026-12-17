@@ -29,6 +29,7 @@
   --havale-soft: #fce4f1;
   --sari: #7a5c00;
   --sari-soft: #fdf3c4;
+  --sari-dolu: #c48500; /* main app sari-dolu: a mark, same in dark */
   --accent-ink: #ffffff;
   /* The main app's brand panel, flat (no gradient on the terminal). */
   --brand: #0c4a5b;
@@ -1411,6 +1412,55 @@ textarea.alan-girdi {
   opacity: 0;
   font-size: 16px;
 }
+/* Owner 17.12, design "A": the customer type at the end of the İçeride /
+   Çıkanlar row, text after a thin line, the type's colour under a choice.
+   border-bottom, not text-decoration-color: Chrome 56 has no colour or
+   offset for underlines. */
+.musteri-kutu {
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin: 0 0 8px auto;
+}
+.musteri-ayrac {
+  width: 1px;
+  height: 24px;
+  background: var(--faint);
+  opacity: 0.4;
+}
+.musteri-metin {
+  position: relative;
+  display: -webkit-inline-flex;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px 0 10px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.musteri-metin span {
+  margin-right: 4px;
+}
+.musteri-metin select {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+}
+.musteri-cizgi {
+  padding-bottom: 2px;
+  border-bottom: 3px solid var(--ink);
+}
+.musteri-ABONE { border-bottom-color: var(--success); }
+.musteri-MISAFIR { border-bottom-color: var(--sari-dolu); }
+.musteri-SABIT { border-bottom-color: var(--danger); }
 .bolum-baslik {
   margin: 12px 0 8px;
   color: var(--ink);
@@ -1849,18 +1899,20 @@ textarea.alan-girdi {
   font-weight: 600;
 }
 /* ---- Abonmanlar (main app's AbonmanListe) ------------------------------- */
-.ust-arti {
-  width: 44px;
-  height: 44px;
+/* Owner 17.12: "Ekle +", the word first (main app's EkleDugmesi). */
+.ust-ekle {
+  min-height: 44px;
   margin-left: 12px;
+  padding: 0 14px;
   border: 0;
   border-radius: 10px;
   background: var(--accent);
   color: var(--accent-ink);
   font: inherit;
-  font-size: 26px;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
 }
 .ara-sirala {
   display: -webkit-flex;

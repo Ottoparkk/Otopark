@@ -172,7 +172,6 @@ function FiltreMenu<T extends string>({
   secenekler,
   etiket,
   onChange,
-  degerGoster = false,
 }: {
   deger: T
   /** The "no filter" value — the trigger shows `etiket` while it is selected. */
@@ -181,9 +180,6 @@ function FiltreMenu<T extends string>({
   secenekler: { deger: T; etiket: string; nokta?: string }[]
   etiket: string
   onChange: (d: T) => void
-  /** Owner 11.12 (Müşteri türü): the trigger always names the choice,
-   *  "Tümü" included; `etiket` is then only for screen readers. */
-  degerGoster?: boolean
 }) {
   const aktif = deger !== varsayilan
   const secili = secenekler.find((o) => o.deger === deger)
@@ -198,7 +194,7 @@ function FiltreMenu<T extends string>({
             aktif ? 'bg-ink text-bg' : 'bg-field text-soft',
           ].join(' ')}
         >
-          {aktif || degerGoster ? secili?.etiket : etiket}
+          {aktif ? secili?.etiket : etiket}
           <IconAsagi size={16} />
         </button>
       </Dropdown.Trigger>
@@ -229,6 +225,83 @@ function FiltreMenu<T extends string>({
         </Dropdown.Content>
       </Dropdown.Portal>
     </Dropdown.Root>
+  )
+}
+
+/** The type's colour under the chosen name (owner 17.12, design "A"): the
+ *  colours Gişe's cards already give each kind; Tümü has no line. */
+const MUSTERI_CIZGI: Partial<Record<MusteriFiltre, string>> = {
+  ABONE: 'decoration-success',
+  MISAFIR: 'decoration-sari-dolu',
+  SABIT: 'decoration-danger',
+  MUSTERI: 'decoration-ink',
+}
+
+/**
+ * Customer-type menu on the İçeride / Çıkanlar row (owner 17.12, design "A").
+ *
+ * Plain text behind a thin line, not a chip: the chips beside it pick WHICH
+ * list, this narrows it, and the different shape says so. The trigger uses
+ * the short name (`kisa`, "Sabit") because the row has ~90 px left at 360;
+ * the menu keeps the full one.
+ */
+function MusteriMenusu({
+  deger,
+  onChange,
+}: {
+  deger: MusteriFiltre
+  onChange: (d: MusteriFiltre) => void
+}) {
+  const secili = MUSTERI_FILTRELERI.find((f) => f.deger === deger)
+  const cizgi = MUSTERI_CIZGI[deger]
+  return (
+    <div className="ml-auto flex shrink-0 items-center">
+      <span className="h-6 w-px bg-faint/40" aria-hidden="true" />
+      <Dropdown.Root>
+        <Dropdown.Trigger asChild>
+          <button
+            type="button"
+            aria-label={`Müşteri türü: ${secili?.etiket ?? 'Tümü'}`}
+            className="flex min-h-[44px] items-center gap-0.5 rounded-field pl-2 text-body font-semibold whitespace-nowrap text-ink"
+          >
+            <span
+              className={
+                cizgi ? `underline decoration-[3px] underline-offset-[6px] ${cizgi}` : undefined
+              }
+            >
+              {secili?.kisa ?? 'Tümü'}
+            </span>
+            <IconAsagi size={14} />
+          </button>
+        </Dropdown.Trigger>
+        <Dropdown.Portal>
+          <Dropdown.Content
+            align="end"
+            sideOffset={6}
+            className="z-50 min-w-[190px] rounded-card border border-border bg-surface p-1.5 shadow-modal"
+          >
+            {MUSTERI_SECENEKLERI.map((o) => (
+              <Dropdown.Item
+                key={o.deger}
+                onSelect={() => onChange(o.deger)}
+                className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-field px-3 text-body text-ink outline-none select-none data-[highlighted]:bg-field"
+              >
+                <span className="flex size-4 shrink-0 items-center justify-center text-accent">
+                  {deger === o.deger && <IconTik size={15} />}
+                </span>
+                {o.nokta && (
+                  <span
+                    className={`size-2.5 shrink-0 rounded-full ${o.nokta}`}
+                    aria-hidden="true"
+                  />
+                )}
+                {o.etiket}
+              </Dropdown.Item>
+            ))}
+          </Dropdown.Content>
+        </Dropdown.Portal>
+      </Dropdown.Root>
+    </div>
   )
 }
 
@@ -435,7 +508,9 @@ export function AracListesi({
           ("Ödeme alınmadı", "Onaylanmadı") and the pair no longer fits a
           narrow screen. The menus themselves are portaled, so neither row
           clips them. */}
-      <div className="mt-3 flex flex-wrap gap-2 px-5" role="group" aria-label="Araç filtresi">
+      {/* Owner 17.12, design "A": the customer-type menu ends this row, on
+          both views, as text after a thin line (`MusteriMenusu`). */}
+      <div className="mt-3 flex flex-wrap items-center gap-2 px-5" role="group" aria-label="Araç filtresi">
         {FILTRELER.map((f) => (
           <FiltreChip
             key={f.deger}
@@ -445,19 +520,17 @@ export function AracListesi({
             ikon={f.ikon}
           />
         ))}
+        <MusteriMenusu deger={musteri} onChange={setMusteri} />
       </div>
 
-      {/* The filter row, on both views (owner 11.12): the customer type
-          narrows İçeride and Çıkanlar alike. The exit-only controls (period,
-          Ödeme, Onay) come first on Çıkanlar and are not rendered on İçeride.
-          The type menu sits here, not beside İçeride / Çıkanlar: at 360 px
-          that row has no room for a third chip ("Sabit ücretli ▾"). */}
+      {/* The exit-only controls (period, Ödeme, Onay), on Çıkanlar only. */}
+      {cikanGoster && (
       <div
         className="mt-2 flex flex-wrap gap-2 px-5"
         role="group"
         aria-label="Liste filtresi"
       >
-        {cikanGoster && cikisDonem}
+        {cikisDonem}
         {cikanGoster && (
           <>
             <FiltreMenu
@@ -487,15 +560,8 @@ export function AracListesi({
             )}
           </>
         )}
-        <FiltreMenu
-          deger={musteri}
-          varsayilan="TUMU"
-          secenekler={MUSTERI_SECENEKLERI}
-          etiket="Müşteri türü"
-          onChange={setMusteri}
-          degerGoster
-        />
       </div>
+      )}
 
       <div className="mt-5 flex-1 space-y-6 px-5">
         {/* ---- still here: the actionable half ------------------------- */}

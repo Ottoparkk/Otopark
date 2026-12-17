@@ -188,7 +188,6 @@ export default function OtoparkAyarlari() {
   if (vardiyaAyarHatasi(kasa, PARA) === null) {
     const k = vardiyaAyarYamasi(kasa, PARA)
     fark('Açılış nakdi', formatTL(ayar.vardiya_acilis_nakit_kurus ?? 0), formatTL(k.vardiya_acilis_nakit_kurus))
-    fark('Kasa kapanma süresi', `${ayar.vardiya_esik_saat ?? 16} saat`, `${k.vardiya_esik_saat} saat`)
   }
   if (ayar.onay_acik === true && !tahsilatOnayi) {
     degisimListesi.push('Onay bekleyen tahsilat ve abonmanlar kasaya geçer')
@@ -279,8 +278,10 @@ export default function OtoparkAyarlari() {
         </Card>
 
         {/* Owner 16.12: moved from the Kasa screen. Açılış nakdi: what the
-            till starts with after each count. Kapanma süresi: a till not
-            counted for this long is closed by itself, with no count. */}
+            till starts with after each count. Kasa kapanma süresi left the
+            screen (owner 17.12): since 085 an uncounted shift carries its
+            cash into the next, so it changed nothing; the loaded value is
+            sent back unchanged. */}
         <Card className="space-y-4">
           <p className="text-label font-medium tracking-wide text-faint uppercase">Kasa</p>
           <Input
@@ -288,12 +289,6 @@ export default function OtoparkAyarlari() {
             value={kasa.acilisNakit}
             onChange={(e) => setKasa({ ...kasa, acilisNakit: e.target.value })}
             inputMode="decimal"
-          />
-          <Input
-            label="Kasa kapanma süresi (saat)"
-            value={kasa.esik}
-            onChange={(e) => setKasa({ ...kasa, esik: digitsOnly(e.target.value, 2) })}
-            inputMode="numeric"
           />
         </Card>
 

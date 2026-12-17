@@ -31,7 +31,8 @@ import { PlakaInput } from '../../components/ui/PlakaInput'
 import { formatTL, kurusToInput, parseTLToKurus } from '../../lib/money'
 import { formatTel, normalizeTel, telGonderilebilir } from '../../lib/telefon'
 import { rpcErrorText } from '../../lib/errors'
-import { IconAra, IconArti, IconCop, IconMisafir } from '../../components/ui/icons'
+import { IconAra, IconCop, IconMisafir } from '../../components/ui/icons'
+import { EkleDugmesi } from '../../components/ui/EkleDugmesi'
 import type { Misafir } from '../../lib/types'
 
 const YARDIM = { normalizePlaka, plakaGecerli, parseTLToKurus, normalizeTel, telGonderilebilir }
@@ -111,16 +112,7 @@ export default function MisafirListe() {
         title="Sabit Fiyatlı ve Misafirler"
         sar
         back="/yonetim"
-        right={
-          <button
-            type="button"
-            onClick={yeniAc}
-            aria-label="Ekle"
-            className="flex size-11 items-center justify-center rounded-chip bg-accent text-accent-ink"
-          >
-            <IconArti size={20} />
-          </button>
-        }
+        right={<EkleDugmesi onClick={yeniAc} />}
       />
 
       <div className="space-y-3 px-5">

@@ -18,12 +18,14 @@
 export type MusteriFiltre = 'TUMU' | 'ABONE' | 'MISAFIR' | 'SABIT' | 'MUSTERI'
 export type MusteriTuru = Exclude<MusteriFiltre, 'TUMU'>
 
-export const MUSTERI_FILTRELERI: { deger: MusteriFiltre; etiket: string }[] = [
-  { deger: 'TUMU', etiket: 'Tümü' },
-  { deger: 'ABONE', etiket: 'Abone' },
-  { deger: 'MISAFIR', etiket: 'Misafir' },
-  { deger: 'SABIT', etiket: 'Sabit ücretli' },
-  { deger: 'MUSTERI', etiket: 'Müşteri' },
+/** `etiket` is the menu's name; `kisa` the trigger's (owner 17.12, design
+ *  "A": the trigger sits on the İçeride / Çıkanlar row, ~90 px at 360). */
+export const MUSTERI_FILTRELERI: { deger: MusteriFiltre; etiket: string; kisa: string }[] = [
+  { deger: 'TUMU', etiket: 'Tümü', kisa: 'Tümü' },
+  { deger: 'ABONE', etiket: 'Abone', kisa: 'Abone' },
+  { deger: 'MISAFIR', etiket: 'Misafir', kisa: 'Misafir' },
+  { deger: 'SABIT', etiket: 'Sabit ücretli', kisa: 'Sabit' },
+  { deger: 'MUSTERI', etiket: 'Müşteri', kisa: 'Müşteri' },
 ]
 
 type Turlu = { abonman_id?: string | null; misafir_kurus?: number | null }

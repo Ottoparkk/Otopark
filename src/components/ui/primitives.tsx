@@ -5,10 +5,13 @@ import type {
   ReactNode,
   SelectHTMLAttributes,
 } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { IconGeri } from './icons'
 import { Spinner } from './Spinner'
 import { BildirimZili } from '../../features/settings/BildirimZili'
+import { anaEkran } from '../../app/anaEkranlar'
+import { useAuth } from '../../app/providers/AuthProvider'
+import { isYonetici } from '../../lib/rbac'
 
 /**
  * The shared vocabulary. Every screen is built from these, which is what
@@ -533,7 +536,7 @@ export function ScreenHeader({
   onBack,
   right,
   sar = false,
-  zil = true,
+  zil,
 }: {
   title: string
   subtitle?: string
@@ -549,11 +552,15 @@ export function ScreenHeader({
   /** Let a long fixed title wrap to two lines instead of being cut off
    *  (owner 02.12: "Sabit Fiyatlı ve Misafirler" at 360 px). */
   sar?: boolean
-  /** The notifications bell at the far right (owner 15.12: every screen).
-   *  Off only on Bildirimler itself. */
+  /** The notifications bell at the far right. Left out, it follows the
+   *  route: only on the main screens, the bottom tabs (owner 17.12,
+   *  `anaEkran`); never on a page opened from one. */
   zil?: boolean
 }) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const { profile } = useAuth()
+  const zilVar = zil ?? anaEkran(pathname, isYonetici(profile))
   return (
     <header className="safe-top mb-4 flex items-start gap-3 px-5">
       {(back || onBack) && (
@@ -577,10 +584,10 @@ export function ScreenHeader({
         <h1 className={`${sar ? 'text-balance' : 'truncate'} text-title font-semibold text-ink`}>{title}</h1>
         {subtitle && <p className="mt-0.5 text-label text-faint">{subtitle}</p>}
       </div>
-      {(right || zil) && (
+      {(right || zilVar) && (
         <div className="flex shrink-0 items-center gap-1 pt-0.5">
           {right}
-          {zil && <BildirimZili />}
+          {zilVar && <BildirimZili />}
         </div>
       )}
     </header>

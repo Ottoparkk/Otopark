@@ -45,7 +45,6 @@ esit('Kamera filtreleri', FILTRELER.KAMERA.map((f) => f.etiket), [
   'Ödeme bekliyor',
   'Çözülmemiş',
   'Arıza',
-  'Günlük özet',
 ])
 esit('Personel filtreleri', FILTRELER.PERSONEL.map((f) => f.etiket), [
   'Onaylar',
@@ -58,9 +57,16 @@ esit('Diğer filtreleri', FILTRELER.DIGER.map((f) => f.etiket), ['Günlük rapor
 for (const t of turler) {
   const yerler = []
   for (const b of BOLUMLER) for (const f of FILTRELER[b.key]) if (f.turler.includes(t)) yerler.push(`${b.key}/${f.key}`)
+  // 133 (owner 17.12): the camera's daily summary is gone; old rows show nowhere.
+  if (t === 'KAMERA_GUNLUK') {
+    esit(`${t} hiçbir filtrede değil (133)`, yerler.length, 0)
+    continue
+  }
   esit(`${t} tek bir filtrede`, yerler.length, 1)
   esit(`${t} bölümü filtresiyle aynı`, yerler[0]?.split('/')[0], bildirimBolumu(t))
 }
+esit('eski kamera özeti okunmamış sayısına girmez (133)', M.bolumSayilari([{ tur: 'KAMERA_GUNLUK' }, { tur: 'KAMERA' }]), { KAMERA: 1, PERSONEL: 0, DIGER: 0 })
+esit('eski kamera özeti açılış sekmesini seçmez (133)', M.ilkBolum([{ tur: 'KAMERA_GUNLUK' }, { tur: 'ANLASMA_TALEBI' }]), 'PERSONEL')
 
 esit('KAMERA_HAREKET → Kamera', bildirimBolumu('KAMERA_HAREKET'), 'KAMERA')
 esit('ODEME_BEKLIYOR → Kamera', bildirimBolumu('ODEME_BEKLIYOR'), 'KAMERA')
@@ -81,7 +87,7 @@ esit('Tümü = bölümün bütün türleri', filtreTurleri('DIGER', null).sort()
   'YENI_UYELIK',
 ])
 esit('Çözülmemiş filtresi', filtreTurleri('KAMERA', 'COZULMEMIS'), ['ISTISNA', 'PLAKA_SUPHE'])
-esit('bilinmeyen filtre = Tümü', filtreTurleri('KAMERA', 'YOK').length, 6)
+esit('bilinmeyen filtre = Tümü', filtreTurleri('KAMERA', 'YOK').length, 5)
 
 // ---- unread counts per tab, and which tab opens first
 const okunmamis = [
@@ -194,7 +200,7 @@ esit('terminal: Bildirimler Gişe sekmesinde (zil Gişe\'de)', /'bildirimler'\s*
   const g = typeof M.tumuGruplari === 'function' ? M.tumuGruplari('KAMERA', l) : []
   esit('Tümü grupları: tasarım B sırası (Ödeme, Çözülmemiş, Arıza, Giriş / çıkış), boşlar yok', g.map((x) => x.filtre.key), ['ODEME', 'COZULMEMIS', 'GIRIS_CIKIS'])
   esit('Tümü grupları: grup içi sıra korunur', g.map((x) => x.satirlar.map((s) => s.id).join(',')), ['2', '3,5', '1,4'])
-  esit('Tümü: Kamera grup sırası', M.tumuGruplari('KAMERA', [{ tur: 'KAMERA_GUNLUK' }, { tur: 'KAMERA_HAREKET' }, { tur: 'KAMERA' }, { tur: 'ISTISNA' }, { tur: 'ODEME_BEKLIYOR' }]).map((x) => x.filtre.key), ['ODEME', 'COZULMEMIS', 'ARIZA', 'GIRIS_CIKIS', 'OZET'])
+  esit('Tümü: Kamera grup sırası', M.tumuGruplari('KAMERA', [{ tur: 'KAMERA_GUNLUK' }, { tur: 'KAMERA_HAREKET' }, { tur: 'KAMERA' }, { tur: 'ISTISNA' }, { tur: 'ODEME_BEKLIYOR' }]).map((x) => x.filtre.key), ['ODEME', 'COZULMEMIS', 'ARIZA', 'GIRIS_CIKIS'])
   esit('Tümü grupları: boş liste', typeof M.tumuGruplari === 'function' ? M.tumuGruplari('DIGER', []) : null, [])
   esit('Tümü grupları: başka sekmenin türü düşer', typeof M.tumuGruplari === 'function' ? M.tumuGruplari('DIGER', [{ id: 'x', tur: 'KAMERA' }]).length : null, 0)
 }

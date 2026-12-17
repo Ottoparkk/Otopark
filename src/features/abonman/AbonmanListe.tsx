@@ -34,7 +34,8 @@ import { normalizeTel } from '../../lib/telefon'
 import { formatTarih, istanbulGun } from '../../lib/dates'
 import { ayinGunu, sonrakiYenileme } from '../../lib/abonman'
 import { rpcErrorText } from '../../lib/errors'
-import { IconAbonman, IconAra, IconArti } from '../../components/ui/icons'
+import { IconAbonman, IconAra } from '../../components/ui/icons'
+import { EkleDugmesi } from '../../components/ui/EkleDugmesi'
 import { ODEME_ETIKET, type AbonmanDurum, type OdemeYontemi } from '../../lib/types'
 
 const GUNLER = Array.from({ length: 31 }, (_, i) => i + 1)
@@ -102,8 +103,8 @@ export default function AbonmanListe() {
         // A Personel arrives from the bottom tab: there is nothing to go back to.
         back={yonetici ? '/yonetim' : undefined}
         right={
-          <button
-            type="button"
+          <EkleDugmesi
+            etiket="Abonman ekle"
             onClick={() => {
               setPlaka('')
               setAd('')
@@ -116,11 +117,7 @@ export default function AbonmanListe() {
               setHata(null)
               setAcik(true)
             }}
-            aria-label="Abonman ekle"
-            className="flex size-11 items-center justify-center rounded-chip bg-accent text-accent-ink"
-          >
-            <IconArti size={20} />
-          </button>
+          />
         }
       />
 

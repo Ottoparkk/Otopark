@@ -32,7 +32,6 @@ export const FILTRELER: Record<BildirimBolum, BildirimFiltre[]> = {
     { key: 'ODEME', etiket: 'Ödeme bekliyor', turler: ['ODEME_BEKLIYOR'] },
     { key: 'COZULMEMIS', etiket: 'Çözülmemiş', turler: ['ISTISNA', 'PLAKA_SUPHE'] },
     { key: 'ARIZA', etiket: 'Arıza', turler: ['KAMERA'] },
-    { key: 'OZET', etiket: 'Günlük özet', turler: ['KAMERA_GUNLUK'] },
   ],
   PERSONEL: [
     {
@@ -105,7 +104,7 @@ export function filtreTurleri(bolum: BildirimBolum, filtre: string | null): Bild
 /** Tümü's group order where it differs from the chips (design B: what needs
  * someone first). Other tabs keep the chip order. */
 const GRUP_SIRASI: Partial<Record<BildirimBolum, string[]>> = {
-  KAMERA: ['ODEME', 'COZULMEMIS', 'ARIZA', 'GIRIS_CIKIS', 'OZET'],
+  KAMERA: ['ODEME', 'COZULMEMIS', 'ARIZA', 'GIRIS_CIKIS'],
 }
 
 /**
@@ -128,13 +127,20 @@ export function tumuGruplari<T extends { tur: BildirimTur }>(
 
 export function bolumSayilari(okunmamis: { tur: BildirimTur }[]): Record<BildirimBolum, number> {
   const s: Record<BildirimBolum, number> = { KAMERA: 0, PERSONEL: 0, DIGER: 0 }
-  for (const o of okunmamis) s[bildirimBolumu(o.tur)] += 1
+  for (const o of okunmamis) if (gosterilir(o.tur)) s[bildirimBolumu(o.tur)] += 1
   return s
+}
+
+/** In some filter. KAMERA_GUNLUK (the camera's daily summary) left every
+ * filter in 133 (owner 17.12, Günlük rapor covers it): old rows show nowhere. */
+function gosterilir(tur: BildirimTur): boolean {
+  for (const b of BOLUMLER) for (const f of FILTRELER[b.key]) if (f.turler.indexOf(tur) >= 0) return true
+  return false
 }
 
 /** The tab to open on: the newest unread's (rows newest first), else Kamera. */
 export function ilkBolum(okunmamis: { tur: BildirimTur }[]): BildirimBolum {
-  const ilk = okunmamis[0]
+  const ilk = okunmamis.filter((o) => gosterilir(o.tur))[0]
   return ilk ? bildirimBolumu(ilk.tur) : 'KAMERA'
 }
 

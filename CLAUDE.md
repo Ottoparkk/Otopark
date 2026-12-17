@@ -43,6 +43,9 @@ bridge is Python, in `tools/kamera-koprusu/`.
   closed ticket (collect, free exit, "Araç çıkmadı") stays own shift only.
 - New signups are `PENDING` with `rol = NULL` and see zero rows — keep that
   case tested.
+- Header add buttons (owner 17.12): "Ekle +", the word first
+  (`EkleDugmesi`; terminal `.ust-ekle`) on Abonman, Sabit Fiyatlı ve
+  Misafirler and Personel (`tests/ekleDugmesi.check.mjs`).
 - Personel yetkileri (132, owner 17.12): a Yönetici renames only themself
   and Personel, never another Yönetici (`personel_ad_degistir`); a name +
   PIN worker (`app_metadata.pin_personel`, `pin_personeli`) can never be
@@ -121,7 +124,9 @@ bridge is Python, in `tools/kamera-koprusu/`.
   wash is paid; Büyük araç goes with it). Off applies at once for everyone
   (119). The rules live in one trigger, `biletler_otopark_guard`; the
   price in `bilet_ucreti`. Bilet iptali requests moved from Finans › Onay
-  to **Sorunlu olaylar** (`/sorunlu`, the Gişe button left of Giriş).
+  to **Sorunlu olaylar** (`/sorunlu`, the Gişe button left of Giriş;
+  dark-filled with a warning icon and the bell's red count, owner 17.12
+  "C", so it never reads as a ticket card).
 - "Sabit fiyatlı veya misafir" (109, owner 02.12): on a plain open ticket
   (no Abonman, Misafir, Peşin or indirim), Tahsilat sets a fixed price or 0
   with a reason (`bilet_misafir_iste`). Yönetici: applies at once and adds
@@ -208,9 +213,12 @@ bridge is Python, in `tools/kamera-koprusu/`.
     `liste_sirasi` (107).
 
   An Abonman or Misafir exit that owes nothing has no payment chip.
-  Müşteri türü filter (owner 11.12, both apps): a menu chip that always
-  names the choice (Tümü, Abone, Misafir, Sabit ücretli, Müşteri), last in
-  the filter row under İçeride / Çıkanlar (no room beside them at 360 px).
+  Müşteri türü filter (owner 11.12, both apps; owner 17.12 design "A"):
+  ends the İçeride / Çıkanlar row as plain text after a thin line, never a
+  chip (`MusteriMenusu`; terminal `.musteri-metin`), always naming the
+  choice with the short name (`kisa`: Tümü, Abone, Misafir, Sabit,
+  Müşteri; the menu says Sabit ücretli), the type's colour under a choice.
+  At 360 px it fits with ~4 px to spare at 16 px text: keep names short.
   One rule, `src/features/gise/musteriTuru.ts`: İçeride filters on the
   client, the paged Çıkanlar in the query (`musteriSorgusu` /
   `musteriParametreleri`, `tests/musteriTuru.check.mjs`).
@@ -270,8 +278,10 @@ bridge is Python, in `tools/kamera-koprusu/`.
   - The Yönetici's Kasayı say stays `vardiya_kapat` (close + count); between
     20:30 and 23:59 it also writes the day's count, approved. The shift is
     plumbing only (owner 16.12): no Kasa / Vardiya screen, no "Kasada
-    bırakılan" (the next shift opens with Açılış nakdi); Açılış nakdi and
-    Kasa kapanma süresi live in Otopark ayarları › Kasa.
+    bırakılan" (the next shift opens with Açılış nakdi); Açılış nakdi
+    lives in Otopark ayarları › Kasa. Kasa kapanma süresi left the screen
+    (owner 17.12: an uncounted shift carries its cash on, so it changed
+    nothing); the column and 025's job stay.
   - The pen corrects a count afterwards (`kasa_sayim_duzelt`): only the
     counted amount changes; Personel's waits for approval, the Yönetici's
     applies at once; the old amount stays in history. Reddet on a count
@@ -365,17 +375,20 @@ bridge is Python, in `tools/kamera-koprusu/`.
   ≤ 20 KB and all lazy chunks together ≤ 35 KB. New heavy code goes behind
   `import()` (the QR reader, the QR drawer), never into the start files.
 - Bildirimler (owner 15.12, design "A, three tabs"): no Doluluk chip in
-  Gişe's header. A bell with the unread count sits top right on every
-  main-app screen (`ScreenHeader` `zil`, off only on Bildirimler; Rapor has
-  its own header, so it draws `BildirimZili` itself; hidden on desktop,
-  where the top bar has one). Terminal: a bell left of Devral (`UstZil`).
+  Gişe's header. A bell with the unread count sits top right on the main
+  screens only, the bottom tabs (owner 17.12, `src/app/anaEkranlar.ts`,
+  `tests/anaEkran.check.mjs`), never on a page opened from one
+  (`ScreenHeader` follows the route; Rapor has its own header, so it draws
+  `BildirimZili` itself; hidden on desktop, where the top bar has one).
+  Terminal: a bell left of Devral on Gişe only (`UstZil`).
   The screen has three tabs, Kamera / Personel / Diğer (separate buttons,
   never a merged bar), each with filters. Tümü groups the list under the
   filter names (owner "B", `tumuGruplari`; Kamera: Ödeme bekliyor,
-  Çözülmemiş, Arıza, Giriş / çıkış, Günlük özet), with "Dün 20:07" on
+  Çözülmemiş, Arıza, Giriş / çıkış), with "Dün 20:07" on
   older cards; a single filter shows day headers.
   One rule, `src/features/settings/bolumler.ts`: every type in exactly one
-  filter, `kartMetni` puts the plate first and formats amounts. Each tab
+  filter (except KAMERA_GUNLUK: the camera's daily summary was dropped in
+  133, owner 17.12, since Günlük rapor covers it; old rows show nowhere), `kartMetni` puts the plate first and formats amounts. Each tab
   is its own query (`tur=in.(…)`), so camera traffic never pushes Personel
   rows out of the 100 limit. Counts and dots come from the unread rows read
   as the screen opens, before it marks everything read

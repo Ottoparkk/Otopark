@@ -9,7 +9,7 @@ import type { BildirimBolum } from './bolumler'
  * `notif_prefs`), so it neither rings nor shows in the list.
  *
  * Inside a section the rows that wait for someone to act come first. A row
- * is only its name and switch (owner 17.12: too much text otherwise). Left out on purpose: SURE_ASIMI (never sent since 110),
+ * is only its name and switch (owner 17.12: too much text otherwise). Left out on purpose: SURE_ASIMI (never sent since 110), KAMERA_GUNLUK (133),
  * VARDIYA_KAPATMA (never sent since 085), the 111-114 requests (never sent
  * since 119), and ONAY_BEKLIYOR while 127's switch is off.
  * `tests/bildirimAyar.check.mjs` keeps every row in its Bildirimler tab.
@@ -35,7 +35,6 @@ const YONETICI: AyarBolumu[] = [
       { tur: 'ISTISNA', isBekler: IS },
       { tur: 'KAMERA', isBekler: IS },
       { tur: 'KAMERA_HAREKET' },
-      { tur: 'KAMERA_GUNLUK' },
     ],
   },
   {

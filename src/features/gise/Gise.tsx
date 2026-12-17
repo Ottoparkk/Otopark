@@ -434,6 +434,10 @@ function GirisFab({ onClick }: { onClick: () => void }) {
  * Bilet iptali, Misafir / Sabit fiyat and Kasa sayımı. Hareketler (119) wait for
  * nothing, so they add no number. Mounted only for the Yönetici, so a
  * Personel's screen never runs these queries.
+ *
+ * Dark-filled (owner 17.12, design "C"): white with a border it read as one
+ * more ticket card floating over the list; ink fill sets it apart. The count
+ * is the bell's badge (red, white figure) so both counts read alike.
  */
 function SorunluDugmesi({ onClick }: { onClick: () => void }) {
   const adet = useOnayBekleyenSayisi()
@@ -443,14 +447,15 @@ function SorunluDugmesi({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       aria-label={adet > 0 ? `Sorunlu olaylar, ${adet} bekliyor` : 'Sorunlu olaylar'}
       className={[
-        'flex min-h-[56px] items-center gap-2 rounded-chip border border-border bg-surface px-4',
-        'text-body font-semibold text-ink shadow-raised',
+        'flex min-h-[56px] items-center gap-2 rounded-chip bg-ink px-4',
+        'text-body font-semibold text-bg shadow-raised',
         'transition-transform duration-100 active:scale-[0.97]',
       ].join(' ')}
     >
+      <IconUyari size={20} className="shrink-0 text-warn-dolu" />
       Sorunlu olaylar
       {adet > 0 && (
-        <span className="min-w-6 rounded-chip bg-danger-soft px-2 py-0.5 text-center text-label font-semibold text-danger tnum">
+        <span className="min-w-6 rounded-full bg-danger px-1.5 text-center text-[12px] leading-[22px] font-bold text-surface tnum">
           {adet}
         </span>
       )}
