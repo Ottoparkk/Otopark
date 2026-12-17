@@ -415,6 +415,11 @@ bridge is Python, in `tools/kamera-koprusu/`.
   a person decide.
 - Never `npm audit fix --force`: it downgrades `vite-plugin-pwa` to a version
   that does not support Vite 8.
+- vite stays on 8.2.x (8.2.6 since 17.12, the dev-server RCE fix
+  GHSA-p4f5-76q4-ffq7). 8.4.x's preload helper uses `new Set()`, so
+  plugin-legacy adds the Set-method polyfills and the terminal's start files
+  go over 100 KB (103,007 B). Run `tests/terminalDerleme.check.mjs` after
+  any vite update.
 - Chat in English is fine; everything the user sees in the product is Turkish.
 
 ## Commands
