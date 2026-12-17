@@ -205,6 +205,13 @@ bridge is Python, in `tools/kamera-koprusu/`.
   The form keeps this true: a Misafir always saves 0, and a Sabit ücretli
   refuses 0. "Misafir ticket" below means either kind
   (`misafir_kurus` not null).
+- Gişe's top card (134, owner 17.12, "K1" after many tries: clean, small, no
+  money, no type split, no average stay): İçeride with % dolu, n / kapasite,
+  a thin separator, giriş and çıkış with a green / yellow arrow, then the
+  21:00 line (`gunUclari`: after 21:00 it reads Bugün 21:00 – Yarın 21:00).
+  The same for both roles and both apps (`DolulukKarti`); the Yönetici's
+  chips scope only Çıkanlar. `gunluk_ozet.giris` / `cikis` count the 21:00
+  day by the Günlük rapor's rule (PASS 248, `tests/dolulukKarti.check.mjs`).
 - Gişe lists (owner 02.12), İçeride and Çıkanlar:
   - normal and Sabit ücretli first, then Misafir, then Abonman, each group
     newest first;
@@ -259,7 +266,7 @@ bridge is Python, in `tools/kamera-koprusu/`.
   Yönetici, and answers YOKSAY / PLAKA_DUZELTILDI (PASS 210).
 - Rapor's day (124, owner 05.12): `gun` D = D−1 21:00 → D 21:00 Istanbul;
   at 21:00 a new day starts at 0 ₺. One rule, client `src/features/rapor/gun.ts`
-  (terminal copy in `terminal/src/sayimIslem.ts`, checked equal) and server
+  (the terminal imports the same file, since 17.12) and server
   `rapor_gunu_an`. Rapor (`/vardiya`, both roles, `rapor_gunu`) shows the
   total (approved + waiting, REDDEDILDI left out) and the split by ödeme
   yöntemi; `gun_raporu` (Günün ayrıntıları) is on the same window. Finans ›
@@ -319,6 +326,9 @@ bridge is Python, in `tools/kamera-koprusu/`.
   the caller, so a Yönetici counting would not get it). `send-push` sends
   TTL 6 h, Urgency high, a Topic per type and a Declarative Web Push copy
   (`_shared/push.ts`, `tests/push.check.mjs`) for iPhones.
+  A tap while the app is open (owner 18.12) never calls `navigate()` on the
+  window: `push-sw.js` posts `OTOPARK_GIT` and the app's router goes there
+  (`src/lib/bildirimGit.ts`; terminal windows are skipped).
 
 **Migrations.**
 - Numbered, run by hand in the Supabase SQL editor, in order. There is no
@@ -378,8 +388,8 @@ bridge is Python, in `tools/kamera-koprusu/`.
   Gişe's header. A bell with the unread count sits top right on the main
   screens only, the bottom tabs (owner 17.12, `src/app/anaEkranlar.ts`,
   `tests/anaEkran.check.mjs`), never on a page opened from one
-  (`ScreenHeader` follows the route; Rapor has its own header, so it draws
-  `BildirimZili` itself; hidden on desktop, where the top bar has one).
+  (`ScreenHeader` follows the route; hidden on desktop, where the top bar
+  has one). Rapor is a main screen but has no bell (owner 17.12).
   Terminal: a bell left of Devral on Gişe only (`UstZil`).
   The screen has three tabs, Kamera / Personel / Diğer (separate buttons,
   never a merged bar), each with filters. Tümü groups the list under the

@@ -31,13 +31,15 @@ self.addEventListener('notificationclick', (event) => {
   const url = data.url || '/Otopark' + (data.link || '/')
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-      for (const c of list) {
-        if ('focus' in c) {
-          c.navigate(url)
-          return c.focus()
-        }
-      }
-      return clients.openWindow(url)
+      // The main app's window, never the terminal's (same scope).
+      const c = list.find((w) => 'focus' in w && w.url.indexOf('/Otopark/terminal/') < 0)
+      if (!c) return clients.openWindow(url)
+      // Owner 18.12: the app is open (on a phone, asleep in the background).
+      // navigate() rejects for a page this worker does not control and was
+      // never checked, so the app came to the front where it was. Its own
+      // router goes to the page instead (src/lib/bildirimGit.ts).
+      c.postMessage({ tur: 'OTOPARK_GIT', url })
+      return c.focus()
     }),
   )
 })

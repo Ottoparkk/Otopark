@@ -17941,6 +17941,50 @@ update public.profiles set rol = null, durum = 'PENDING' where id = u_pending;
 
 raise notice 'PASS 247: Yönetici başka Yönetici''nin ismini değiştiremez (kendi ve Personel''inkini değiştirir); isim + PIN personeli Yönetici olarak onaylanamaz ya da yapılamaz (132)';
 
+--  PASS 248  Gişe kartı: gunluk_ozet giriş ve çıkışı 21:00 gününde sayar, Günlük rapor'la aynı (134)
+perform pg_temp.logout();
+v_gun := ((now() at time zone 'Europe/Istanbul') + interval '3 hours')::date;
+v_ts := ((v_gun - 1) + time '21:00') at time zone 'Europe/Istanbul';
+select v.id into v_vardiya from public.vardiyalar v where v.kapanis_at is null limit 1;
+perform pg_temp.login(u_personel);
+select to_jsonb(o) into v_json from public.gunluk_ozet() o;
+perform pg_temp.logout();
+if not (v_json ? 'giris') or not (v_json ? 'cikis') then
+  raise exception 'FAIL 248a: gunluk_ozet giris / cikis döndürmüyor (%)', v_json;
+end if;
+insert into public.biletler (islem_id, plaka, giris_at, cikis_at, tarife_id, durum, ucret_kurus, tahsil_kurus,
+                             odeme_yontemi, giris_kaynak, cikis_kaynak, cikis_by, kapatan_vardiya_id)
+values (gen_random_uuid(), 'ZZ248A', v_ts - interval '1 minute', v_ts, v_tarife_eski, 'KAPALI',
+        0, 0, null, 'MOBIL', 'MOBIL', u_personel, v_vardiya),
+       (gen_random_uuid(), 'ZZ248B', v_ts - interval '2 hours', v_ts - interval '1 minute', v_tarife_eski, 'KAPALI',
+        0, 0, null, 'MOBIL', 'MOBIL', u_personel, v_vardiya);
+insert into public.biletler (islem_id, plaka, giris_at, tarife_id, durum, giris_kaynak)
+values (gen_random_uuid(), 'ZZ248C', v_ts, v_tarife_eski, 'ACIK', 'MOBIL'),
+       (gen_random_uuid(), 'ZZ248D', v_ts - interval '1 minute', v_tarife_eski, 'ACIK', 'MOBIL');
+perform pg_temp.login(u_personel);
+select to_jsonb(o) into v_json2 from public.gunluk_ozet() o;
+perform pg_temp.logout();
+if (v_json2 ->> 'giris')::int - (v_json ->> 'giris')::int <> 1
+   or (v_json2 ->> 'cikis')::int - (v_json ->> 'cikis')::int <> 1
+   or (v_json2 ->> 'doluluk')::int - (v_json ->> 'doluluk')::int <> 2 then
+  raise exception 'FAIL 248b: 21:00 penceresi yanlış (önce %, sonra %)', v_json, v_json2;
+end if;
+v_json := public.gunluk_rapor_verisi(v_gun);
+if (v_json ->> 'giris')::int is distinct from (v_json2 ->> 'giris')::int
+   or (v_json ->> 'cikis')::int is distinct from (v_json2 ->> 'cikis')::int then
+  raise exception 'FAIL 248c: Gişe kartı ile Günlük rapor farklı sayıyor (kart %, rapor %)', v_json2, v_json;
+end if;
+if not (v_json2 ? 'toplam_kurus') or not (v_json2 ? 'arac_sayisi') or not (v_json2 ? 'kapasite') then
+  raise exception 'FAIL 248d: eski uygulamanın alanları kayboldu (%)', v_json2;
+end if;
+if not has_function_privilege('authenticated', 'public.gunluk_ozet()', 'execute')
+   or has_function_privilege('anon', 'public.gunluk_ozet()', 'execute')
+   or has_function_privilege('service_role', 'public.gunluk_ozet()', 'execute') then
+  raise exception 'FAIL 248e: gunluk_ozet yetkileri yanlış';
+end if;
+
+raise notice 'PASS 248: gunluk_ozet giriş ve çıkışı 21:00''den beri sayar (önceki günün giriş / çıkışı yok), Günlük rapor ile aynı; eski alanlar ve yetkiler duruyor (134)';
+
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';
 

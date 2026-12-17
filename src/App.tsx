@@ -11,6 +11,7 @@ import {
 } from './app/guards'
 import { Spinner } from './components/ui/Spinner'
 import { UpdatePrompt } from './components/ui/UpdatePrompt'
+import { BildirimGecisi } from './lib/bildirimGit'
 
 /**
  * Auth screens load eagerly — they are the first paint for a signed-out user
@@ -96,6 +97,7 @@ export default function App() {
   return (
     <>
       <UpdatePrompt />
+      <BildirimGecisi />
       <Suspense fallback={<Yukleniyor />}>
         <Routes>
           {/* ------------------------------------------------------ auth */}

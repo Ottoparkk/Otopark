@@ -824,6 +824,9 @@ export interface GunlukOzet {
   arac_sayisi: number
   doluluk: number
   kapasite: number
+  /** 134: since 21:00, counted as the Günlük rapor counts them. */
+  giris: number
+  cikis: number
 }
 
 export interface VardiyaOzet {

@@ -151,5 +151,47 @@ function swKur() {
   esit('sw yalnız notification: tıklama', r.url, 'https://kisi.github.io/Otopark/bilet/7')
 }
 
+// --- uygulama açıkken dokunma (sahip 18.12: Günlük rapor o günün Rapor'unu açmıyordu) ---
+// Telefonda uygulama çoğunlukla arkada uyur: tıklama onu bulur. navigate()
+// denetlenmeyen sayfada reddeder ve sonucu bakılmıyordu; uygulama olduğu yerde
+// öne geliyordu. Şimdi uygulamaya adres yollanır, kendi yönlendiricisi gider.
+{
+  const dinleyici = {}
+  const olay = []
+  const pencere = (url) => ({
+    url,
+    focus: () => { olay.push('focus ' + url); return Promise.resolve() },
+    navigate: () => { olay.push('navigate ' + url); return Promise.reject(new TypeError('not controlled')) },
+    postMessage: (m) => olay.push('mesaj ' + url + ' ' + JSON.stringify(m)),
+  })
+  const clients = {
+    matchAll: () => Promise.resolve([pencere('https://kisi.github.io/Otopark/terminal/'), pencere('https://kisi.github.io/Otopark/gise')]),
+    openWindow: (u) => { olay.push('open ' + u); return Promise.resolve() },
+  }
+  vm.runInNewContext(readFileSync(new URL('../public/push-sw.js', import.meta.url), 'utf8'), {
+    self: { addEventListener: (ad, fn) => { dinleyici[ad] = fn } }, clients,
+  })
+  let tik
+  dinleyici.notificationclick({ notification: { data: { link: '/vardiya?gun=2026-12-17' }, close: () => {} }, waitUntil: (p) => { tik = p } })
+  await tik.catch((e) => olay.push('HATA ' + e.message))
+  esit('açık uygulama: adres mesajla gider, öne gelir; terminal sayfasına dokunulmaz', olay, [
+    'mesaj https://kisi.github.io/Otopark/gise {"tur":"OTOPARK_GIT","url":"/Otopark/vardiya?gun=2026-12-17"}',
+    'focus https://kisi.github.io/Otopark/gise',
+  ])
+}
+
+// Uygulamanın tarafı: gelen adresten yönlendiricinin yolu; başka köken yok.
+const { bildirimYolu } = await import('../src/lib/bildirimGit.ts').catch(() => ({ bildirimYolu: () => 'YOK' }))
+const KOKEN = 'https://kisi.github.io'
+esit('yol: /Otopark/… göreli', bildirimYolu('/Otopark/vardiya?gun=2026-12-17', KOKEN), '/vardiya?gun=2026-12-17')
+esit('yol: tam adres', bildirimYolu('https://kisi.github.io/Otopark/bilet/7#x', KOKEN), '/bilet/7#x')
+esit('yol: kök', bildirimYolu('/Otopark/', KOKEN), '/')
+esit('yol: başka köken yok', bildirimYolu('https://kotu.example/Otopark/gise', KOKEN), null)
+esit('yol: Otopark dışı yok', bildirimYolu('/baska/yer', KOKEN), null)
+esit('yol: terminal yok', bildirimYolu('/Otopark/terminal/', KOKEN), null)
+esit('yol: bozuk', bildirimYolu(42, KOKEN), null)
+const uyg = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+esit('App mesajı dinler', /<BildirimGecisi\s*\/>/.test(uyg), true)
+
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

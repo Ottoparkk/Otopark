@@ -37,5 +37,10 @@ esit('AppShell sekmeleri bu listedekiler', [...new Set(yollar)].sort(), [...new 
 const ilkel = readFileSync(new URL('../src/components/ui/primitives.tsx', import.meta.url), 'utf8')
 esit('ScreenHeader zili kurala bağlı', /anaEkran\(/.test(ilkel) && !/zil = true/.test(ilkel), true)
 
+// Owner 17.12: no bell on Rapor, although it is a main screen (it draws its
+// own header, so the rule above does not reach it).
+const rapor = readFileSync(new URL('../src/features/rapor/Rapor.tsx', import.meta.url), 'utf8')
+esit('Rapor zil çizmez', /BildirimZili/.test(rapor), false)
+
 console.log(`${gecti} geçti, ${kaldi} kaldı`)
 if (kaldi) process.exit(1)

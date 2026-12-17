@@ -209,6 +209,19 @@ export const IconAsagi = (p: IconProps) => (
   </Icon>
 )
 
+/** Arrows on Gişe's top card: in (down) and out (up). */
+export const IconOkAsagi = (p: IconProps) => (
+  <Icon strokeWidth={3} {...p}>
+    <path d="M12 5v14M6 13l6 6 6-6" />
+  </Icon>
+)
+
+export const IconOkYukari = (p: IconProps) => (
+  <Icon strokeWidth={3} {...p}>
+    <path d="M12 19V5M6 11l6-6 6 6" />
+  </Icon>
+)
+
 export const IconArti = (p: IconProps) => (
   <Icon {...p}>
     <path d="M12 5v14M5 12h14" />

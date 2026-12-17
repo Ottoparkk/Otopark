@@ -129,12 +129,15 @@ export function Card({
 export function BrandPanel({
   children,
   className = '',
+  dar = false,
 }: {
   children: ReactNode
   className?: string
+  /** Tighter padding, for Gişe's card above the car list. */
+  dar?: boolean
 }) {
   return (
-    <div className={`rounded-card bg-brand p-5 text-on-brand shadow-card ${className}`}>
+    <div className={`rounded-card bg-brand ${dar ? 'px-4 py-3' : 'p-5'} text-on-brand shadow-card ${className}`}>
       {children}
     </div>
   )

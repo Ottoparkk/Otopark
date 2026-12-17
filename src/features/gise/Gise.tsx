@@ -1,23 +1,22 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useEkranDurumu } from '../../lib/useEkranDurumu'
 import { useLocation, useNavigate } from 'react-router'
-import { BrandPanel, OranCubugu, ScreenHeader } from '../../components/ui/primitives'
-import { VardiyaUyarisi, dolulukYuzde } from './components'
+import { ScreenHeader } from '../../components/ui/primitives'
+import { VardiyaUyarisi } from './components'
+import { DolulukKarti } from './DolulukKarti'
 import { GirisBolumu } from './Giris'
 import { AracListesi, Tahsilat } from './Cikis'
-import { useAcikBiletler, useGunlukOzet, useKameraDurumOzet, useKameraGirisiKapali, useOnayAcik } from './api'
+import { useAcikBiletler, useGunlukOzet, useKameraDurumOzet, useKameraGirisiKapali } from './api'
 import { girisKapaliSeridi, kameraSeridi, type KameraSeridi as Serit } from './kameraSeridi'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
 import { DonemSecici, MenuKart, useDonem } from '../yonetim/components'
-import { useDonemAralik, useRaporOzet } from '../finans/api'
+import { useDonemAralik } from '../finans/api'
 import { useAcikIstisnaSayisi } from '../istisna/api'
 import { useOnayBekleyenSayisi } from '../sorunlu/api'
 import { cikisAramasi } from './cikisLink'
 import { SayimKarti } from '../rapor/SayimKarti'
-import { formatTL } from '../../lib/money'
 import {
-  IconAraba,
   IconArti,
   IconKamera,
   IconFis,
@@ -93,20 +92,12 @@ export default function Gise() {
   const { data: ozet } = useGunlukOzet()
 
   /**
-   * A date range on THIS screen is Yönetici-only, and not because of the
-   * button — because of what it would show. Personel are allowed today's lot
-   * total and their own shift, nothing else; a range here would hand them the
-   * revenue history the whole role boundary exists to withhold. The chips are
-   * hidden and the query is disabled for them, and `rapor_ozet` refuses them
-   * anyway, which is where the boundary actually is.
-   *
-   * Occupancy is deliberately NOT re-scoped: it is a fact about right now, and
-   * a "how full was the lot last Tuesday" figure is a different question this
-   * panel does not answer.
+   * The Yönetici's chips scope only the Çıkanlar list. The card on top is
+   * always the cars inside now and the current 21:00 day (134), whatever chip
+   * is picked; it shows no money, so both roles see the same card.
    */
   const { profile } = useAuth()
   const yonetici = isYonetici(profile)
-  const onayAcik = useOnayAcik() // 127
   // Owner 28.11: no "30 gün" on Gişe; the calendar takes its place.
   // Owner 03.12: "3 gün" is the default for both roles and replaces the
   // Yönetici's "7 gün". Every app start opens on it (main.tsx clears the
@@ -116,13 +107,11 @@ export default function Gise() {
     'gise',
     yonetici ? ['TUMU', 'BUGUN', 'UC_GUN', 'OZEL'] : ['BUGUN', 'UC_GUN'],
   )
-  const gecmis = yonetici && donem !== 'BUGUN'
-  const { bas, bit, hazir } = useDonemAralik(donem, ozel)
+  const { bas, bit } = useDonemAralik(donem, ozel)
   // 067 (owner, 2026-11-15): the chips also scope Çıkanlar. Tümü is no
   // bound at all (not "since the first ticket", which needs a round trip
   // first). Personel only ever pick Bugün / 3 gün, and RLS holds them to it.
   const cikisAralik = donem === 'TUMU' ? null : { bas, bit }
-  const { data: aralikOzet } = useRaporOzet(bas, bit, gecmis && hazir)
   const { data: acikIstisna = 0 } = useAcikIstisnaSayisi()
 
   useEffect(() => {
@@ -190,67 +179,7 @@ export default function Gise() {
         {!yonetici && <GirisKapaliSeridi />}
         {/* 21:00 count reminder (123/124): Personel only, 20:45–23:59. */}
         {!yonetici && <SayimKarti />}
-        {ozet && (
-          <BrandPanel>
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <p className="text-label font-medium tracking-wide text-on-brand-soft uppercase">
-                  Doluluk
-                </p>
-                {/* The car sits at the tinted rung, not full white: it labels
-                    the number rather than competing with it, which is the one
-                    thing on this screen allowed to be the loudest. The count
-                    and its capacity stay in their own span so the flex gap
-                    spaces the ICON only and "1 / 100" keeps its tight kerning. */}
-                <p className="mt-1 flex items-center gap-2.5 text-hero font-semibold tnum">
-                  <IconAraba size={30} className="shrink-0 text-on-brand-soft" />
-                  <span>
-                    {ozet.doluluk}
-                    <span className="ml-1 text-title font-medium text-on-brand-soft">
-                      / {ozet.kapasite}
-                    </span>
-                  </span>
-                </p>
-              </div>
-              <p className="pb-1.5 text-title font-semibold tnum">
-                %{dolulukYuzde(ozet.doluluk, ozet.kapasite)}
-              </p>
-            </div>
-
-            <div className="mt-3">
-              <OranCubugu yuzde={dolulukYuzde(ozet.doluluk, ozet.kapasite)} />
-            </div>
-
-            <div className="mt-4 flex items-center gap-6 border-t border-white/15 pt-3.5">
-              <div>
-                <p className="text-lead font-semibold tnum">
-                  {gecmis
-                    ? (aralikOzet?.abonman_giris ?? 0) + (aralikOzet?.saatlik_giris ?? 0)
-                    : ozet.arac_sayisi}
-                </p>
-                <p className="text-label text-on-brand-soft">{gecmis ? 'giren' : 'bugün giren'}</p>
-              </div>
-              <div>
-                <p className="text-lead font-semibold tnum">
-                  {formatTL(gecmis ? (aralikOzet?.ciro_kurus ?? 0) : ozet.toplam_kurus, {
-                    decimals: 0,
-                  })}
-                </p>
-                {/* "onaylı" is not decoration. Today's figure comes from
-                    gunluk_ozet, which counts every collection taken at the
-                    barrier; a range comes from rapor_ozet, which counts only
-                    what the Yönetici has approved. Same slot, two different
-                    questions — so the label has to say which one is being
-                    answered, or a range would look like money had gone
-                    missing. 127: with Tahsilat onayı off everything is
-                    approved at once, so the word would say nothing. */}
-                <p className="text-label text-on-brand-soft">
-                  {gecmis ? (onayAcik ? 'onaylı tahsilat' : 'tahsilat') : 'bugün tahsilat'}
-                </p>
-              </div>
-            </div>
-          </BrandPanel>
-        )}
+        {ozet && <DolulukKarti ozet={ozet} />}
         {/* The same card it was in the Yönetim menu, moved rather than
             redrawn — literally the same component, so the two cannot drift
             apart. Always present: if it only appeared when the count was

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 
 // The main app's icons (src/components/ui/icons.tsx), same paths. Plain
 // inline SVG: Chrome 56 draws it.
-function Simge({ boyut = 21, children }: { boyut?: number; children: ComponentChildren }) {
+function Simge({ boyut = 21, kalin, children }: { boyut?: number; kalin?: boolean; children: ComponentChildren }) {
   return (
     <svg
       width={boyut}
@@ -10,7 +10,7 @@ function Simge({ boyut = 21, children }: { boyut?: number; children: ComponentCh
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      stroke-width="1.8"
+      stroke-width={kalin ? '3' : '1.8'}
       stroke-linecap="round"
       stroke-linejoin="round"
       aria-hidden="true"
@@ -124,5 +124,12 @@ export const SimgeQr = ({ boyut }: B) => (
     <rect x="14.5" y="3.5" width="6" height="6" rx="1" />
     <rect x="3.5" y="14.5" width="6" height="6" rx="1" />
     <path d="M14.5 14.5h2.5v2.5M20.5 14.5v0M14.5 20.5h0M17.5 20.5h3v-3" />
+  </Simge>
+)
+
+/** A thick arrow, for Gişe's top card. */
+export const SimgeOk = ({ d }: { d: string }) => (
+  <Simge boyut={14} kalin>
+    <path d={d} />
   </Simge>
 )

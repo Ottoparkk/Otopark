@@ -165,7 +165,7 @@ esit('Gişe 82/50 rozeti yok', gise.includes('DolulukRozeti'), false)
 const ust = oku('src/components/ui/primitives.tsx')
 const baslik = ust.slice(ust.indexOf('export function ScreenHeader'))
 esit('ScreenHeader zili çizer', baslik.slice(0, baslik.indexOf('/* ----')).includes('<BildirimZili'), true)
-esit('Rapor (kendi başlığı var) zili çizer', oku('src/features/rapor/Rapor.tsx').includes('<BildirimZili />'), true)
+esit('Rapor zil çizmez (owner 17.12)', oku('src/features/rapor/Rapor.tsx').includes('<BildirimZili'), false)
 const bildirimler = oku('src/features/settings/Bildirimler.tsx')
 esit('Bildirimler ekranında zil yok', /zil=\{false\}/.test(bildirimler), true)
 

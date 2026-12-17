@@ -17,8 +17,9 @@ import {
 } from '../../../src/features/gise/musteriTuru'
 import { fisAdaylari } from '../../../src/features/fis/fisIste'
 import { girisKapaliSeridi } from '../../../src/features/gise/kameraSeridi'
-import { ODEME_DURUM_ETIKET, ODEME_ETIKET, type AcikBilet, type Kaynak } from '../../../src/lib/types'
-import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeQr, SimgeUyari, SimgeYikama } from '../simgeler'
+import { ODEME_DURUM_ETIKET, ODEME_ETIKET, type AcikBilet, type GunlukOzet, type Kaynak } from '../../../src/lib/types'
+import { gunIlerlemesi, gunUclari } from '../../../src/features/rapor/gun'
+import { SimgeAra, SimgeAraba, SimgeCikis, SimgeKamera, SimgeKasa, SimgeOk, SimgeQr, SimgeUyari, SimgeYikama } from '../simgeler'
 import { Bilgi, Ekran, Geri, Hata, Kart, Rozet, UstZil, misafirRozeti, useYukle } from '../parcalar'
 import { benKimim, type Ben } from '../oturumIslem'
 import { giseDurumu, giseDurumunuSifirla, type GiseDonem, type GiseFiltre } from '../giseDurum'
@@ -190,7 +191,6 @@ export function Gise({ s, git }: EkranOzellik) {
   const icerde = icerideGorunen(icerideListe, icerdeAdet, sorgu.trim() !== '', (b) => uzunKalan(b, esikSaat))
   const ad = adlar.veri || new Map<string, string>()
   const o = ozet.veri
-  const yuzde = o && o.kapasite > 0 ? Math.min(100, Math.round((o.doluluk / o.kapasite) * 100)) : 0
   const acikSayi = istisna.veri || 0
   const cikanSatir = cikan.veri ? cikan.veri.satirlar : []
   const odemeF = ODEME_FILTRELERI.find((f) => f.deger === odeme)
@@ -216,38 +216,7 @@ export function Gise({ s, git }: EkranOzellik) {
       <KameraSeridi serit={girisKapaliSeridi(kameraKapali.veri)} />
       {/* 123/124: the 21:00 count reminder, 20:45–23:59, until that day is counted. */}
       <SayimKarti s={s} git={git} />
-      {o && (
-        <Kart ton="marka">
-          <p class="kart-baslik">Doluluk</p>
-          <div class="yan-yana">
-            <p class="dev esnek">
-              <span class="dev-simge">
-                <SimgeAraba boyut={30} />
-              </span>
-              {o.doluluk}
-              <span class="dev-alt"> / {o.kapasite}</span>
-            </p>
-            <p class="dev-alt">%{yuzde}</p>
-          </div>
-          <div class="cubuk">
-            <div class="cubuk-dolu" style={{ width: `${yuzde}%` }} />
-          </div>
-          <div class="yan-yana marka-alt">
-            <p>
-              <strong>{o.arac_sayisi}</strong>
-              <span class="dev-alt" style={{ display: 'block' }}>
-                bugün giren
-              </span>
-            </p>
-            <p class="esnek" style={{ marginLeft: '24px' }}>
-              <strong>{formatTL(o.toplam_kurus, { decimals: 0 })}</strong>
-              <span class="dev-alt" style={{ display: 'block' }}>
-                bugün tahsilat
-              </span>
-            </p>
-          </div>
-        </Kart>
-      )}
+      {o && <DolulukKarti ozet={o} />}
 
       <button type="button" class={acikSayi > 0 ? 'arac arac-uyari' : 'arac'} onClick={() => git({ ekran: 'istisnalar' })}>
         <span class="esnek">
@@ -534,6 +503,48 @@ function CikanSatir({
 }
 
 /** The main app's camera strip (Gise.tsx SeritKutusu): warning icon + one line. */
+/**
+ * The top card (owner 17.12, "K1"), as in the main app's DolulukKarti.tsx:
+ * the cars inside now, giriş and çıkış since 21:00 (134), the 21:00 line.
+ * No timer of its own: the summary reloads every 30 s and redraws it.
+ */
+function DolulukKarti({ ozet }: { ozet: GunlukOzet }) {
+  const now = new Date()
+  const uclar = gunUclari(now)
+  const yuzde = ozet.kapasite > 0 ? Math.round((ozet.doluluk / ozet.kapasite) * 100) : 0
+  return (
+    <div class="dk">
+      <div class="dk-uc">
+        <span>İçeride</span>
+        <span>%{yuzde} dolu</span>
+      </div>
+      <p class="dk-sayi">
+        {ozet.doluluk}
+        <span class="dk-kapasite">/ {ozet.kapasite}</span>
+      </p>
+      <div class="dk-hareket">
+        <span class="dk-ok dk-giris">
+          <SimgeOk d="M12 5v14M6 13l6 6 6-6" />
+        </span>
+        <strong>{ozet.giris}</strong>
+        <span class="dk-ad">giriş</span>
+        <span class="dk-ok dk-cikis">
+          <SimgeOk d="M12 19V5M6 11l6-6 6 6" />
+        </span>
+        <strong>{ozet.cikis}</strong>
+        <span>çıkış</span>
+      </div>
+      <div class="dk-cizgi">
+        <div class="dk-dolu" style={{ width: `${gunIlerlemesi(now) * 100}%` }} />
+      </div>
+      <div class="dk-uc">
+        <span>{uclar.bas}</span>
+        <span>{uclar.bit}</span>
+      </div>
+    </div>
+  )
+}
+
 function KameraSeridi({ serit }: { serit: { metin: string } | null }) {
   if (!serit) return null
   return (

@@ -77,6 +77,16 @@ export function personelEnEskiGun(now: Date): string {
   return tarih(Date.parse(`${raporGunu(now)}T00:00:00Z`) - 6 * GUN)
 }
 
+/**
+ * Gişe kartındaki gün çizgisinin uçları, o anki takvime göre: 21:00'den sonra
+ * başlayan gün bugün başladı, yarın biter.
+ */
+export function gunUclari(now: Date): { bas: string; bit: string } {
+  return raporGunu(now) === takvimGunu(now)
+    ? { bas: 'Dün 21:00', bit: 'Bugün 21:00' }
+    : { bas: 'Bugün 21:00', bit: 'Yarın 21:00' }
+}
+
 /** Bugünkü pencerede 0..1 konum. */
 export function gunIlerlemesi(now: Date): number {
   const bas = Date.parse(gunAraligi(raporGunu(now)).bas)

@@ -265,6 +265,12 @@
   --on-brand-nakit: #4ade9b;
   --on-brand-kart: #a5c8ff;
   --on-brand-havale: #fbb6dc;
+
+  /* Gişe's top card: the giriş / çıkış arrows (dark on pale) and the 21:00
+     line. The same in dark mode, like the panel. */
+  --on-brand-giris: #7ee2b0;
+  --on-brand-cikis: #ffcf70;
+  --on-brand-iz: #5ecfe8;
 }
 
 .dark {
@@ -326,6 +332,20 @@
 
 @utility text-on-brand-havale {
   color: var(--on-brand-havale);
+}
+
+@utility isaret-giris {
+  background-color: var(--on-brand-giris);
+  color: var(--brand-from);
+}
+
+@utility isaret-cikis {
+  background-color: var(--on-brand-cikis);
+  color: var(--brand-from);
+}
+
+@utility gun-izi {
+  background-color: var(--on-brand-iz);
 }
 
 @utility text-on-brand-soft {

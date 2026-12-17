@@ -2,11 +2,11 @@
 //
 //   node tests/terminalSayim.check.mjs
 //
-// Gerçek dosyayı içe aktarır. Gün kuralı ana uygulamanın gun.ts'iyle aynı
-// anlarda karşılaştırılır; tutar ayrıştırması terminale özgüdür (kararı:
+// Gerçek dosyayı içe aktarır. Gün kuralı ana uygulamanın gun.ts'idir; tutar
+// ayrıştırması terminale özgüdür (kararı:
 // "7.350" binlik ayracıdır, ana uygulamanın parseTLToKurus'u onu reddeder).
+import { readFileSync } from 'node:fs'
 import * as T from '../terminal/src/sayimIslem.ts'
-import * as G from '../src/features/rapor/gun.ts'
 import * as F from '../src/features/rapor/sayimForm.ts'
 
 let gecen = 0
@@ -22,34 +22,12 @@ function esit(ad, gercek, beklenen) {
 }
 const d = (s) => new Date(s)
 
-// --- kart görünürlüğü (Task 1 anları) ---
-esit('kart 20:44', T.giseKartiGorunur(d('2026-12-05T20:44:00+03:00'), false), false)
-esit('kart 20:45', T.giseKartiGorunur(d('2026-12-05T20:45:00+03:00'), false), true)
-esit('kart 20:45 sayım var', T.giseKartiGorunur(d('2026-12-05T20:45:00+03:00'), true), false)
-esit('kart 23:59', T.giseKartiGorunur(d('2026-12-05T23:59:00+03:00'), false), true)
-esit('kart 00:00', T.giseKartiGorunur(d('2026-12-06T00:00:00+03:00'), false), false)
-esit('sayım günü 20:29', T.sayimGunu(d('2026-12-05T20:29:00+03:00')), null)
-esit('sayım günü 20:30', T.sayimGunu(d('2026-12-05T20:30:00+03:00')), '2026-12-05')
-esit('sayım günü 23:59', T.sayimGunu(d('2026-12-05T23:59:00+03:00')), '2026-12-05')
-esit('sayım günü 00:00', T.sayimGunu(d('2026-12-06T00:00:00+03:00')), null)
-
-// Ana uygulamayla aynı: dakika dakika iki gün, iki saat dilimi.
-function karsilastir(zon) {
-  let fark = 0
-  const bas = Date.parse('2026-12-04T12:00:00Z')
-  for (let dk = 0; dk < 2 * 24 * 60; dk++) {
-    const an = new Date(bas + dk * 60000)
-    if (T.sayimGunu(an) !== G.sayimGunu(an)) fark++
-    for (const v of [false, true]) if (T.giseKartiGorunur(an, v) !== G.giseKartiGorunur(an, v)) fark++
-  }
-  esit(`ana uygulamayla aynı (${zon})`, fark, 0)
-}
-karsilastir('cihaz')
-process.env.TZ = 'America/New_York'
-esit('TZ etkin', new Date('2026-12-05T20:00:00Z').getHours(), 15)
-esit('kart 20:45 New_York', T.giseKartiGorunur(d('2026-12-05T20:45:00+03:00'), false), true)
-esit('kart 20:44 New_York', T.giseKartiGorunur(d('2026-12-05T20:44:00+03:00'), false), false)
-karsilastir('New_York')
+// --- 21:00 kuralı: terminalin kopyası yok, ana uygulamanın gun.ts'i
+// (anları tests/raporGunu.check.mjs sınar, iki saat diliminde).
+const oku = (p) => readFileSync(new URL(`../terminal/src/${p}`, import.meta.url), 'utf8')
+esit('sayimIslem gün kuralını kopyalamaz', /getUTCHours|function (sayimGunu|giseKartiGorunur)/.test(oku('sayimIslem.ts')), false)
+for (const f of ['main.tsx', 'ekranlar/KasaSayimi.tsx'])
+  esit(`${f} kuralı gun.ts'ten alır`, /import \{[^}]*sayimGunu[^}]*\} from '[./]*src\/features\/rapor\/gun'/.test(oku(f)), true)
 
 // --- tutar ayrıştırma ---
 esit('7.350', T.tutarKurus('7.350'), 735000)

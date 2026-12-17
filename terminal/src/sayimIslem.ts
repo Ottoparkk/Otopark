@@ -1,30 +1,11 @@
 /**
  * Personel's 21:00 till count on the terminal (Task 8; main app: src/features/
- * rapor/{gun,sayimForm,api}.ts). The day rule is the main app's, copied
- * (tests/terminalSayim.check.mjs compares both minute by minute); the amount
- * parser is the terminal's own (owner ruling). Type-only imports.
+ * rapor/{gun,sayimForm,api}.ts). The day rule is the main app's own gun.ts,
+ * imported by the screens; the amount parser is the terminal's own (owner
+ * ruling). Type-only imports.
  */
 import type { Sunucu } from './sunucu'
 import type { TahsilatKartiGirdisi } from '../../src/features/rapor/tahsilatKarti'
-
-const SAAT = 3600000
-const TR = 3 * SAAT
-
-/** Minutes since 00:00 in Istanbul (fixed UTC+3; the device zone is never used). */
-function dakika(now: Date): number {
-  const t = new Date(now.getTime() + TR)
-  return t.getUTCHours() * 60 + t.getUTCMinutes()
-}
-
-/** 20:30 <= time < 24:00 → the Istanbul date of the count, else null. */
-export function sayimGunu(now: Date): string | null {
-  return dakika(now) >= 20 * 60 + 30 ? new Date(now.getTime() + TR).toISOString().slice(0, 10) : null
-}
-
-/** Gişe card: 20:45 <= time < 24:00 and no count for that date yet. */
-export function giseKartiGorunur(now: Date, sayimVar: boolean): boolean {
-  return dakika(now) >= 20 * 60 + 45 && !sayimVar
-}
 
 const SUNUCU_UST = 2147483647
 

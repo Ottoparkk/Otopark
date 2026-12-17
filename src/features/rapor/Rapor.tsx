@@ -17,7 +17,6 @@ import { useRaporGunu } from './api'
 import { farkRengi } from './SayimParcalari'
 import { GunSecici } from './GunSecici'
 import type { KasaGorunumu, RaporGorunumu, RaporGunu } from './types'
-import { BildirimZili } from '../settings/BildirimZili'
 import { KasaSayimPenceresi } from './KasaSayimPenceresi'
 
 const GUN_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -164,8 +163,7 @@ export default function Rapor() {
           >
             ›
           </button>
-          {/* Owner 15.12: the notifications bell on every screen. */}
-          <BildirimZili />
+          {/* No bell here (owner 17.12), though Rapor is a main screen. */}
         </div>
 
         {/* ---- day track: 21:00 to 21:00, how far in */}
