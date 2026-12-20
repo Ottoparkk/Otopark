@@ -42,6 +42,9 @@ class Ozet(NamedTuple):
     gonderimler: list             # [{"t", "tur", "plaka", "tahmin", "hareket"}] — gidecek olanlar
     sayilar: dict                 # kayıttan: giris, cikis, iceride, kapida_kaybolan, kararsiz
     klasor: str                   # geçici kayıt + kutu klasörü (sahibi siler)
+    # 1.4.9 sınav: ilk karenin duvar saati (time.time) — kayıt satırlarının
+    # saati videonun saniyesine çevrilir (sinav.satir_saniyesi).
+    baslangic: float | None = None
 
 
 class _Yanit:
@@ -52,6 +55,9 @@ class _Yanit:
 
 
 FPS_VARSAYILAN = 25.0
+# 1.4.9 (07.12): sınav çocuğu oynarken ara sonucu bu aralıkla yazar — elektrik
+# giderse en çok bu kadarlık gönderim kaybolur.
+ARA_YAZ_SN = 60.0
 
 
 def oynatma_suresi(fps, kare_sayisi) -> tuple[float, float | None]:
@@ -77,7 +83,8 @@ class DosyaKamera:
     """cv2.VideoCapture yerine: dosyayı kendi hızında okur, sonunda bekler."""
 
     def __init__(self, dosya: str, kuyruk_sn: float, bitti: threading.Event, saat: dict,
-                 acici: Callable, dur: threading.Event | None = None):
+                 acici: Callable, dur: threading.Event | None = None, *,
+                 bas_sn: float = 0.0, dur_dosyasi: str | None = None):
         import cv2
         # `acici` = GERÇEK cv2.VideoCapture, değiştirilmeden ÖNCE alınmış:
         # kopru.cv2 ile cv2 aynı modül, değiştirilen fabrika burayı çağırsa
@@ -85,6 +92,14 @@ class DosyaKamera:
         self._cap = acici(dosya)
         fps = self._cap.get(cv2.CAP_PROP_FPS) if self._cap.isOpened() else 0.0
         self.fps, _ = oynatma_suresi(fps, 0)
+        # 1.4.9 sınav (sahibin kararı 06.12): canlı köprü yavaşlayınca sınav
+        # durur ve videonun bir noktasından yeniden okur. `bas_sn`: oynatma
+        # buradan başlar; `dur_dosyasi` oluşunca video bitmiş gibi davranılır
+        # (kuyruk, son gönderimler, özet — her şey olağan yoldan).
+        if bas_sn > 0 and self._cap.isOpened():
+            self._cap.set(cv2.CAP_PROP_POS_MSEC, float(bas_sn) * 1000.0)
+        self._dur_dosyasi = dur_dosyasi
+        self._dur_bakildi = 0.0
         self._kuyruk_sn = kuyruk_sn
         self._bitti = bitti
         # Özet yazıldıktan sonra kamera DONAR: köprü özetin altına satır
@@ -110,6 +125,12 @@ class DosyaKamera:
         simdi = time.monotonic()
         if self._saat.get("t0") is None:
             self._saat["t0"] = simdi
+            self._saat["t0_duvar"] = time.time()          # 1.4.9 sınav
+        if self._bitis is None and self._dur_dosyasi and simdi - self._dur_bakildi >= 0.5:
+            self._dur_bakildi = simdi
+            if os.path.exists(self._dur_dosyasi):
+                self._bitis = simdi
+                self._saat["sure"] = self._no / self.fps
         if self._bitis is None:
             # Döngü geride kaldıysa vakti geçmiş kareler ATLANIR: canlı kamera
             # yalnızca en yeni kareyi tutar (BUFFERSIZE 1). Her kareyi işlemek
@@ -152,7 +173,9 @@ def _ekran(metin: str) -> None:
 
 
 def oynat(dosya: str, *, kuyruk_sn: float = 8.0, yaz: Callable[[str], None] | None = None,
-          zaman_asimi_sn: float | None = None) -> Ozet:
+          zaman_asimi_sn: float | None = None, bas_sn: float = 0.0,
+          dur_dosyasi: str | None = None,
+          ara_yaz: Callable[[list, float | None, str], None] | None = None) -> Ozet:
     """
     `dosya`yı gerçek köprü döngüsünden geçirir; hiçbir şey göndermez. Köprü
     ayarları (OTOPARK_AYAR) kopru İÇE AKTARILMADAN önce ortamda olmalı —
@@ -200,12 +223,15 @@ def oynat(dosya: str, *, kuyruk_sn: float = 8.0, yaz: Callable[[str], None] | No
                                            RequestException=kopru.requests.RequestException)
     dur = threading.Event()
     kopru.cv2.VideoCapture = lambda *a, **k: DosyaKamera(dosya, kuyruk_sn, bitti, saat, acici,
-                                                         dur)
+                                                         dur, bas_sn=bas_sn,
+                                                         dur_dosyasi=dur_dosyasi)
     kopru.sifre_kabul_edilene_kadar_bekle = lambda: None
     kopru._bekci_cik = lambda: bitti.set()
     kopru._gpu_cik = lambda: None
 
     fps_k, sure = oynatma_suresi(fps, kare_sayisi)
+    if sure is not None and bas_sn > 0:
+        sure = max(0.0, sure - bas_sn)                 # 1.4.9 sınav: kalan kısım
     sure_s = f"~{sure:.0f} sn" if sure is not None else "süresi bilinmiyor"
     yaz(f"\n  Video: {os.path.basename(dosya)} · {sure_s} · {fps_k:.0f} kare/sn — "
         "gerçek hızında oynatılıyor, hiçbir şey gönderilmez.")
@@ -216,8 +242,16 @@ def oynat(dosya: str, *, kuyruk_sn: float = 8.0, yaz: Callable[[str], None] | No
         sinir = zaman_asimi_sn
     else:
         sinir = (sure + kuyruk_sn + 300.0) if sure is not None else 6 * 3600.0
-    bas = time.monotonic()
+    bas = son_ara = time.monotonic()
     while not bitti.is_set():
+        if ara_yaz is not None and time.monotonic() - son_ara >= ARA_YAZ_SN:
+            son_ara = time.monotonic()
+            with kilit:
+                ara = sorted(gidecek, key=lambda g: g["t"])
+            try:
+                ara_yaz(ara, saat.get("t0_duvar"), klasor)
+            except Exception:                       # disk hatası oynatmayı durdurmaz
+                pass
         if not is_.is_alive():
             yaz("  ✗ Köprü durdu (ayarlar ya da modeller) — ayrıntı geçici kayıtta: " + klasor)
             return Ozet(1, list(gidecek), {}, klasor)
@@ -263,7 +297,7 @@ def oynat(dosya: str, *, kuyruk_sn: float = 8.0, yaz: Callable[[str], None] | No
         f"{kayboldu} kapıda kaybolan, {kararsiz} kararsız biten iz")
     yaz(f"  Bütün kayıt (köprünün her satırı): {klasor}")
     _dondur(kopru, dur)
-    return Ozet(0, liste, sayilar, klasor)
+    return Ozet(0, liste, sayilar, klasor, baslangic=saat.get("t0_duvar"))
 
 
 def _dondur(kopru, dur: threading.Event) -> None:

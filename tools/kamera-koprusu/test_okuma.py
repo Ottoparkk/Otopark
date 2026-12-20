@@ -1339,6 +1339,32 @@ def test_iz_karari_giriste_tek_gorunum_095():
     assert not any(okuma.GIRIS_TEK_GORUNUM_SATIRI in s for s in satir), satir
 
 
+def test_iz_karari_giris_tek_gorunum_uyusmadi():
+    # 1.4.9 (55TA530, 03.12 11:51; sahibin kararı 04.12): tek görünüm emin ama
+    # bir karede dar/geniş kırpıntı uyuşmadı — 0.95 kullanılmaz, kart gider;
+    # kayda satır (plaka metni yok). Uyuşmayan kare yoksa PLAKA, işaretli.
+    g = _gecis()
+    _oy(g, "35TA530", [1], enk=0.9894)
+    g.oylama.kutu(_z(2), 2)
+    g.teshis.uyusmadi = 1
+    gonder, satir = _iz_karari(g, giris=True)
+    assert [x.tur for x in gonder] == ["OKUNAMADI"], gonder
+    assert any(okuma.GIRIS_TEK_RET_SATIRI in s for s in satir), satir
+    assert not any(okuma.GIRIS_TEK_GORUNUM_SATIRI + " 0" in s for s in satir), satir
+    assert not any("35TA530" in s for s in satir), satir
+    g.teshis.uyusmadi = 0
+    gonder, satir = _iz_karari(g, giris=True)
+    assert [(x.tur, x.tek_gorunum) for x in gonder] == [("PLAKA", True)], gonder
+    assert not any(okuma.GIRIS_TEK_RET_SATIRI in s for s in satir), satir
+    # Olağan kuralla emin (iki görünüm): işaret yok, uyuşmayan kare olsa da.
+    g = _gecis()
+    _oy(g, "35TA530", [1, 2], enk=0.97)
+    g.teshis.uyusmadi = 3
+    gonder, satir = _iz_karari(g, giris=True)
+    assert [(x.tur, x.tek_gorunum) for x in gonder] == [("PLAKA", False)], gonder
+    assert not any(okuma.GIRIS_TEK_RET_SATIRI in s for s in satir), satir
+
+
 def test_iz_karari_giris_tek_esik_ayardan():
     # 01.12 (sahibin kararı): girişin tek görünüm eşiği ayar (Oylama'da).
     # 0.99 = kural kapalı: 0.9894'lük tek görünüm girişte de kart, satır yok.

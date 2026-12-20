@@ -194,6 +194,9 @@ TEK_KARE_ONAYSIZ_ISARETI = "tek karede görüldü, plaka okunmadı — kart aç�
 # 1.4.2 (A2): kapı alanında kaybolan, hiç otoparkta görülmemiş, kararsız araç
 # (sahada 11.11 beş araç böyle iz bırakmadan kayboldu) — yönü bilinmez.
 KAPIDA_KAYBOLDU_ISARETI = "araç kapı alanında kayboldu — yönü bilinmiyor — personele"
+# 1.4.9 B (sahibin kararı 02.12; 35EK1468): otoparkın içinden kırpıntının çıkış
+# kenarında (CIKIS_KENARI) hareket hâlinde kayboldu — olası çıkış, plakasız kart.
+KENARDAN_CIKTI_ISARETI = "araç kenardan çıktı — olası çıkış — personele"
 # 1.4.2 (A2): olay vermeden biten her araç izi bir satır (sessiz kayıp görünsün).
 KARARSIZ_ISARETI = "iz kararsız bitti"
 # 1.4.5 A (TEK_KARAR): kart olacak iz, aynı geçişin başka bir kararının
@@ -204,6 +207,9 @@ EMILDI_ISARETI = "aynı aracın parçası sayıldı"
 KAPIDA_DONDU_ISARETI = "kapı alanında dönüp gitti — kart açılmadı"
 # 1.4.6 K: aynı iz kapıdan girip 2 dk içinde çıktı — çıkış işaretli gider.
 AYNI_IZ_DONDU_ISARETI = "aynı iz girip çıktı — çıkış işaretli gönderildi"
+# 1.4.9 (55TA530, sahibin kararı 04.12): girişte tek görünümle giden plakanın
+# izi sonra bir karakter farklı plakayı olağan kuralla okudu. Plaka yazılmaz.
+AYNI_IZ_DUZELTME_ISARETI = "aynı izde daha iyi okuma — plaka düzeltmesi istendi"
 # 1.4.6 E2: kapıda kararı bekleyen araç varken içeride sorusu bekletilir.
 ICERIDE_ERTELENDI_ISARETI = "içeride sorusu ertelendi — kapıda karar bekleyen araç var"
 # 1.4.6 L: kartın en iyi plaka kırpığı bu bilgisayara yazıldı (PLAKA_KIRPIK).
@@ -222,7 +228,7 @@ BIRLESIK_ISARETI = "plaka birden çok karede aynı okundu (birleşik)"
 YON_BILINMIYOR_ISARETI = "yönü bilinmiyor — emin plaka gönderildi"
 
 # 1.4.3: kalp atışında sunucuya giden sürüm. paketle.SURUM ile aynı (test_kurulum).
-KOPRU_SURUMU = "1.4.8"
+KOPRU_SURUMU = "1.4.10"
 YON_DISI_ISARETI = "şeridin yönüne ters — gönderilmedi"
 KAPI_ALANI_YOK_ISARETI = "kapı alanı kullanılamıyor"
 # Emin olunamayan araç sunucuda "Çözülmemiş kayıt" oldu (422 + istisna).

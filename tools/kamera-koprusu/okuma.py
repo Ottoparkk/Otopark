@@ -973,6 +973,12 @@ class Gonderim(NamedTuple):
     # (plaka.Belirsiz.tek_kare_emin) — sunucu (099) birebir tek açık bilette
     # ÇIKTI kartını çıkış yapar.
     tek_kare_emin: bool = False
+    # 1.4.9 (55TA530): bu PLAKA girişte tek görünüm eşiğiyle (F3c) emin sayıldı.
+    tek_gorunum: bool = False
+    # 1.4.9: AYNI izin tek görünümle giden GİRDİ plakasının islem_id'si — bu
+    # gönderim bir karakter farklı plakayı olağan kuralla okudu; sunucu (118)
+    # o biletin plakasını düzeltir. Köprü ekler.
+    duzelt_islem_id: str | None = None
     # 1.4.8 F6 (sahibin kararı 01.12): `kirpik`in AYNI karesinden aracın yakın
     # planı (tam çözünürlük) — uygulamanın küçük fotoğrafı. iz_karari ekler;
     # yoksa None (geçiş yolu, eski kare).
@@ -1138,6 +1144,10 @@ BASKA_IZ_PLAKA_SATIRI = "park etmiş başka izin plakası yok sayıldı"
 # varsayılan 0.95) emin sayıldı (olağan eşikte kart olurdu). Satır kullanılan
 # eşiği yazar: "girişte tek görünüm 0.95 ile emin sayıldı". Plaka metni yazılmaz.
 GIRIS_TEK_GORUNUM_SATIRI = "girişte tek görünüm"
+# 1.4.9 (55TA530, 03.12 11:51; sahibin kararı 04.12): tek görünümün emin karesi
+# vardı ama bir karede dar/geniş kırpıntı uyuşmadı — 0.95 kullanılmaz, olağan
+# karar (plakasız giriş kartı; aynı izin sonraki emin okuması kartı bağlar).
+GIRIS_TEK_RET_SATIRI = "girişte tek görünüm yok sayıldı — uyuşmayan kare var"
 
 
 def iz_personele(tur: str) -> bool:
@@ -1148,7 +1158,7 @@ def iz_personele(tur: str) -> bool:
     1.4.2'den beri kapı alanında kararsız kaybolan araç (KAPIDA_KAYBOLDU —
     kapıda doğdu, otoparkta hiç görülmedi: girdi mi çıktı mı bilinmez).
     """
-    return tur in ("ESKI_GIRDI", "TEK_KARE", "KAPIDA_KAYBOLDU")
+    return tur in ("ESKI_GIRDI", "TEK_KARE", "KAPIDA_KAYBOLDU", "KENARDAN_CIKTI")   # 1.4.9 B
 
 
 # 1.4.1 kurulum yardımı: sektörün tek sıra plaka genişliği (Axis en az 130 px;
@@ -1330,6 +1340,7 @@ def _iz_karari(gecis: Gecis, *, olay_zamani, son_gonderilen: list, simdi: float,
     """
     satirlar: list[str] = []
     giris_tek: set[str] = set()
+    giris_tek_ret = False                                      # 1.4.9
     giris_esik = plaka.GIRIS_TEK_ESIK
     with gecis.kilit:
         oy = gecis.oylama
@@ -1346,6 +1357,10 @@ def _iz_karari(gecis: Gecis, *, olay_zamani, son_gonderilen: list, simdi: float,
             giris_esik = gecis.oylama.giris_tek_esik            # 01.12: ayar
             kg = oy.karar(giris_esik)
             giris_tek = {e.metin for e in kg.eminler} - {e.metin for e in k.eminler}
+            # 1.4.9: bir kare iki kırpıntıda farklı okunduysa tek görünüme
+            # güvenilmez (sahada 4 tek görünümlü girişin 3'ünde vardı).
+            if giris_tek and gecis.teshis.uyusmadi:
+                giris_tek, giris_tek_ret = set(), True
             if giris_tek:
                 k = kg
         en_iyi = dict(gecis.en_iyi)
@@ -1356,6 +1371,8 @@ def _iz_karari(gecis: Gecis, *, olay_zamani, son_gonderilen: list, simdi: float,
     if arac_kirpik is None:
         arac_kirpik = getattr(gecis, "arac_kirpik", None)
     foto = _foto(gecis)
+    if giris_tek_ret:
+        satirlar.append(f"[i] {GIRIS_TEK_RET_SATIRI}")           # 1.4.9
     if getattr(k, "sabit", 0):
         satirlar.append(f"[i] {SABIT_PLAKA_SATIRI}")             # 1.4.8 F3b
     if getattr(k, "gecen", 0):
@@ -1397,7 +1414,8 @@ def _iz_karari(gecis: Gecis, *, olay_zamani, son_gonderilen: list, simdi: float,
             satirlar.append(f"[i] {YON_BILINMIYOR_ISARETI}")
         return [Gonderim("PLAKA", e.metin, None, None, olay_zamani,
                          en_iyi.get(e.metin, (None, foto))[1],
-                         yon_bilinmiyor=personele)], satirlar
+                         yon_bilinmiyor=personele,
+                         tek_gorunum=e.metin in giris_tek)], satirlar
     puan = "?" if arac_max is None else f"{arac_max:.2f}"
     puan += sinif_eki(getattr(gecis, "arac_sinif", None))          # 1.4.3
     if k.belirsiz is not None:

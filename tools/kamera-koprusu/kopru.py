@@ -744,6 +744,10 @@ def olay_govdesi(g: okuma.Gonderim, kutu) -> dict:
     # Yoksa anahtar hiç yazılmaz.
     if g.giris_islem_id:
         govde["giris_islem_id"] = g.giris_islem_id
+    # 1.4.9: aynı izin tek görünümle giden giriş plakası düzeltilsin (118).
+    # Eski sunucu gövdeyi `ham` olarak saklar, kararı değişmez.
+    if g.duzelt_islem_id:
+        govde["duzelt_islem_id"] = g.duzelt_islem_id
     if kutu is not None and g.kirpik is not None:
         kanit = kanit_base64(g.kirpik)
         if kanit is not None:
@@ -1334,7 +1338,8 @@ PLAKA_TEST_SESSIZ_SN = 10.0     # plaka yokken bu aralıkla "plaka yok" satırı
 OLAY_ADLARI = {"GIRDI": gunluk.GIRDI_ISARETI, "CIKTI": gunluk.CIKTI_ISARETI,
                "ESKI_GIRDI": gunluk.ESKI_GIRDI_ISARETI, "KAPISIZ": gunluk.KAPISIZ_ISARETI,
                "TEK_KARE": gunluk.TEK_KARE_ISARETI,
-               "KAPIDA_KAYBOLDU": gunluk.KAPIDA_KAYBOLDU_ISARETI}
+               "KAPIDA_KAYBOLDU": gunluk.KAPIDA_KAYBOLDU_ISARETI,
+               "KENARDAN_CIKTI": gunluk.KENARDAN_CIKTI_ISARETI}           # 1.4.9 B
 YALNIZ_KAYIT = {"ICERIDE": gunluk.ICERIDE_ISARETI, "GERI_DONDU": gunluk.GERI_DONDU_ISARETI,
                 "KAPIDA_BEKLIYOR": gunluk.KAPIDA_BEKLIYOR_ISARETI}
 # 1.4.2 (B5): plakası emin okunan olayla gönderilen yön ipucu (yalnızca bu
@@ -1383,10 +1388,11 @@ PLAKA_OLAY_ADLARI = {
     "GERI_DONDU": "kapıdan geri döndü — sayılmaz",
     "KAPIDA_BEKLIYOR": "kapı alanında uzun bekleyen araç (alan park yerine mi çizildi?)",
     "TEK_KARE": "ARAÇ TEK KAREDE GÖRÜLDÜ (yönü bilinmez)",
-    "KAPIDA_KAYBOLDU": "ARAÇ KAPI ALANINDA KAYBOLDU (yönü bilinmez)"}
+    "KAPIDA_KAYBOLDU": "ARAÇ KAPI ALANINDA KAYBOLDU (yönü bilinmez)",
+    "KENARDAN_CIKTI": "ARAÇ KENARDAN ÇIKTI (olası çıkış, yönü bilinmez)"}
 
 
-def olay_arac_esigi(olay: takip.Olay, bulucu) -> float:
+def olay_arac_esigi(olay: takip.Olay, bulucu, kart_gorunum: int = 0) -> float:
     """
     Plakası görülmeyen izin personele gitmesi için gereken araç puanı —
     canlı döngü ve `--plaka` ikisi de buradan. 1.4.3: izin en iyi kutusunun
@@ -1398,18 +1404,47 @@ def olay_arac_esigi(olay: takip.Olay, bulucu) -> float:
     Plakası okunan ya da tahmin edilen olay bu eşiğe bakmaz, eskisi gibi gider.
     1.4.8 F4 (28.11 19:18 insanlar, 2 görünüm): en çok KISA_GIRIS_GORUNUM
     görünümlü plakasız GİRDİ de kart olmaz.
+    1.4.9 A (sahibin kararı 02.12; 35BJG676 minibüs, 6 görünüm 0.63): kapıda
+    en az `kart_gorunum` (KART_GORUNUM) görünümle kaybolan iz kart_esik'e
+    bakmaz, kapı eşiği yeter. 0 = kapalı.
     """
     iz = olay.iz
     if (getattr(iz.gecis, "arac_sinif", None) == arac.MOTOSIKLET
-            or (olay.tur == "KAPIDA_KAYBOLDU" and iz.gorunum_no < 2)
+            or (olay.tur in ("KAPIDA_KAYBOLDU", "KENARDAN_CIKTI") and iz.gorunum_no < 2)
             or (olay.tur == "GIRDI" and iz.gorunum_no <= KISA_GIRIS_GORUNUM)
             or (olay.tur == "CIKTI" and iz.kapida_gorulmedi)):
         return float("inf")
+    uzun = (kart_gorunum > 0 and olay.tur == "KAPIDA_KAYBOLDU"
+            and iz.gorunum_no >= kart_gorunum)                            # 1.4.9 A
     return okuma.iz_arac_esigi(olay.tur, bulucu.esik, bulucu.gecis_esik,
                                komsu=olay.iz.dogumda_komsu,
                                sinif=getattr(olay.iz.gecis, "arac_sinif", None),
                                moto_esik=getattr(bulucu, "moto_esik", None),
-                               kart_esik=getattr(bulucu, "kart_esik", None))   # 1.4.6 B
+                               kart_esik=None if uzun else getattr(bulucu, "kart_esik", None))   # 1.4.6 B
+
+
+# 1.4.9 C (sahibin kararı 02.12): tam boy kare yalnızca plakası GİTMEYEN kapı
+# olaylarında (plaka neden kaçtı) — içeride / emilen parça / plakalı olayda yok.
+TAM_KARE_OLAYLARI = ("KAPIDA_KAYBOLDU", "TEK_KARE", "KENARDAN_CIKTI", "GIRDI", "CIKTI")
+
+
+def tam_kare_istenir(olay_turu: str, gonderimler) -> bool:
+    return (olay_turu in TAM_KARE_OLAYLARI
+            and not any(g.tur == "PLAKA" for g in gonderimler))
+
+
+def olasi_cikis_karti(gonderimler: list) -> list:
+    """
+    1.4.9 B (sahibin kararı 02.12): KENARDAN_CIKTI yalnızca personel KARTI
+    olur. Emin plaka bile `tahmin` olarak gider — yönsüz emin plaka sunucuda
+    bileti kapatırdı (099 CIKIS ACIK_BILET), oysa araç kenarda yalnızca
+    kayboldu. Yön ipucu ve tek_kare_emin gitmez: sunucu tahminle çıkış
+    denemez (serit.tahminCikisDenenir), kamera_okunamadi kart yazar.
+    """
+    return [g._replace(tur="OKUNAMADI", plaka=None,
+                       tahmin=g.plaka if g.tur == "PLAKA" else g.tahmin,
+                       hareket=None, yon_bilinmiyor=False, tek_kare_emin=False)
+            for g in gonderimler]
 
 
 def oylama_kur(p_ayar: dict, izleme: bool) -> plaka.Oylama:
@@ -1445,6 +1480,95 @@ def kararsiz_satiri(iz, yer: str) -> str:
     plaka_s = "plaka görüldü" if getattr(g, "kutulu", None) is not None else "plaka görülmedi"
     return (f"[i] {gunluk.KARARSIZ_ISARETI} (iz {iz.id}, yer {yer}, {iz.gorunum_no} görünüm, "
             f"{arac_s}, {plaka_s})")
+
+
+def plaka_maskeli(metin: str) -> str:
+    """1.4.9 C: ekran / Masaüstü dosyası için — il kodu ve son karakter kalır."""
+    if len(metin) <= 3:
+        return "•" * len(metin)
+    return metin[:2] + "•" * (len(metin) - 3) + metin[-1]
+
+
+def tam_kare_testi(ayar_yolu: str, desen: str, *, klasor: str | None = None,
+                   plakaci=None) -> int:
+    """
+    `OtoparkKamera.exe --tam-kare <ad parçası>` (1.4.9 C): köprünün sakladığı
+    tam boy kareleri (klip.tam_klasoru, plakasız kapı olayları) köprünün
+    KENDİ adımlarıyla yeniden okur — olcekle → kutulari_bul → kutuyu_oku (tam
+    kareden). Her kare için: plaka bulunmadı · kenara değiyor · dar/geniş
+    uyuşmadı · eşik altı · EMİN. Plaka maskeli yazılır. Hiçbir şey göndermez,
+    hiçbir dosya yazmaz. 0: en az bir kare okundu · 1: çalıştırılamadı ·
+    2: adı `desen`i içeren kare yok.
+    """
+    try:
+        with open(ayar_yolu, encoding="utf-8-sig") as f:
+            ayar = json.load(f)
+        if not isinstance(ayar, dict):
+            raise ValueError("bozuk")
+    except (OSError, ValueError) as e:
+        print(f"  ✗ Ayar dosyası okunamadı ({ayar_yolu}): {e}")
+        return 1
+    try:
+        alan = alan_metni_coz(str(ayar.get("KIRPMA_ALAN") or ""))
+    except ValueError as e:
+        print(f"  ✗ Ayar dosyasında hatalı kırpma alanı: {e}")
+        return 1
+    klasor = klasor or klip.tam_klasoru()
+    try:
+        adlar = sorted(a for a in os.listdir(klasor)
+                       if a.lower().endswith(".jpg") and desen in a)
+    except OSError:
+        adlar = []
+    if not adlar:
+        print(f"  Adında '{desen}' geçen tam kare yok ({klasor}).")
+        return 2
+    p_ayar, uyarilar = plaka.calisma_ayarlari(ayar)
+    for u in uyarilar:
+        print(f"  ! {u}")
+    if plakaci is None:
+        kume = hizlandirici.modelleri_yukle(p_ayar, False)
+        plakaci = kume.plakaci
+        if plakaci is None:
+            print(f"  ✗ Plaka okuyucu çalışmıyor: {kume.plaka_hata}")
+            return 1
+    esik = p_ayar["oku_esik"]
+    print(f"  {len(adlar)} kare · {klasor} · eşik {esik:.2f}")
+    okunan = emin_sayisi = 0
+    for ad in adlar:
+        tam = cv2.imread(os.path.join(klasor, ad))
+        if tam is None:
+            print(f"  {ad}: açılamadı")
+            continue
+        okunan += 1
+        kirpik = olcekle(tam)
+        haric = None
+        if alan is not None:
+            kx, ky, kw, kh = alan_kutusu(alan)
+            if tam.shape[:2] == (kh, kw):              # kare kırpma alanının kendisi
+                haric = alan_maskesi((ky + kh, kx + kw, 3), (kx, ky, kw, kh), alan,
+                                     kirpik.shape)
+        kaynak = tam if tam.shape[:2] != kirpik.shape[:2] else None
+        kutular = okuma.kutulari_bul(plakaci, kirpik, haric)
+        if not kutular:
+            print(f"  {ad}: plaka bulunmadı")
+            continue
+        for k in kutular:
+            gen = okuma.plaka_genisligi_tam(k, kirpik.shape[1], tam.shape[1])
+            bas = f"  {ad}: kutu {k.skor:.2f} · {gen:.0f} px →"
+            s = okuma.kutuyu_oku(plakaci, kirpik, k, haric, esik, tam=kaynak)
+            if s is None:
+                print(f"{bas} kenara değiyor (okunmaz)")
+                continue
+            (m1, e1), (m2, e2) = s[0]
+            if s[1] is not None:
+                emin_sayisi += 1
+                print(f"{bas} EMİN {plaka_maskeli(s[1][0])} ({e1:.3f} / {e2:.3f})")
+            elif m1 == m2:
+                print(f"{bas} {esik:.2f} altı ({e1:.3f} / {e2:.3f})")
+            else:
+                print(f"{bas} dar/geniş uyuşmadı ({e1:.3f} / {e2:.3f})")
+    print(f"  Özet: {okunan} kare, {emin_sayisi} emin okuma.")
+    return 0 if okunan else 1
 
 
 def plaka_testi(ayar_yolu: str, sure_sn: float = PLAKA_TEST_SN, *, ara_sn: float = 0.3,
@@ -1556,11 +1680,11 @@ def plaka_testi(ayar_yolu: str, sure_sn: float = PLAKA_TEST_SN, *, ara_sn: float
         """Köprünün kararı (gönderimler) — köprüdeki gibi, IZ_ONAY'la."""
         gon, _ = okuma.iz_karari(olay.iz.gecis, olay_zamani=olay.zaman,
                                  son_gonderilen=[], simdi=simdi,
-                                 arac_gecis_esik=olay_arac_esigi(olay, bulucu),
+                                 arac_gecis_esik=olay_arac_esigi(olay, bulucu, p_ayar["kart_gorunum"]),
                                  personele=okuma.iz_personele(olay.tur),
                                  tek_kapi=tek_kapi,
                                  plaka_sart=p_ayar["iz_onay"] and olay.tur == "TEK_KARE")
-        return gon
+        return olasi_cikis_karti(gon) if olay.tur == "KENARDAN_CIKTI" else gon   # 1.4.9 B
 
     def olay_kart_mi(olay: takip.Olay, simdi: float) -> bool:
         """1.4.5 A: olay şimdi gönderilse personele kart mı olurdu."""
@@ -1647,7 +1771,8 @@ def plaka_testi(ayar_yolu: str, sure_sn: float = PLAKA_TEST_SN, *, ara_sn: float
                                                    oylama_kur(p_ayar, izleme=True)),
                     yaz=okuma.plakalari_yaz,
                     alan=izci_alani(park_gorunur, frame.shape, kutu, alan, kirpik.shape),
-                    byte_esles=p_ayar["byte_esles"])
+                    byte_esles=p_ayar["byte_esles"],
+                    cikis_kenari=p_ayar["cikis_kenari"])               # 1.4.9 B
             # 1.4.3 (PARK_GORUNUR): modeller maskesiz kırpıntıyı görür; alanın
             # kenarı plakayı kesmez; dışarıdaki plaka yalnızca yürüyen izin
             # kutusunda okunur. İzci (fotoğraf) maskeli kırpıntıyı alır.
@@ -2033,7 +2158,8 @@ def main() -> None:
                                            oylama_kur(p_ayar, izleme=True)),
             yaz=okuma.plakalari_yaz,
             alan=izci_alani(park_gorunur, frame_sekli, kutu, alan, kirpik_sekli),
-            byte_esles=p_ayar["byte_esles"])        # 1.4.5 C
+            byte_esles=p_ayar["byte_esles"],        # 1.4.5 C
+            cikis_kenari=p_ayar["cikis_kenari"])    # 1.4.9 B
 
     olay_adlari, yalniz_kayit = OLAY_ADLARI, YALNIZ_KAYIT
 
@@ -2079,15 +2205,18 @@ def main() -> None:
         1.4.5 A'nın "kart mı olurdu" sorusunda. 1.4.5 B (IZ_ONAY): tek karede
         görülen aracın kartı ancak plakası okunduysa.
         """
-        return okuma.iz_karari(
+        gon, satirlar = okuma.iz_karari(
             olay.iz.gecis, olay_zamani=olay.zaman, son_gonderilen=donus_bellegi(olay, simdi),
             simdi=simdi,
-            arac_gecis_esik=olay_arac_esigi(olay, bulucu),
+            arac_gecis_esik=olay_arac_esigi(olay, bulucu, p_ayar["kart_gorunum"]),
             personele=okuma.iz_personele(olay.tur), tek_kapi=YON == "ORTAK",
             plaka_sart=p_ayar["iz_onay"] and olay.tur == "TEK_KARE",
             kapi_olayi=kapi_olayi_mi(olay),                       # 1.4.6 A
             giris=olay.tur == "GIRDI",                            # 1.4.8 F3c
             baska_izde=baska_izin_plakalari(olay))                # 1.4.8 N4
+        if olay.tur == "KENARDAN_CIKTI":                          # 1.4.9 B: yalnızca kart
+            gon = olasi_cikis_karti(gon)
+        return gon, satirlar
 
     def donus_girisi(olay: takip.Olay, simdi: float) -> set[str]:
         """
@@ -2157,7 +2286,7 @@ def main() -> None:
             print(f"[i] {gunluk.KAPIDA_DONDU_ISARETI} (iz {olay.iz.id}, "
                   f"{olay.iz.gorunum_no} görünüm)", flush=True)
             print(teshis, flush=True)
-            klip_iste(olay, simdi, None)
+            klip_iste(olay, simdi, None, gonderimler=gonderimler)
             return True
         plaka_sayisi = sum(1 for g in gonderimler if g.tur == "PLAKA")
         personel = len(gonderimler) - plaka_sayisi
@@ -2186,11 +2315,19 @@ def main() -> None:
                 giris_izleri[olay.iz.id] = (g.plaka, simdi)
             if olay.iz.giris_karti:                          # 1.4.7 F4
                 g = g._replace(giris_islem_id=olay.iz.giris_karti)
+            tek = olay.iz.tek_giris                          # 1.4.9 (55TA530)
+            if (tek and g.tur == "PLAKA" and not g.tek_gorunum and g.plaka != tek[1]
+                    and plaka.bir_fark(g.plaka, tek[1])):
+                g = g._replace(duzelt_islem_id=tek[0])
+                olay.iz.tek_giris = None                     # bir kez
+                print(f"[i] {gunluk.AYNI_IZ_DUZELTME_ISARETI} (iz {olay.iz.id})", flush=True)
             kimlik = araci_gonder(g, kutu)
             if kimlik is not None:
                 kimlikler.append(kimlik)
                 if olay.tur == "GIRDI" and g.tur == "OKUNAMADI" and not olay.iz.giris_karti:
                     olay.iz.giris_karti = kimlik             # 1.4.7 F4
+                if olay.tur == "GIRDI" and g.tur == "PLAKA" and g.tek_gorunum:
+                    olay.iz.tek_giris = (kimlik, g.plaka)    # 1.4.9
                 if g.tur != "PLAKA" and p_ayar["plaka_kirpik"]:    # 1.4.6 L
                     kirpik_kaydet(olay, simdi, kimlik)
             son_gonderilen.append(okuma.gonderim_kaydi(g, simdi))
@@ -2204,7 +2341,8 @@ def main() -> None:
         # okunup bileti kapatan da (gece çıkışları kliplerden denetlensin).
         if (olay.tur in takip.YONSUZ_OLAYLAR or olay.tur == "CIKTI"
                 or any(g.tur != "PLAKA" for g in gonderimler)):
-            klip_iste(olay, simdi, kimlikler[0] if kimlikler else None)
+            klip_iste(olay, simdi, kimlikler[0] if kimlikler else None,
+                      gonderimler=gonderimler)
         return bool(gonderimler) or any(gunluk.AYRILIS_ISARETI in s for s in satirlar)
 
     def kirpik_kaydet(olay: takip.Olay, simdi: float, islem_id: str) -> None:
@@ -2227,7 +2365,7 @@ def main() -> None:
                          en_cok_bayt=klip.KIRPIK_EN_COK_BAYT)
 
     def klip_iste(olay: takip.Olay, simdi: float, islem_id: str | None,
-                  gercek: takip.Olay | None = None) -> None:
+                  gercek: takip.Olay | None = None, gonderimler=None) -> None:
         """
         1.4.3 (1d): olayın klibi (KLIP=1; kapalıysa hiçbir şey). Araç ilk
         görülmeden 5 sn önce .. olaydan 5 sn sonra. `gercek`: 1.4.5 A — kart
@@ -2240,8 +2378,11 @@ def main() -> None:
                                                               gercek.iz.dogum_mono)
         bas, son = klip.pencere(dogum, simdi, getattr(olay.iz, "gecti_mono", None))
         zaman = olay.zaman if isinstance(olay.zaman, datetime) else datetime.now(timezone.utc)
-        klipci.iste(bas, son, klip.klip_adi(zaman, olay.iz.id, olay.tur, islem_id,
-                                            emildi=gercek is not None))
+        ad = klip.klip_adi(zaman, olay.iz.id, olay.tur, islem_id, emildi=gercek is not None)
+        klipci.iste(bas, son, ad)
+        # 1.4.9 C: plakasız kapı olayının tam boy kareleri (klibin adıyla).
+        if gercek is None and gonderimler is not None and tam_kare_istenir(olay.tur, gonderimler):
+            klipci.tam_iste(bas, son, ad[:-len(".avi")])
 
     def ertelenenleri_sor(simdi: float) -> None:
         """
@@ -2311,9 +2452,11 @@ def main() -> None:
     if p_ayar["klip"]:
         klipci = klip.Klipci(klip.klip_klasoru(), yaz=lambda s: print(s, flush=True),
                              gun=p_ayar["klip_gun"],
-                             en_cok_bayt=int(p_ayar["klip_gb"] * 1024 ** 3))
+                             en_cok_bayt=int(p_ayar["klip_gb"] * 1024 ** 3),
+                             tam_klasor=klip.tam_klasoru() if p_ayar["tam_kare"] else None)
         print(f"[i] klip kaydı açık (KLIP=1) — {klipci.klasor}, {p_ayar['klip_gun']} gün, "
-              f"{p_ayar['klip_gb']:g} GB", flush=True)
+              f"{p_ayar['klip_gb']:g} GB"
+              f"{' · tam kare açık' if klipci.tam_klasor else ''}", flush=True)
     # 1.4.5 A (TEK_KARAR, sahibin kararı 22.11): bir geçiş = bir karar — aynı
     # aracın ikinci izinin kartı gönderilmez (takip.Gecitci); klibi yazılır.
     gecitci = takip.Gecitci(gonder=iz_gonder, kart_mi=iz_kart_mi,
@@ -2432,13 +2575,17 @@ def main() -> None:
             # eklenir: durum.py'nin "N kare, M gönderim" okuması değişmez.
             model_s = f" · {kare_no - kare_no_kalp} model karesi" if izleme else ""
             kare_no_kalp = kare_no
+            tam_s = (f" · tam kare {klipci.tam_yazilan_al()}"               # 1.4.9 C
+                     if klipci is not None and klipci.tam_klasor else "")
             print(f"[i] çalışıyor — {kare_sayaci} kare, "
                   f"{_gonderim_sayaci} gönderim · {kume_etiketi()}"
-                  f"{isci.sure_ozeti()}{model_s}", flush=True)
+                  f"{isci.sure_ozeti()}{model_s}{tam_s}", flush=True)
 
         maskeli = kirp_maskeli(frame, kutu, haric, alan)
         kirpik = olcekle(maskeli)
         if klipci is not None:                         # 1.4.3 (1d): saniyede ~5, bellekte
+            # 1.4.9 C: okuyucunun gördüğü tam boy (maskeli) kare, saniyede 2.
+            klipci.tam_kare(maskeli, simdi, zaman)
             # 1.4.5 (PARK_GORUNUR): klip maskesiz — yalnızca klip bu kareyi
             # tutacaksa hazırlanır (her kamera karesinde değil).
             klipci.kare(olcekle(kirp(frame, kutu))

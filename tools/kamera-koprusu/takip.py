@@ -122,7 +122,7 @@ DEVIR_OLAYLARI = ("CIKTI", "KAPIDA_KAYBOLDU")
 # yeri, alan oranı aranmaz), KAPIYA DOĞRU yürüyen, uzun park etmemiş — varsa
 # o izin plakasını alır ve olayı ÇIKTI olur. Belirsizse bugünkü gibi sessiz.
 KUYRUK_OLAYLARI = ("TEK_KARE", "KAPIDA_KAYBOLDU", "CIKTI")
-YONSUZ_OLAYLAR = ("TEK_KARE", "KAPIDA_KAYBOLDU", "ESKI_GIRDI")
+YONSUZ_OLAYLAR = ("TEK_KARE", "KAPIDA_KAYBOLDU", "ESKI_GIRDI", "KENARDAN_CIKTI")
 YONLU_OLAYLAR = ("GIRDI", "CIKTI")
 
 
@@ -190,7 +190,7 @@ class Olay(NamedTuple):
 # İzcinin verebileceği bütün olay türleri: köprünün iki yeri (canlı döngü ve
 # --plaka) her birinin adını bilmeli (test_kurulum denetler).
 OLAY_TURLERI = ("GIRDI", "CIKTI", "ESKI_GIRDI", "KAPISIZ", "ICERIDE", "GERI_DONDU",
-                "KAPIDA_BEKLIYOR", "TEK_KARE", "KAPIDA_KAYBOLDU")
+                "KAPIDA_BEKLIYOR", "TEK_KARE", "KAPIDA_KAYBOLDU", "KENARDAN_CIKTI")
 
 
 def _sayildi(olaylar: list[Olay]) -> list[Olay]:
@@ -354,6 +354,10 @@ class Iz:
         # 1.4.7 F4: bu izin plakasız GİRDİ kartının islem_id'si (köprü yazar);
         # sonraki gönderimleri taşır, sunucu (090) bileti kartın saatinden açar.
         self.giris_karti: str | None = None
+        # 1.4.9 (55TA530): girişte tek görünümle giden plakanın (islem_id,
+        # plaka) çifti — aynı iz bir karakter farklı plakayı olağan kuralla
+        # okursa o gönderim düzeltme ister. Bellekte; kayda yazılmaz.
+        self.tek_giris: tuple[str, str] | None = None
 
     def kutu_ekle(self, mono: float, kutu) -> None:
         """1.4.5 A: bu izin bir ölçülen karedeki kutusu (geçmişe)."""
@@ -396,6 +400,7 @@ class Iz:
         self.gorunum_no = max(self.gorunum_no, p.gorunum_no)
         self.plaka_yazildi = self.plaka_yazildi or p.plaka_yazildi
         self.giris_karti = self.giris_karti or p.giris_karti      # 1.4.7 F4
+        self.tek_giris = self.tek_giris or p.tek_giris            # 1.4.9
         self.devraldi = True
 
     def __repr__(self) -> str:
@@ -412,7 +417,8 @@ class Takipci:
 
     def __init__(self, en: int, boy: int, kapi=None, *, yeni_gecis, yaz,
                  dogum_esik: float = 0.35, durgun_esik: float = 2.0,
-                 kaynak: str = "arac", alan=None, byte_esles: bool | None = None):
+                 kaynak: str = "arac", alan=None, byte_esles: bool | None = None,
+                 cikis_kenari=()):
         self.en, self.boy = int(en), int(boy)
         self.kapi = None if kapi is None else np.asarray(kapi, dtype=np.float32).reshape(-1, 1, 2)
         # 1.4.3 (PARK_GORUNUR): kırpma alanının köşeleri aynı pikselde. None =
@@ -420,6 +426,9 @@ class Takipci:
         self.alan = None if alan is None else np.asarray(alan, dtype=np.float32).reshape(-1, 1, 2)
         self._yeni_gecis, self._yaz = yeni_gecis, yaz
         self.dogum_esik = float(dogum_esik)
+        # 1.4.9 B (CIKIS_KENARI): kırpıntının çıkış sayılan kenarları ("sol", …).
+        # Boş = kural kapalı (1.4.8: otoparkta kaybolan "içeride").
+        self.cikis_kenari = frozenset(cikis_kenari or ())
         self.durgun_esik = float(durgun_esik)
         self.kaynak = kaynak
         # 1.4.5 C: yalnızca araç izcisi (plaka izcisi bugünkü gibi).
@@ -1331,7 +1340,9 @@ class Takipci:
         if z.duruyor:
             self._parka(z)
         elif not ic and z.bolum_hareketli and not u_donusu:
-            olaylar.append(Olay("ICERIDE", z, z.son_zaman))
+            # 1.4.9 B: çıkış kenarında hareket hâlinde kayboldu — olası çıkış.
+            tur = "KENARDAN_CIKTI" if self._kenardan_cikti_mi(z) else "ICERIDE"
+            olaylar.append(Olay(tur, z, z.son_zaman))
 
     def _kapidan_gorulmeden_geldi(self, z: Iz, a, capa) -> None:
         """
@@ -1396,6 +1407,26 @@ class Takipci:
         if k[3] >= self.boy - KENAR_PX:
             e.add("alt")
         return e
+
+    def _kenardan_cikti_mi(self, z: Iz) -> bool:
+        """
+        1.4.9 B (sahibin kararı 02.12; 35EK1468 20:18 sol sıradan geri çıkıp
+        kırpıntının SOL kenarından gitti, izi "içeride" bitti, bilet açık
+        kaldı): kapının dışında hareket hâlinde kaybolan iz, son ölçülen
+        karelerde bir ÇIKIŞ kenarına (CIKIS_KENARI) değiyordu. Hariç: o
+        kenarda hareketli doğup hiç durmadan aynı kenardan giden iz (kenarın
+        ötesindeki yoldan geçen, otoparka girmeyen araç). Dikiş (DIKIS_SN)
+        zaten denendi: yeniden görülen araç bu karara hiç gelmez.
+        """
+        if not self.cikis_kenari or not any(z.kenar_son):
+            return False
+        cikis = self._kenarlar(z.kutu) & self.cikis_kenari
+        if not cikis:
+            return False
+        ilk = z.kutular_ilk[0][1] if z.kutular_ilk else z.dogum_kutu
+        gecip_gitti = (z.dogum_hareketli and z.hareket_bitti_mono is None
+                       and bool(self._kenarlar(ilk) & cikis))
+        return not gecip_gitti
 
     def _kenarda_dondu_mu(self, z: Iz) -> bool:
         """

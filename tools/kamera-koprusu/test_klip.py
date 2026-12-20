@@ -347,6 +347,133 @@ def test_kirpik_yaz():
     assert sorted(os.listdir(d)) == ["a.jpg"], os.listdir(d)
 
 
+# ------------------------- 1.4.9 C: tam boy kareler (plakasız kapı olayları) ----
+# Sahibin kararı 02.12 ("çok önemli"): plaka neden kaçtı, tam çözünürlükte
+# bakılsın. Klibin kendisi 960 px; burada maskeli kırpıntının KENDİSİ (okuyucunun
+# gördüğü) — yalnızca bu bilgisayarda, asla gönderilmez, klip adıyla.
+
+def _tam_besle(k: klip.Klipci, bas: float, son: float, *, adim: float = 0.1) -> None:
+    """10 kare/sn: 0.5 sn'lik adım tam denk gelir (25 kare/sn'de 0.52 olur)."""
+    n = int(round((son - bas) / adim))
+    for i in range(n + 1):
+        m = bas + i * adim
+        k.tam_kare(_kare(renk=int(round(m * 10))), m, T0 + timedelta(seconds=m))
+
+
+def _yesil(yol: str) -> float:
+    img = cv2.imread(yol)
+    return float(img[100:170, 100:300, 1].mean())
+
+
+def test_tam_kare_klasoru():
+    eski = os.environ.get("PROGRAMDATA")
+    os.environ["PROGRAMDATA"] = r"C:\PD"
+    try:
+        assert klip.tam_klasoru() == os.path.join(r"C:\PD", "Otopark", "tam-kare")
+    finally:
+        if eski is None:
+            os.environ.pop("PROGRAMDATA", None)
+        else:
+            os.environ["PROGRAMDATA"] = eski
+    assert klip.TAM_EN_COK_BAYT == 2 * 1024 ** 3, klip.TAM_EN_COK_BAYT
+
+
+def test_tam_tampon_25_sn_yarim_saniye():
+    d = _klasor()
+    k = _klipci(os.path.join(d, "klipler"), tam_klasor=os.path.join(d, "tam-kare"))
+    assert k.tam_kare_gerek(0.0)
+    _tam_besle(k, 0.0, 40.0)
+    assert 50 <= k.tam_kare_sayisi <= 52, k.tam_kare_sayisi
+    assert not k.tam_kare_gerek(40.2) and k.tam_kare_gerek(40.5)
+    assert k.kare_sayisi == 0, "960'lık klip tamponu ayrı"
+
+
+def test_tam_iste_en_cok_12_ilki_ve_sonu_dahil():
+    d = _klasor()
+    tam = os.path.join(d, "tam-kare")
+    kay = _Kayit()
+    k = _klipci(os.path.join(d, "klipler"), kay, tam_klasor=tam)
+    _tam_besle(k, 0.0, 20.0)
+    k.tam_iste(2.0, 18.0, "2026-12-02_19-20-01_iz981_KAPIDA_KAYBOLDU_gonderimyok")
+    k.tam_iste(2.0, 25.0, "sonra")
+    _tam_besle(k, 20.1, 20.1)                  # sonraki kare teslim eder
+    adlar = sorted(os.listdir(tam))
+    assert adlar == [f"2026-12-02_19-20-01_iz981_KAPIDA_KAYBOLDU_gonderimyok_{i:02d}.jpg"
+                     for i in range(1, 13)], adlar
+    assert abs(_yesil(os.path.join(tam, adlar[0])) - 20) < 4, "ilk kare (2.0 sn) kalır"
+    assert abs(_yesil(os.path.join(tam, adlar[-1])) - 180) < 4, "son kare (18.0 sn)"
+    assert cv2.imread(os.path.join(tam, adlar[0])).shape == (180, 320, 3), "küçültülmez"
+    assert any("tam kare" in s and "12" in s for s in kay.satirlar), kay.satirlar
+    assert k.tam_yazilan_al() == 12 and k.tam_yazilan_al() == 0
+    _tam_besle(k, 20.2, 24.9)
+    assert not any(a.startswith("sonra") for a in os.listdir(tam)), "son gelmeden yazılmaz"
+    _tam_besle(k, 25.0, 25.0)
+    assert len([a for a in os.listdir(tam) if a.startswith("sonra")]) == 12
+
+
+def test_tam_iste_az_kare_hepsi():
+    d = _klasor()
+    tam = os.path.join(d, "tam-kare")
+    k = _klipci(os.path.join(d, "klipler"), tam_klasor=tam)
+    _tam_besle(k, 0.0, 6.0)
+    k.tam_iste(2.0, 4.0, "az")
+    k.bosalt(6.0)
+    assert sorted(os.listdir(tam)) == [f"az_{i:02d}.jpg" for i in range(1, 6)], os.listdir(tam)
+    assert _klipler(os.path.join(d, "klipler")) == [], "tam istek klip yazmaz"
+
+
+def test_tam_kare_kapaliyken_hicbir_sey():
+    d = _klasor()
+    k = _klipci(os.path.join(d, "klipler"))
+    assert not k.tam_kare_gerek(0.0)
+    _tam_besle(k, 0.0, 4.0)
+    k.tam_iste(0.0, 4.0, "yok")
+    k.bosalt(4.0)
+    assert k.tam_kare_sayisi == 0 and os.listdir(d) == [], os.listdir(d)
+
+
+def test_tam_kare_disk_az_yazilmaz():
+    d = _klasor()
+    tam = os.path.join(d, "tam-kare")
+    kay = _Kayit()
+    k = _klipci(os.path.join(d, "klipler"), kay, tam_klasor=tam, bos_alan=lambda y: 1024)
+    _tam_besle(k, 0.0, 4.0)
+    k.tam_iste(0.0, 4.0, "disk")
+    k.bosalt(4.0)
+    assert not os.path.exists(tam) or os.listdir(tam) == []
+    assert sum("diskte yer az" in s for s in kay.satirlar) == 1, kay.satirlar
+
+
+def test_tam_kare_temizligi():
+    d = _klasor()
+    tam = os.path.join(d, "tam-kare")
+    _dosya(tam, "dort_01.jpg", 4)
+    _dosya(tam, "bir_01.jpg", 1)
+    _dosya(tam, "not.txt", 30)
+    kay = _Kayit()
+    _klipci(os.path.join(d, "klipler"), kay, tam_klasor=tam, gun=3)
+    assert sorted(os.listdir(tam)) == ["bir_01.jpg", "not.txt"], os.listdir(tam)
+    assert any("1 eski tam kare silindi" in s for s in kay.satirlar), kay.satirlar
+
+
+def test_tam_kare_is_parcacigi_ile():
+    d = _klasor()
+    tam = os.path.join(d, "tam-kare")
+    kay = _Kayit()
+    k = klip.Klipci(os.path.join(d, "klipler"), yaz=kay, tam_klasor=tam)
+    _tam_besle(k, 0.0, 3.0)
+    _besle(k, 0.0, 3.0)
+    k.iste(0.0, 3.0, "h.avi")
+    k.tam_iste(0.0, 3.0, "h")
+    k.bosalt(3.0)
+    son = time.monotonic() + 10
+    while time.monotonic() < son and not (
+            any("h.avi" in s for s in kay.satirlar) and any("tam kare" in s for s in kay.satirlar)):
+        time.sleep(0.05)
+    assert len(os.listdir(tam)) == 7, os.listdir(tam)
+    assert _klipler(os.path.join(d, "klipler")) == ["h.avi"]
+
+
 # ---------------------------------------------------------------- dayanıklılık
 
 def test_disk_az_ise_yazilmaz():

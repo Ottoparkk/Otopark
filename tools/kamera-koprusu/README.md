@@ -465,6 +465,48 @@ etmez, yalnızca "Kapıda" işareti). Kamerayı araçların **geçtiği** noktay
 çevirin; sıra beklenen ya da park edilen bir yeri hariç alanla dışarıda
 bırakın.
 
+**1.4.10 (sahibin isteği 20.12, 18.12 tam sınavı; sunucu değişmez):** köprünün
+kararları 1.4.9'la aynıdır; yalnız `--sinav` puanı değişti (video başı kayması
+çıkışlardan düzeltilir, giriş penceresi +35 sn, görünüm oranı satırı). 18.12
+sınavı: ham 31/52 çıkış, 39/49 giriş; düzeltilmiş 47/52 çıkış, 43/49 giriş (ayrıntılı
+rapor plakalar içerdiği için depoda değil).
+
+**1.4.9 (sahibin kararı 02.12: "araç kaybetmeyelim — çözülmemiş kart bile yeter"; sunucu değişmez):**
+- **A** — kapıda kaybolan plakasız iz `KART_GORUNUM` (6) ya da daha çok
+  görünümle izlendiyse, kart eşiği 0.75 yerine kapı eşiğidir (35BJG676 van,
+  19:20: 6 görünüm, 0.63 → kart yoktu). Motosiklet sınıfı yine kart değil;
+  6'nın altı 1.4.8 gibi. 15.11–02.12 kayıtlarında 18 günde 5 ek kart.
+- **B** — araç park yerinden `CIKIS_KENARI` (sol) kenardan, kapı alanının
+  dışından çıkarsa (35EK1468 Audi, 20:18 — iz ICERIDE bitmişti, bilet açık
+  kaldı) yeni olay `KENARDAN_CIKTI`: **yalnızca çözülmemiş kart** gider
+  (`okunamadi`, yön yok); okunan plaka yalnızca tahmin olur — asla PLAKA
+  değil (yönsüz emin plaka sunucuda bileti kapatırdı). İçeride sorusu
+  sorulmaz. Kenarda doğup kenardan giden, kenarda duran, 4 sn içinde geri
+  gelip dikilen araç kart açmaz. Kayıt: `araç kenardan çıktı — olası çıkış —
+  personele`.
+- **C** — plaka gitmeyen her kapı olayında (kapıda kaybolan, tek kare,
+  kenardan çıkan, plakasız giriş / çıkış) maskeli kırpıntının **tam boyu**
+  (okuyucunun gördüğü, klipteki gibi 960 px değil): saniyede 2, son 25 sn
+  bellekte, olaydan en çok 12 kare (ilki ve sonu dahil) →
+  `C:\ProgramData\Otopark\tam-kare\<klibin adı>_NN.jpg`. Yalnızca bu
+  bilgisayarda, asla gönderilmez, adı plaka taşımaz; `KLIP_GUN` gün / 2 GB.
+  KLIP=1 ister; `TAM_KARE=0` kapatır. Sağlık satırı `· tam kare N`.
+  `OtoparkKamera.exe --tam-kare iz981` o karelerin plakasını köprünün kendi
+  adımlarıyla yeniden okur ve kare kare nedenini yazar (bulunmadı · kenara
+  değiyor · dar/geniş uyuşmadı · eşik altı · EMİN, plaka maskeli).
+- **D** (55TA530, 03.12 11:51; sahibin kararı 04.12; sunucu **118** ile) —
+  girişte tek görünüm (F3c, 0.95) yalnızca hiçbir karede dar/geniş kırpıntı
+  uyuşmadıysa: uyuşmayan kare varsa olağan karar (plakasız giriş kartı; aynı
+  izin sonraki emin okuması kartı bağlar). Kayıt: `girişte tek görünüm yok
+  sayıldı — uyuşmayan kare var`. Sahada tek görünümle emin sayılan 4 girişin
+  3'ünde uyuşmayan kare vardı.
+- **E** (aynı olay) — tek görünümle GİRDİ diye giden plakanın izi sonra bir
+  karakter farklı plakayı olağan kuralla emin okursa o gönderim girişin
+  `islem_id`'sini `duzelt_islem_id` olarak taşır; sunucu (118) açık, kamerayla
+  açılmış, para alınmamış, kimsenin dokunmadığı biletin plakasını düzeltir,
+  Yönetici'ye bildirir. Kayıt: `aynı izde daha iyi okuma — plaka düzeltmesi
+  istendi`. 118'den önce sunucu anahtarı yok sayar.
+
 **1.4.8 (1.4.7 saha kontrolü 28–29.11, sunucu 099 ile):**
 - **F1** — giriş iki ize bölünüp aynı plakanın emin çıkışı 60 sn içinde
   gelirse (U dönüşü, 28.11 20:19) çıkış `ayni_iz_dondu` ile gider; kısa ikiz
@@ -796,7 +838,7 @@ python -m venv <venv>
 <venv>\Scripts\python paketle.py
 ```
 
-`dagitim/OtoparkKamera-<sürüm>-<tarih>.zip` (~85 MB) üretir ve SHA-256 özetini
+`dagitim/OtoparkKamera-<sürüm>-<tarih>.zip` (~180 MB; 1.4.9: 189.121.292 bayt) üretir ve SHA-256 özetini
 yazar. Özeti dağıtımla birlikte verin: indirilen dosyanın yolda değişmediğini
 doğrulamanın tek yolu.
 
@@ -895,6 +937,78 @@ staff card with guess) and the log counts. The summary is written to the
 console only, never to the log (it contains plates). One lane installed → that
 lane; several → name it. Use it to find out why a car was missed: export the
 minute from the camera's recorder and replay it here.
+
+**Exit test bench (1.4.9, owner 03.12): `OtoparkKamera.exe --sinav [folder]`.**
+Exits go missing even with a clear plate, our camera keeps no full recording, and
+our clips are cropped, so `--video` can't replay them. Instead, OTHER footage is
+run through the real bridge: fixed-camera videos with Turkish plates (plate
+recognition vendor demos at barriers fit best; moving cameras don't).
+
+- **Folder:** default `Desktop\otopark-sinav`. Each video (`.mp4 .avi .mkv .mov .ts`)
+  needs a side file with the same name, `.json`:
+  `{"KIRPMA_ALAN": "x,y;…", "KAPI_ALANI": "x,y;…", "YON": "ORTAK", "araclar":
+  [{"saniye": 12, "hareket": "CIKTI", "plaka": "34ABC123"}], "ayarlar": {}}`.
+  Corners are in the video's own pixels; `saniye` is when the car crosses the gate.
+- **Run:** thresholds and models come from the installed lane, so the decisions
+  are the site bridge's own. Areas and direction come from the side file.
+  `CIKIS_KENARI` is `yok` unless the side file's `ayarlar` sets it.
+- **Isolation:** each video plays in its own process at real speed, and nothing
+  is sent. The child's settings file never holds the real secret, webhook or
+  camera address (placeholders instead). Clips, plate crops and full-size frames
+  are off, so the site folders stay clean.
+- **Report:** a Desktop file `otopark-sinav-<time>.txt`, opened in Notepad. Each
+  car is marked YAKALANDI / YANLIŞ PLAKA / YANLIŞ YÖN / KART / KAÇTI. A send counts
+  for a car only from 5 s before to 20 s after its `saniye` (an entry: 35 s after,
+  1.4.10 — a car waiting at the gate is decided late; on 18.12 the live 1.4.8 sent
+  four entries 29–33 s after the ticket time). Anything not caught
+  also shows the bridge's own log lines from that window (event, views, plate
+  diagnosis), so you can see why. Unmatched sends are listed as FAZLA, and there
+  is a total per direction.
+- **Video start offset (1.4.10, 18.12).** A VLC recording's first frame comes a
+  few seconds after the time in its file name (18.12: +0.6, −5.4, −2.7 s), so the
+  whole key is off by that much and right sends fall outside the window (18.12 raw
+  31/52 exits, corrected 47/52). The bench measures the offset from the exits
+  (median of send − key for the same plate and direction within ±30 s; at least 3
+  exits, at most ±15 s), shifts the key by it, and prints `Videonun başı:
+  anahtardan … sn kayık (N çıkış)`. Entries are left out of the measure: they
+  are decided late.
+- **View ratio (1.4.10).** For a site recording (`kayit-YYYYMMDD-….ts`) the bench
+  reads that day's live log lines `araç girdi/çıktı (iz, N görünüm)` and, for
+  caught cars, compares its own views with the live bridge's (same direction,
+  0–40 s after the key car's `saat`): `Görünüm oranı: %68 …` (at least 5 cars).
+  Under 80 % the report warns that some cards come from the bench being slower
+  (it shares the GPU and skips late frames like a live camera), not from the
+  bridge. The key's `saat` (HH:MM:SS) is kept for this.
+- **Area check:** `<video>-alanlar.jpg` next to each video shows blue (crop) and
+  yellow (gate) drawn on the frame.
+- **The live bridge comes first (owner 06.12).** The bench shares the laptop's one GPU
+  with the live bridge. The live bridge writes a `çalışıyor` line every 5 min with its
+  car-finder time (`araç N ms`). Before a video starts, the median of the last 24 h's
+  lines (idle lines with `0 model karesi` left out, at least 3) is "normal"; a line
+  above 1.5 × normal by day, or above 2 × normal at night (22:00–07:00, owner 07.12:
+  the bench runs day and night but pushes harder at night), is "slow". Each line is
+  judged by its own time. The bench looks at the live log every 30 s. On a slow
+  line it stops the video, waits for a line back under the threshold, then replays
+  from the last good line's moment minus a 60 s warm-up; sends from the warm-up and
+  from the stopped part after that point are dropped. Three stops in a row with
+  under 10 min of progress → an extra 30 min wait. After 4 days per video it stops;
+  cars after the read part are listed as OKUNMADI, outside the totals. The video
+  runs at BelowNormal CPU priority. No live log on this PC → it runs unwatched and
+  the report says so; a live log with no usable lines → the video is refused.
+  Live bridge off or camera down (owner 07.12): no new line for 10 min means the
+  GPU is free, so the safe point (and the 5-min save) moves to 10 min ago; with no
+  lines in the last 24 h, "normal" is the last known one (the 24 h ending at the
+  newest measured line).
+  Known limit: the only signal is the 5-minute line, so the bench stops at most one
+  line late — a car in between can still meet a slowed live bridge.
+- **Power cut / restart (owner 07.12).** The place and everything read so far are
+  saved next to the video in `<video>.ilerleme.json` after every part and every
+  5 min (the child writes its sends every 60 s). Starting `--sinav` again continues
+  from there, with the 60 s warm-up. A corrupt file is renamed `.bozuk-<time>` and
+  one for another video `.eski-<time>`; then the video starts from 0. When a video
+  is finished the file is renamed `<video>.ilerleme-bitti-<time>.json`, never
+  deleted. The Desktop report is rewritten at every save, headed
+  `DEVAM EDİYOR — <video>: okunan 00:00–<point>`, and opened only at the end.
 
 ## Run
 
@@ -1026,6 +1140,9 @@ numbers that must be valid, or the bridge stops at start (and `durum` says so).
 | `PLAKA_GIRIS_TEK_ESIK` | `0.95` | 1.4.8 F3c (owner 30.11; a setting since 01.12): on a GİRDİ (not a staff event) a plate seen in only one view counts as sure at this, and a ticket opens; the log says `girişte tek görünüm 0.95 ile emin sayıldı`. To turn the rule off on site, write `0.99` (same as `PLAKA_TEK_ESIK`) and restart the bridge; no reinstall. A bad value falls back to 0.95 with a warning line. |
 | `KLIP_GUN` | `14` | 1.4.8 (owner 02.12): clips and plate crops are kept this many days. Valid 1–365; a bad value falls back to 14 with a warning line. Restart the bridge after changing it. Before 1.4.8: 7. |
 | `KLIP_GB` | `10` | 1.4.8 (owner 02.12): the clip folder's size limit in GB; above it the oldest clips go first. Valid above 0, below 1000. Before 1.4.8: 2 GB, which filled in about a day. Clips are never written while the disk has less than 5 GB free. |
+| `KART_GORUNUM` | `6` | 1.4.9 A (owner 02.12): a plateless track lost at the gate after at least this many views opens a staff card at the gate threshold instead of 0.75 (the 19:20 van: 6 views, 0.63, no card). Motorcycle class never. `0` turns it off (1.4.8 behaviour). Valid `0` or 2–100; a bad value falls back to 6 with a warning line. |
+| `CIKIS_KENARI` | `sol` | 1.4.9 B (owner 02.12): crop edges (comma list of `sol`, `sag`, `ust`, `alt`) where a moving car that disappears counts as a **possible exit**: a staff card (`okunamadi`, no direction; a read plate goes only as the guess, never as PLAKA) instead of an "içeride" question (the 20:18 Audi). `yok` turns it off. A bad value falls back to `sol` with a warning line. |
+| `TAM_KARE` | `1` | 1.4.9 C (owner 02.12): with `KLIP=1`, plateless gate events also save up to 12 full-size frames of the masked crop to `C:\ProgramData\Otopark\tam-kare\` (never sent; `KLIP_GUN` days, 2 GB). Re-read them with `--tam-kare <part of the clip name>`. `0` turns it off. |
 | `PLAKA_ICERIDE_TAZE_SN` | `60` | 1.4.8 N5 (01.12): an "içeride" question is sent only with a plate read in the last this-many seconds before the event (an old parked track whose car has left must not ask). The log says `içeride sorusu sorulmadı — plaka eskiden okunmuştu`. To turn the rule off, write `86400` and restart the bridge. Valid: above 0, at most 86400; a bad value falls back to 60 with a warning line. |
 | `PLAKA_IPLIK` | `2` | Threads for the plate reader and the vehicle finder **on the CPU** (since 1.4.2 only the CPU set uses it). 1.3.2: on the site laptop (8 logical processors) a frame took 410 ms with 1, 268 ms with 2, 241 ms with 4 — 2 takes most of the gain and leaves cores for the camera stream. |
 | `HIZLANDIRICI` | `GPU` | 1.4.2: run the three models on the Intel GPU (OpenVINO). The GPU self-test runs **without** a CPU fallback, so a broken GPU can't pass it on the CPU and be reported as "GPU". If the GPU is missing or fails its self-test the bridge starts on the CPU set (1.4.1: onnxruntime + YOLOX-tiny). While running, a GPU error is retried **3 times**; only then that model moves to the CPU and the same frame is measured there. **Every 30 s** while anything is on the CPU, a short background job opens a fresh GPU connection, self-tests all three models and hands them back (log: `grafik işlemcisi geri geldi`). If the GPU stays lost for **10 min**, the bridge restarts itself at a quiet moment (no car being tracked) — at most once an hour (`grafik işlemcisi için köprü yeniden başlatılıyor`). `--durum` warns after 1 h on the CPU. `CPU` = always 1.4.1's set, no retries. |
@@ -1056,18 +1173,19 @@ Left in an old config file they are simply ignored.
 ## Testler
 
 ```bash
-python test_kopru.py            # yakalama döngüsü, 152 senaryo
+python test_kopru.py            # yakalama döngüsü, 158 senaryo
 python test_kopru.py iki_arac   # tek senaryo
-python test_kurulum.py          # kurulum tarafı, 191 birim testi
+python test_kurulum.py          # kurulum tarafı, 197 birim testi
 python test_okuma.py            # kararlar + iki iş parçacığı + izleme karesi (okuma.py), 129 test
 python test_plaka.py            # bulucu + okuyucu + oylama + çokgen alan (plaka.py), 73 test
 python test_arac.py             # araç bulucu (arac.py), 38 test
-python test_hizlandirici.py     # grafik işlemcisi + işlemciye geri dönüş (1.4.2), 31 test
-python test_takip.py            # araç izleme, kapı kuralları (takip.py), 163 test (TAKIP_BYTE_ESLES=0 ile de)
+python test_hizlandirici.py     # grafik işlemcisi + işlemciye geri dönüş (1.4.2), 35 test
+python test_takip.py            # araç izleme, kapı kuralları (takip.py), 169 test (TAKIP_BYTE_ESLES=0 ile de)
 python test_esles.py            # ByteTrack eşlemesi: Kalman + en iyi atama (esles.py), 8 test
 python test_giden.py            # gönderim kutusu (giden.py), 16 test
-python test_klip.py             # klip kaydedici (klip.py), 27 test
-python test_mutasyon.py         # 564 kural tek tek bozulur; her biri yakalanmalı
+python test_sinav.py            # çıkış sınavı: yan dosya, puan, sır yok, rapor, canlı köprüye yol verme, kaldığı yerden, video kayması, giriş penceresi, görünüm oranı (sinav.py), 54 test
+python test_klip.py             # klip kaydedici + tam boy kareler (klip.py), 35 test
+python test_mutasyon.py         # 624 kural tek tek bozulur; her biri yakalanmalı
 ```
 
 Testler hiçbir şey silmez; bıraktıkları her şey tek klasörde toplanır

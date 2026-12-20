@@ -585,6 +585,74 @@ def test_kapida_kenardan_uzaklasirken_kaybolan_cikis_sayilmaz():
     assert "CIKTI" not in s.turler(), s.turler()
 
 
+# 1.4.9 B (sahibin kararı 02.12; 35EK1468 20:18): sol sırada park etmiş araç
+# geri çıkıp kırpıntının SOL kenarından (kapı alanının dışından) gitti; izi
+# "içeride" bitti, bilet açık kaldı. Çıkış kenarında hareket hâlinde kaybolan
+# park/otopark aracı KENARDAN_CIKTI olur (köprü plakasız kart açar).
+SOL = ("sol",)
+
+
+def _soldan_cikan(s: Sahne) -> None:
+    """Sol üstte park etmiş araç durur, sonra sola gider ve sol kenara değer."""
+    s.kare([_arac(300, 100)]).bekle(3.0, [_arac(300, 100)])
+    _yol(s, (300, 100), (0, 100), adim=6)
+
+
+def test_sol_kenardan_cikan_olasi_cikis():
+    s = _isin(Sahne(_takipci(cikis_kenari=SOL)))
+    _soldan_cikan(s)
+    s.bekle(6.0, [])
+    assert s.turler() == ["KENARDAN_CIKTI"], s.turler()
+    assert s.t._no == 1, s.t._no
+
+
+def test_sol_kenardan_cikan_geri_gelirse_dikilir():
+    # Sol kenarda 2 sn örtülüp yerinde yeniden görülen araç: aynı iz, olası
+    # çıkış yok (durunca eskisi gibi "içeride" denebilir).
+    s = _isin(Sahne(_takipci(cikis_kenari=SOL)))
+    _soldan_cikan(s)
+    s.bekle(2.0, [])
+    s.bekle(1.0, [_arac(0, 100)])
+    assert "KENARDAN_CIKTI" not in s.turler(), s.turler()
+    assert s.t._no == 1, s.t._no
+
+
+def test_sol_kenarda_duran_arac_olasi_cikis_olmaz():
+    # Sol kenara değerek park etmiş, kıpırdamadan kaybolan araç (bulucu bir
+    # an görmedi): park belleğine gider, kart yok.
+    s = _isin(Sahne(_takipci(cikis_kenari=SOL)))
+    s.kare([_arac(0, 100)]).bekle(4.0, [_arac(0, 100)])
+    s.bekle(6.0, [])
+    assert "KENARDAN_CIKTI" not in s.turler(), s.turler()
+
+
+def test_sol_kenardan_gelip_ayni_kenardan_giden_olasi_cikis_olmaz():
+    # Sol kenarda hareketli doğan, hiç durmadan aynı kenardan giden araç
+    # (kenarın dışındaki yoldan geçen, otoparka girmeyen): kart yok.
+    s = _isin(Sahne(_takipci(cikis_kenari=SOL)))
+    _yol(s, (0, 100), (200, 100), adim=4)
+    _yol(s, (200, 100), (0, 100), adim=4)
+    s.bekle(6.0, [])
+    assert "KENARDAN_CIKTI" not in s.turler(), s.turler()
+
+
+def test_cikis_kenari_kapaliyken_iceride():
+    # CIKIS_KENARI=yok (izcide boş): 1.4.8 gibi "içeride".
+    s = _isin(Sahne(_takipci()))
+    _soldan_cikan(s)
+    s.bekle(6.0, [])
+    assert s.turler() == ["ICERIDE"], s.turler()
+
+
+def test_baska_kenardan_kaybolan_olasi_cikis_olmaz():
+    # Çıkış kenarı yalnızca sol: sağ kenarda kaybolan araç eskisi gibi içeride.
+    s = _isin(Sahne(_takipci(cikis_kenari=SOL)))
+    s.kare([_arac(900, 150)]).bekle(3.0, [_arac(900, 150)])
+    _yol(s, (900, 150), (1300, 150), adim=6)
+    s.bekle(6.0, [])
+    assert "KENARDAN_CIKTI" not in s.turler(), s.turler()
+
+
 def test_otoparkta_hareketliyken_kaybolan_cikis_sayilmaz():
     # Kapı alanında DEĞİL, otoparkın içinde (ör. kırpmanın kenarından park
     # yerine) giderken kaybolan araç çıkmış sayılmaz.

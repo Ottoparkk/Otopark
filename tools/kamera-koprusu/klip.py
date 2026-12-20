@@ -61,7 +61,8 @@ TEMIZLIK_SN = 3600.0
 ISTANBUL = timezone(timedelta(hours=3))          # Türkiye 2016'dan beri UTC+3
 # 1.4.4: her personel kartının klibi (kapıdan girdiği / çıktığı izlenen
 # plakasız araç da) — gönderilebilen her olay, kopru.OLAY_ADLARI ile aynı.
-OLAY_ADLARI = ("GIRDI", "CIKTI", "ESKI_GIRDI", "KAPISIZ", "TEK_KARE", "KAPIDA_KAYBOLDU")
+OLAY_ADLARI = ("GIRDI", "CIKTI", "ESKI_GIRDI", "KAPISIZ", "TEK_KARE", "KAPIDA_KAYBOLDU",
+               "KENARDAN_CIKTI")
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
@@ -182,6 +183,32 @@ def kirpik_yaz(klasor: str, ad: str, img, *, bos_alan=None) -> str | None:
         return None
 
 
+# 1.4.9 C (sahibin kararı 02.12, "çok önemli"): plakasız kapı olaylarında
+# maskeli kırpıntının TAM BOYU — okuyucunun gördüğü görüntü (klip 960 px'e
+# küçültür). Plaka neden kaçtı (`--tam-kare` ile yeniden okunur). Yalnızca bu
+# bilgisayarda, asla gönderilmez; adı klibin adı (plaka taşımaz) + _NN.jpg;
+# düz klasör (temizle alt klasöre bakmaz), kliplerle aynı gün kuralı.
+TAM_ARALIK_SN = 0.5             # saniyede 2 kare
+TAM_TAMPON_SN = 25.0            # ~50 kare × ~250 KB ≈ 12 MB bellek
+TAM_EN_COK = 12                 # bir olaydan en çok bu kadar kare (ilki ve sonu dahil)
+TAM_JPEG = 90
+TAM_EN_COK_BAYT = 2 * 1024 ** 3
+
+
+def tam_klasoru() -> str:
+    return os.path.join(
+        os.environ.get("PROGRAMDATA", os.path.expanduser("~")), "Otopark", "tam-kare"
+    )
+
+
+def _esit_aralikli(kareler: list, en_cok: int) -> list:
+    """`en_cok`tan fazlaysa ilki ve sonu dahil eşit aralıklı seçer (sıra korunur)."""
+    n = len(kareler)
+    if n <= en_cok:
+        return kareler
+    return [kareler[round(i * (n - 1) / (en_cok - 1))] for i in range(en_cok)]
+
+
 def _sil(yol: str) -> int:
     try:
         os.remove(yol)
@@ -225,8 +252,15 @@ class Klipci:
     """
 
     def __init__(self, klasor: str, *, yaz, is_parcacigi: bool = True, bos_alan=_bos_alan,
-                 gun: float = KLIP_GUN, en_cok_bayt: int = KLIP_EN_COK_BAYT):
+                 gun: float = KLIP_GUN, en_cok_bayt: int = KLIP_EN_COK_BAYT,
+                 tam_klasor: str | None = None):
         self.klasor = klasor
+        self.tam_klasor = tam_klasor            # None: tam boy kare kapalı (TAM_KARE=0)
+        self._tam: deque[tuple[float, datetime, bytes]] = deque()
+        self._son_tam = float("-inf")
+        self._tam_bekleyen: list[tuple[float, float, str]] = []
+        self._tam_yazilan = 0                   # yazıcı artırır
+        self._tam_okunan = 0                    # sağlık satırı okur (kilitsiz fark)
         self.gun, self.en_cok_bayt = gun, en_cok_bayt
         self._yaz, self._bos_alan = yaz, bos_alan
         self._tampon: deque[tuple[float, datetime, bytes]] = deque()
@@ -276,6 +310,59 @@ class Klipci:
     def bosalt(self, mono: float) -> None:
         """Kamera koptu: bekleyen her klip eldeki karelerle hemen yazılır."""
         self._teslim(lambda son: True)
+        self._tam_teslim(lambda son: True)
+
+    # ---- 1.4.9 C: tam boy kareler
+
+    @property
+    def tam_kare_sayisi(self) -> int:
+        return len(self._tam)
+
+    def tam_kare_gerek(self, mono: float) -> bool:
+        return (self.tam_klasor is not None
+                and mono - self._son_tam >= TAM_ARALIK_SN - 1e-6)
+
+    def tam_kare(self, img: np.ndarray, mono: float, zaman: datetime) -> None:
+        if self.tam_klasor is None:
+            return
+        if self.tam_kare_gerek(mono):
+            self._son_tam = mono
+            try:
+                ok, jpeg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, TAM_JPEG])
+                if ok:
+                    self._tam.append((mono, zaman, jpeg.tobytes()))
+            except Exception as e:  # noqa: BLE001 — kayıt aracı ana döngüyü düşürmez
+                self._yaz(f"[!] tam kare alınamadı: {type(e).__name__}")
+        while self._tam and mono - self._tam[0][0] > TAM_TAMPON_SN + 1e-6:
+            self._tam.popleft()
+        self._tam_teslim(lambda son: son <= mono)
+
+    def tam_iste(self, bas: float, son: float, ad_kok: str) -> None:
+        if self.tam_klasor is not None:
+            self._tam_bekleyen.append((bas, son, ad_kok))
+
+    def tam_yazilan_al(self) -> int:
+        """Son çağrıdan beri yazılan tam kare sayısı (sağlık satırı)."""
+        n = self._tam_yazilan
+        fark, self._tam_okunan = n - self._tam_okunan, n
+        return fark
+
+    def _tam_teslim(self, hazir) -> None:
+        if not self._tam_bekleyen:
+            return
+        kalan = []
+        for bas, son, ad in self._tam_bekleyen:
+            if not hazir(son):
+                kalan.append((bas, son, ad))
+                continue
+            kareler = _esit_aralikli([k for k in self._tam if bas <= k[0] <= son], TAM_EN_COK)
+            if not kareler:
+                continue
+            if self._kuyruk is not None:
+                self._kuyruk.put((self._tam_yaz, ad, kareler))
+            else:
+                self._tam_yaz(ad, kareler)
+        self._tam_bekleyen = kalan
 
     def _teslim(self, hazir) -> None:
         if not self._bekleyen:
@@ -289,7 +376,7 @@ class Klipci:
             if not kareler:
                 continue
             if self._kuyruk is not None:
-                self._kuyruk.put((ad, kareler))
+                self._kuyruk.put((self._dosya_yaz, ad, kareler))
             else:
                 self._dosya_yaz(ad, kareler)
         self._bekleyen = kalan
@@ -301,8 +388,8 @@ class Klipci:
         son_temizlik = time.monotonic()
         while True:
             try:
-                ad, kareler = self._kuyruk.get(timeout=TEMIZLIK_SN)
-                self._dosya_yaz(ad, kareler)
+                yazici, ad, kareler = self._kuyruk.get(timeout=TEMIZLIK_SN)
+                yazici(ad, kareler)
             except queue.Empty:
                 pass
             if time.monotonic() - son_temizlik >= TEMIZLIK_SN:
@@ -316,6 +403,36 @@ class Klipci:
                 self._yaz(f"[i] {n} eski klip silindi ({self.gun:g} gün / sınır)")
         except Exception as e:  # noqa: BLE001
             self._yaz(f"[!] klip temizliği yapılamadı: {type(e).__name__}")
+        if self.tam_klasor is None:
+            return
+        try:
+            n = temizle(self.tam_klasor, time.time(), gun=self.gun,
+                        en_cok_bayt=TAM_EN_COK_BAYT, uzanti=".jpg")
+            if n:
+                self._yaz(f"[i] {n} eski tam kare silindi ({self.gun:g} gün / sınır)")
+        except Exception as e:  # noqa: BLE001
+            self._yaz(f"[!] tam kare temizliği yapılamadı: {type(e).__name__}")
+
+    def _tam_yaz(self, ad_kok: str, kareler: list[tuple[float, datetime, bytes]]) -> None:
+        """JPEG baytları olduğu gibi (yeniden kodlamadan) düz klasöre; üstüne yazmaz."""
+        try:
+            if self._bos_alan(self.tam_klasor) < KLIP_BOS_EN_AZ_BAYT:
+                self._yaz(f"[!] tam kare yazılmadı: diskte yer az "
+                          f"(<{KLIP_BOS_EN_AZ_BAYT // 1024 ** 3} GB) — {ad_kok}")
+                return
+            os.makedirs(self.tam_klasor, exist_ok=True)
+            n = 0
+            for i, (_, _, b) in enumerate(kareler, 1):
+                try:
+                    with open(os.path.join(self.tam_klasor, f"{ad_kok}_{i:02d}.jpg"), "xb") as f:
+                        f.write(b)
+                    n += 1
+                except FileExistsError:
+                    continue
+            self._tam_yazilan += n
+            self._yaz(f"[i] tam kare: {n} → {ad_kok}")
+        except Exception as e:  # noqa: BLE001 — kayıt aracı ana döngüyü düşürmez
+            self._yaz(f"[!] tam kare yazılamadı ({ad_kok}): {type(e).__name__}: {e}")
 
     def _dosya_yaz(self, ad: str, kareler: list[tuple[float, datetime, bytes]]) -> None:
         try:

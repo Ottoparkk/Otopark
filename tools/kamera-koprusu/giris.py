@@ -135,6 +135,61 @@ def _plaka() -> int:
     return kod
 
 
+def _tam_kare() -> int:
+    """
+    1.4.9 C: `--tam-kare <ad parçası>` — köprünün sakladığı tam boy kareleri
+    (plakasız kapı olayları; adı klibin adı) kurulu şeridin ayarıyla yeniden
+    okur: plaka neden kaçtı. Hiçbir şey göndermez, hiçbir şey yazmaz.
+    """
+    args = sys.argv[2:]
+    if not args or not args[0].strip():
+        print("\n  Kullanım: --tam-kare <klibin adından bir parça, örn. iz981>")
+        return 2
+    ayarlar = sorted(glob.glob(os.path.join(_ayar_klasoru(), "kopru-*.json")))
+    if not ayarlar:
+        print("\n  Kurulu bir köprü bulunamadı — önce kurulumu çalıştırın.")
+        return 1
+    import kopru
+    kod = 0
+    for yol in ayarlar:
+        print(f"\n  ── {os.path.basename(yol)} ──")
+        kod = kopru.tam_kare_testi(yol, args[0].strip()) or kod
+    return kod
+
+
+def _sinav() -> int:
+    """
+    1.4.9 çıkış sınavı (sahibin kararı 03.12): `--sinav [klasör]` — klasördeki
+    videoları (yanlarında .json) kurulu şeridin eşikleriyle gerçek köprüden
+    geçirir, raporu Masaüstüne yazar ve açar. Hiçbir şey göndermez. Klasör
+    verilmezse Masaüstü\\otopark-sinav.
+    """
+    import sinav
+    args = sys.argv[2:]
+    if args and args[0].strip():
+        klasor = args[0].strip()
+        if BASLANGIC_KLASORU and not os.path.isabs(klasor):
+            klasor = os.path.join(BASLANGIC_KLASORU, klasor)
+    else:
+        klasor = os.path.join(os.path.expanduser("~"), "Desktop", "otopark-sinav")
+    ayarlar = sorted(glob.glob(os.path.join(_ayar_klasoru(), "kopru-*.json")))
+    if not ayarlar:
+        print("\n  Kurulu bir köprü bulunamadı — önce kurulumu çalıştırın.")
+        return 1
+    # Birden çok şerit: eşikler ilkinden (sahada tek şerit, ORTAK).
+    return sinav.calistir(klasor, ayarlar[0])
+
+
+def _sinav_video() -> int:
+    """1.4.9: sınavın çocuk süreci — OTOPARK_AYAR geçici ayarı, SINAV_CIKTI sonuç dosyası."""
+    args = sys.argv[2:]
+    cikti = os.environ.get("SINAV_CIKTI", "")
+    if not args or not cikti:
+        return 2
+    import sinav
+    return sinav.cocuk(args[0], cikti)
+
+
 def _video() -> int:
     """
     1.4.2 (E12): `--video <dosya> [GIRIS|CIKIS|ORTAK]` — bir kamera kaydını
@@ -233,7 +288,8 @@ def _gpu_sina(ayar: dict) -> int:
 # Geç içe aktarma bilerek: `--durum` cv2'ye hiç dokunmasın ve paketlenmemiş
 # kurulumda opencv olmadan da çalışabilsin.
 KIPLER = {"--durum": _durum, "--kaldir": _kaldir, "--kurulum": _kurulum,
-          "--plaka": _plaka, "--plaka-sina": _plaka_sina, "--video": _video}
+          "--plaka": _plaka, "--plaka-sina": _plaka_sina, "--video": _video,
+          "--tam-kare": _tam_kare, "--sinav": _sinav, "--sinav-video": _sinav_video}
 
 
 def main() -> int:
@@ -260,7 +316,7 @@ def main() -> int:
         # altında kalır ve kullanıcı neyi yanlış yazdığını göremez.
         print(f"\n  Bilinmeyen seçenek: {kip}")
         print("  Kullanım: --durum | --kaldir | --kurulum | --plaka [dakika] | --plaka-sina | "
-              "--video <dosya> [şerit] | "
+              "--video <dosya> [şerit] | --tam-kare <ad parçası> | --sinav [klasör] | "
               "--kopru --ayar <dosya>")
         if DONMUS:
             bekle()

@@ -136,7 +136,7 @@ AYAR_ADLARI = ("PLAKA_BUL", "PLAKA_BUL_ESIK", "PLAKA_OKU_ESIK", "PLAKA_TEK_ESIK"
                "ARAC11_GECIS_ESIK", "KLIP", "PARK_GORUNUR",
                "ARAC11_MOTO_ESIK", "TEK_KARAR", "IZ_ONAY", "BYTE_ESLES",
                "ARAC11_KART_ESIK", "IKIZ_SN", "PLAKA_KIRPIK", "PLAKA_ICERIDE_TAZE_SN",
-               "KLIP_GUN", "KLIP_GB")
+               "KLIP_GUN", "KLIP_GB", "KART_GORUNUM", "CIKIS_KENARI", "TAM_KARE")
 
 
 # 1.4.8 F3c (sahibin kararı 30.11; 35CLS67 11:07 GİRDİ 0.9894 kart oldu): GİRDİ
@@ -156,6 +156,21 @@ def _oran(alt_dahil: bool):
     def gecerli(v: float) -> bool:
         return (v >= 0 if alt_dahil else v > 0) and v <= 1
     return gecerli
+
+
+KENARLAR = ("sol", "sag", "ust", "alt")
+
+
+def _kenarlar(s: str) -> tuple:
+    """1.4.9 B: "sol, ust" → ("sol", "ust") (sıralı, tekrarsız); "yok" → ()."""
+    s = s.strip().lower()
+    if s == "yok":
+        return ()
+    return tuple(sorted({p.strip() for p in s.split(",") if p.strip()}))
+
+
+def _kenarlar_gecerli(v: tuple) -> bool:
+    return all(k in KENARLAR for k in v)
 
 
 _KURALLAR = (
@@ -204,6 +219,16 @@ _KURALLAR = (
     # 1.4.6 B (sahibin kararı 25.11): plakasız kapı kartının araç puanı
     # (arac.YOLO11S.kart_esik 0.75). Boş = profilin değeri; 0.30 = kural kapalı.
     ("ARAC11_KART_ESIK", "arac11_kart_esik", None, float, lambda v: 0 < v < 1),
+    # 1.4.9 A (sahibin kararı 02.12; 35BJG676 minibüs 6 görünüm 0.63, kart
+    # yoktu): kapıda en az bu kadar görünümle plakasız kaybolan, motosiklet
+    # olmayan iz kart_esik'e bakmaz. 15.11–02.12: 18 günde 5 kart; 4 görünümde
+    # el arabası 0.74 otomobildi. 0 = kapalı (1.4.8).
+    ("KART_GORUNUM", "kart_gorunum", 6, int, lambda v: v == 0 or 2 <= v <= 100),
+    # 1.4.9 B (sahibin kararı 02.12; 35EK1468 sol sıradan çıkıp kırpıntının
+    # SOL kenarından gitti, bileti açık kaldı): otoparkın içinden bu kenar(lar)da
+    # hareket hâlinde kaybolan araç "olası çıkış" kartı olur (plakasız; hiçbir
+    # bileti kapatmaz). Virgülle: sol, sag, ust, alt. "yok" = kapalı.
+    ("CIKIS_KENARI", "cikis_kenari", ("sol",), _kenarlar, _kenarlar_gecerli),
     # 1.4.5 (sahibin kararları 22.11) — üçü de varsayılan AÇIK; sahada bir
     # parça sorun çıkarırsa kopru-ortak.json'a "0" yazılıp yeniden başlatılır.
     # A: bir geçiş = bir karar (takip.Gecitci; 1.4.3'ün PARCA_EMME'si bunun
@@ -230,6 +255,12 @@ _KURALLAR = (
     ("KLIP_GB", "klip_gb", 10.0, float, lambda v: 0 < v < 1000),
     # 1.4.6 L (sahibin kararı 25.11): kartın en iyi plaka kırpığı bu
     # bilgisayarda (%PROGRAMDATA%\Otopark\plaka-kirpik, KLIP_GUN gün). Varsayılan AÇIK.
+    # 1.4.9 C (sahibin kararı 02.12): plakasız kapı olayında kırpıntının TAM
+    # çözünürlüklü kareleri (%PROGRAMDATA%\Otopark\tam-kare, KLIP_GUN gün;
+    # gönderilmez) — plakanın neden okunmadığı `--tam-kare` ile görülür.
+    # KLIP=1 ister. Varsayılan AÇIK.
+    ("TAM_KARE", "tam_kare", True, lambda s: {"1": True, "0": False}[s.strip()],
+     lambda v: True),
     ("PLAKA_KIRPIK", "plaka_kirpik", True, lambda s: {"1": True, "0": False}[s.strip()],
      lambda v: True),
     # 1.4.3 (sahip 19.11): modeller kırpma alanının DIŞINI da görür (izleme

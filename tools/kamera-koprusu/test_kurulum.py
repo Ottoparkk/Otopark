@@ -2930,6 +2930,97 @@ print('TAMAM')
     assert kod == 0 and "TAMAM" in cikti, cikti
 
 
+def test_olay_arac_esigi_uzun_kayip() -> None:
+    """
+    1.4.9 A (sahibin kararı 02.12; 35BJG676 minibüs 19:20: kapıda 6 görünüm,
+    plakasız, 0.63 otomobil → kart_esik 0.75 altında kart yoktu, çıkış
+    kayboldu): kapıda en az KART_GORUNUM görünümle plakasız kaybolan,
+    motosiklet olmayan iz kart_esik'e bakmaz — kapı eşiği yeter. 15.11–02.12
+    kayıtlarında bu 18 günde 5 kart ekler; 4 görünümde el arabası 0.74
+    otomobildi (eşik bu yüzden 6). 0 = kural kapalı (1.4.8).
+    """
+    kod, cikti = _kopru_calistir(r"""
+import types, arac
+B = types.SimpleNamespace(esik=0.35, gecis_esik=0.60, moto_esik=0.70, kart_esik=0.75)
+def olay(tur, sinif=None, gorunum=5):
+    iz = types.SimpleNamespace(dogumda_komsu=False, gorunum_no=gorunum,
+                               kapida_gorulmedi=False,
+                               gecis=types.SimpleNamespace(arac_sinif=sinif))
+    return types.SimpleNamespace(tur=tur, iz=iz)
+inf = float('inf')
+e = kopru.olay_arac_esigi
+assert e(olay('KAPIDA_KAYBOLDU', 2, gorunum=6), B, kart_gorunum=6) == 0.35
+assert e(olay('KAPIDA_KAYBOLDU', 7, gorunum=9), B, kart_gorunum=6) == 0.35
+assert e(olay('KAPIDA_KAYBOLDU', 2, gorunum=5), B, kart_gorunum=6) == 0.75
+assert e(olay('KAPIDA_KAYBOLDU', arac.MOTOSIKLET, gorunum=12), B, kart_gorunum=6) == inf
+assert e(olay('KAPIDA_KAYBOLDU', 2, gorunum=6), B, kart_gorunum=0) == 0.75
+assert e(olay('KAPIDA_KAYBOLDU', 2, gorunum=6), B) == 0.75
+# yalnızca kapıda kaybolan: tek kare / girdi / çıktı eskisi gibi
+assert e(olay('TEK_KARE', 2, gorunum=6), B, kart_gorunum=6) == 0.75
+assert e(olay('GIRDI', 2, gorunum=6), B, kart_gorunum=6) == 0.75
+print('TAMAM')
+""")
+    assert kod == 0 and "TAMAM" in cikti, cikti
+
+
+def test_tam_kare_istenir() -> None:
+    """
+    1.4.9 C (sahibin kararı 02.12): tam boy kare yalnızca PLAKA gitmeyen kapı
+    olaylarında (plaka neden kaçtı) — kapıda kaybolan, tek kare, kenardan
+    çıkan; plakasız giriş / çıkış. Plakası giden olayda ve içeride / emilen
+    parçada yok (disk boşa dolmasın).
+    """
+    kod, cikti = _kopru_calistir(r"""
+import okuma
+G = okuma.Gonderim
+p = G("PLAKA", "35EK1468", None, 0.99, "z", None)
+k = G("OKUNAMADI", None, None, None, "z", None)
+t = kopru.tam_kare_istenir
+for tur in ("KAPIDA_KAYBOLDU", "TEK_KARE", "KENARDAN_CIKTI", "GIRDI", "CIKTI"):
+    assert t(tur, []) and t(tur, [k]), tur
+    assert not t(tur, [p]) and not t(tur, [k, p]), tur
+for tur in ("ICERIDE", "ESKI_GIRDI", "KAPISIZ"):
+    assert not t(tur, []), tur
+print("TAMAM")
+""")
+    assert kod == 0 and "TAMAM" in cikti, cikti
+
+
+def test_olasi_cikis_karti_plakasiz() -> None:
+    """
+    1.4.9 B (sahibin kararı 02.12; 35EK1468 sol kenardan çıktı): KENARDAN_CIKTI
+    yalnızca KART olur — emin plaka bile `tahmin` olarak gider (yönsüz emin
+    plaka sunucuda bileti kapatırdı: 099 CIKIS ACIK_BILET), yön ipucu ve
+    tek_kare_emin hiç gitmez (sunucu tahminle çıkış denemez). Eşik: tek
+    görünüm ve motosiklet kart değil; gerisi geçiş eşiği (kapı kanıtı yok).
+    """
+    kod, cikti = _kopru_calistir(r"""
+import types, arac, okuma
+G = okuma.Gonderim
+p = G("PLAKA", "35EK1468", None, 0.99, "z", None, hareket="CIKTI", yon_bilinmiyor=True)
+o = G("OKUNAMADI", None, "35EK146", 0.8, "z", None, hareket="CIKTI", tek_kare_emin=True)
+b = G("OKUNAMADI", None, None, None, "z", None)
+r = kopru.olasi_cikis_karti([p, o, b])
+assert [g.tur for g in r] == ["OKUNAMADI"] * 3, r
+assert r[0].plaka is None and r[0].tahmin == "35EK1468" and r[0].guven == 0.99, r[0]
+assert r[1].tahmin == "35EK146" and r[2].tahmin is None
+assert all(g.hareket is None and not g.tek_kare_emin and not g.yon_bilinmiyor for g in r)
+assert okuma.iz_personele("KENARDAN_CIKTI")
+B = types.SimpleNamespace(esik=0.35, gecis_esik=0.60, moto_esik=0.70, kart_esik=0.75)
+def olay(sinif=2, gorunum=5):
+    iz = types.SimpleNamespace(dogumda_komsu=False, gorunum_no=gorunum, kapida_gorulmedi=False,
+                               gecis=types.SimpleNamespace(arac_sinif=sinif))
+    return types.SimpleNamespace(tur="KENARDAN_CIKTI", iz=iz)
+inf = float("inf")
+e = kopru.olay_arac_esigi
+assert e(olay(), B, 6) == 0.60
+assert e(olay(gorunum=1), B, 6) == inf
+assert e(olay(arac.MOTOSIKLET, 12), B, 6) == inf
+print("TAMAM")
+""")
+    assert kod == 0 and "TAMAM" in cikti, cikti
+
+
 def test_klip_gerekli_tek_kare_parcasi() -> None:
     """
     1.4.8 F5 (29.11: klip klasörü ~22 saatte doluyordu): tek görünümlü,
@@ -3482,19 +3573,19 @@ def test_kalp_bilgisi_sayilari() -> None:
     import kopru
     import gunluk
     import paketle
-    assert gunluk.KOPRU_SURUMU == paketle.SURUM == "1.4.8", (gunluk.KOPRU_SURUMU, paketle.SURUM)
+    assert gunluk.KOPRU_SURUMU == paketle.SURUM == "1.4.10", (gunluk.KOPRU_SURUMU, paketle.SURUM)
     simdi = datetime(2026, 11, 18, 10, 10, tzinfo=timezone.utc)
     b = kopru.kalp_bilgisi(model_kare=43, sure_sn=5.0, izleme=True, istendi=True,
                            kume="GPU · YOLO11s", kuyruk=(2, "2026-11-18T10:00:00+00:00"),
                            simdi=simdi, reddedilen=1, saat_farki=-2.44)
-    assert b == {"surum": "1.4.8", "fps": 8.6, "kuyruk": 2, "kuyruk_en_eski_sn": 600,
+    assert b == {"surum": "1.4.10", "fps": 8.6, "kuyruk": 2, "kuyruk_en_eski_sn": 600,
                  "takip": "acik", "kume": "GPU · YOLO11s", "reddedilen": 1,
                  "saat_farki_sn": -2.4}, b
     # İzleme çalışırken kapandı: kare sayısı anlamsız, gönderilmez.
     b = kopru.kalp_bilgisi(model_kare=0, sure_sn=5.0, izleme=False, istendi=True,
                            kume="CPU · YOLOX-tiny", kuyruk=(0, None), simdi=simdi,
                            reddedilen=0, saat_farki=None)
-    assert b == {"surum": "1.4.8", "kuyruk": 0, "kuyruk_en_eski_sn": 0, "takip": "kapandi",
+    assert b == {"surum": "1.4.10", "kuyruk": 0, "kuyruk_en_eski_sn": 0, "takip": "kapandi",
                  "kume": "CPU · YOLOX-tiny", "reddedilen": 0}, b
     # Ayarla kapalı (TAKIP=0), ilk kalp (süre yok), bozuk zaman, uzun küme adı.
     b = kopru.kalp_bilgisi(model_kare=5, sure_sn=0.0, izleme=False, istendi=False,
@@ -5299,6 +5390,153 @@ def test_giris_plaka_kipi() -> None:
             os.environ["PROGRAMDATA"] = eski_pd
 
 
+def test_giris_sinav_kipi() -> None:
+    """
+    1.4.9 çıkış sınavı (sahibin kararı 03.12): `--sinav [klasör]` kurulu
+    şeridin ayarıyla sinav.calistir'ı çağırır (klasör verilmezse Masaüstü /
+    otopark-sinav); kurulum yoksa kurulumu söyler. `--sinav-video` çocuk
+    süreçtir: KIPLER'de var, kullanım satırında yok.
+    """
+    import io as _io
+    from contextlib import redirect_stdout
+    import giris
+    import sinav
+    assert "--sinav" in giris.KIPLER and "--sinav-video" in giris.KIPLER
+    eski_pd, eski_argv, onceki = os.environ.get("PROGRAMDATA"), list(sys.argv), sinav.calistir
+    klasor = tempfile.mkdtemp()
+    os.environ["PROGRAMDATA"] = klasor
+    cagrilar: list = []
+    sinav.calistir = lambda k, yol, **kw: (cagrilar.append((k, os.path.basename(yol))), 0)[1]
+    try:
+        sys.argv = ["giris.py", "--yok-boyle-bir-sey"]
+        yakala = _io.StringIO()
+        with redirect_stdout(yakala):
+            giris.main()
+        assert "--sinav" in yakala.getvalue() and "--sinav-video" not in yakala.getvalue()
+        sys.argv = ["giris.py", "--sinav", r"D:\videolar"]
+        yakala = _io.StringIO()
+        with redirect_stdout(yakala):
+            kod = giris.KIPLER["--sinav"]()
+        assert kod != 0 and cagrilar == [] and "kurulum" in yakala.getvalue().lower()
+        os.makedirs(os.path.join(klasor, "Otopark"))
+        with open(os.path.join(klasor, "Otopark", "kopru-ortak.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+        with redirect_stdout(_io.StringIO()):
+            kod = giris.KIPLER["--sinav"]()
+        assert kod == 0 and cagrilar == [(r"D:\videolar", "kopru-ortak.json")], cagrilar
+        sys.argv = ["giris.py", "--sinav"]
+        cagrilar.clear()
+        with redirect_stdout(_io.StringIO()):
+            giris.KIPLER["--sinav"]()
+        assert cagrilar[0][0].endswith(os.path.join("Desktop", "otopark-sinav")), cagrilar
+    finally:
+        sinav.calistir = onceki
+        sys.argv = eski_argv
+        if eski_pd is None:
+            os.environ.pop("PROGRAMDATA", None)
+        else:
+            os.environ["PROGRAMDATA"] = eski_pd
+
+
+def test_giris_tam_kare_kipi() -> None:
+    """
+    1.4.9 C: `OtoparkKamera.exe --tam-kare <ad parçası>` — kaydedilen tam boy
+    kareleri kurulu şeridin ayarıyla yeniden okur. Parça yoksa kullanımı
+    söyler (kod 2), kurulum yoksa kurulumu.
+    """
+    import io as _io
+    from contextlib import redirect_stdout
+    import giris
+    _kopru_yuklu()
+    import kopru
+    assert "--tam-kare" in giris.KIPLER
+    klasor = tempfile.mkdtemp()
+    eski_pd, eski_argv, onceki = os.environ.get("PROGRAMDATA"), list(sys.argv), kopru.tam_kare_testi
+    os.environ["PROGRAMDATA"] = klasor
+    cagrilar: list = []
+    kopru.tam_kare_testi = lambda yol, desen, **k: (cagrilar.append(
+        (os.path.basename(yol), desen)), 0)[1]
+    try:
+        sys.argv = ["giris.py", "--tam-kare"]
+        yakala = _io.StringIO()
+        with redirect_stdout(yakala):
+            kod = giris.KIPLER["--tam-kare"]()
+        assert kod == 2 and cagrilar == [] and "--tam-kare <" in yakala.getvalue(), yakala.getvalue()
+        sys.argv = ["giris.py", "--tam-kare", "iz981"]
+        yakala = _io.StringIO()
+        with redirect_stdout(yakala):
+            kod = giris.KIPLER["--tam-kare"]()
+        assert kod != 0 and cagrilar == [] and "kurulum" in yakala.getvalue().lower()
+        os.makedirs(os.path.join(klasor, "Otopark"))
+        with open(os.path.join(klasor, "Otopark", "kopru-ortak.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+        with redirect_stdout(_io.StringIO()):
+            kod = giris.KIPLER["--tam-kare"]()
+        assert kod == 0 and cagrilar == [("kopru-ortak.json", "iz981")], (kod, cagrilar)
+    finally:
+        kopru.tam_kare_testi = onceki
+        sys.argv = eski_argv
+        if eski_pd is None:
+            os.environ.pop("PROGRAMDATA", None)
+        else:
+            os.environ["PROGRAMDATA"] = eski_pd
+
+
+def test_tam_kare_testi_teshis() -> None:
+    """
+    1.4.9 C: tam boy kare yeniden okunur — her kare için plaka bulunmadı /
+    kenara değiyor / EMİN (plaka maskeli: ekran çıktısı Masaüstü dosyasına
+    gider) ve okuyucuya TAM kare gider. Hiçbir dosya yazılmaz; eşleşen kare
+    yoksa kod 2.
+    """
+    import io as _io
+    from contextlib import redirect_stdout
+    import cv2
+    import numpy as np
+    _kopru_yuklu()
+    import kopru
+    import plaka
+    K = plaka.Kutu
+    gorulen: list = []
+
+    class SahtePlakaci:
+        def bul(self, kirpik):
+            m = float(kirpik.mean())
+            if m < 50:
+                return []
+            if m < 180:
+                return [K(0, 100, 200, 140, 0.88)]            # sol kenara değiyor
+            return [K(600, 300, 800, 345, 0.91)]
+
+        def oku_cift(self, img, k):
+            gorulen.append(img.shape[1])
+            return [("35EK1468", 0.99), ("35EK1468", 0.98)]
+
+    tam = tempfile.mkdtemp()
+    for ad, v in (("x_iz9_KAPIDA_KAYBOLDU_gonderimyok_01.jpg", 20),
+                  ("x_iz9_KAPIDA_KAYBOLDU_gonderimyok_02.jpg", 128),
+                  ("x_iz9_KAPIDA_KAYBOLDU_gonderimyok_03.jpg", 240),
+                  ("y_iz4_GIRDI_ab12cd34_01.jpg", 240)):
+        cv2.imwrite(os.path.join(tam, ad), np.full((700, 1600, 3), v, np.uint8))
+    ayar = os.path.join(tempfile.mkdtemp(), "kopru-ortak.json")
+    with open(ayar, "w", encoding="utf-8") as f:
+        json.dump({"YON": "ORTAK", "KIRPMA": "0,0,1600,700"}, f)
+    once = sorted(os.listdir(tam))
+    yakala = _io.StringIO()
+    with redirect_stdout(yakala):
+        kod = kopru.tam_kare_testi(ayar, "iz9_", klasor=tam, plakaci=SahtePlakaci())
+    c = yakala.getvalue()
+    assert kod == 0, (kod, c)
+    assert sorted(os.listdir(tam)) == once, "dosya yazılmaz"
+    assert "y_iz4" not in c and c.count("gonderimyok_0") == 3, c
+    assert "bulunmadı" in c and "kenara değiyor" in c and "EMİN" in c, c
+    assert "35EK1468" not in c and "35•••••8" in c, c
+    assert gorulen == [1600], gorulen                    # tam kareden okundu
+    assert "3 kare" in c and "1 emin" in c, c
+    with redirect_stdout(_io.StringIO()):
+        assert kopru.tam_kare_testi(ayar, "iz77_", klasor=tam, plakaci=SahtePlakaci()) == 2
+
+
 def test_giris_plaka_kipi_dakika() -> None:
     """
     1.4.2 (E11): `--plaka <dakika>` — gece bir araç iki dakikalık koşunun
@@ -5608,7 +5846,11 @@ def _plaka_kipi(okumalar, kutular=None, ayar_ek=None, yukle_hata=False, arac_hat
         os.chdir(calisma)
         yakala = _io.StringIO()
         with redirect_stdout(yakala):
-            kod = kopru.plaka_testi(yol, sure_sn=15.0, ara_sn=0.1 if yol_ else 0.0,
+            # A path ends on its frame count (65 frames ≈ 13.5 s alone); 15 s
+            # cut it short on a busy machine (06.12), so the time cap is only
+            # a safety net there.
+            kod = kopru.plaka_testi(yol, sure_sn=120.0 if yol_ else 15.0,
+                                    ara_sn=0.1 if yol_ else 0.0,
                                     en_cok_kare=len(yol_) if yol_ else 3,
                                     kamera=lambda url: (acildi.append(url), SahteKamera())[1])
     finally:

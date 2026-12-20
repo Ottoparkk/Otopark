@@ -114,6 +114,45 @@ def test_kart_esigi_ayari():
     assert a["arac11_kart_esik"] is None and len(u) == 1, (a, u)
 
 
+def test_kart_gorunum_ayari():
+    # 1.4.9 A (sahibin kararı 02.12): KART_GORUNUM — kapıda en az bu kadar
+    # görünümle plakasız kaybolan iz kart_esik'e bakmaz. 0 = kapalı.
+    assert "KART_GORUNUM" in plaka.AYAR_ADLARI
+    assert _ayar()["kart_gorunum"] == 6
+    a, u = plaka.calisma_ayarlari({"KART_GORUNUM": "0"})
+    assert u == [] and a["kart_gorunum"] == 0, (a, u)
+    a, u = plaka.calisma_ayarlari({"KART_GORUNUM": "8"})
+    assert u == [] and a["kart_gorunum"] == 8, (a, u)
+    for bozuk in ("1", "-2", "x", "500"):
+        a, u = plaka.calisma_ayarlari({"KART_GORUNUM": bozuk})
+        assert a["kart_gorunum"] == 6 and len(u) == 1, (bozuk, a, u)
+
+
+def test_cikis_kenari_ayari():
+    # 1.4.9 B (sahibin kararı 02.12, 35EK1468 sol kenardan çıktı): kırpıntının
+    # bu kenarından otoparkın içinden kaybolan hareketli araç "olası çıkış"
+    # kartı olur. Varsayılan sol; "yok" = kapalı.
+    assert "CIKIS_KENARI" in plaka.AYAR_ADLARI
+    assert _ayar()["cikis_kenari"] == ("sol",)
+    a, u = plaka.calisma_ayarlari({"CIKIS_KENARI": "yok"})
+    assert u == [] and a["cikis_kenari"] == (), (a, u)
+    a, u = plaka.calisma_ayarlari({"CIKIS_KENARI": " ust , sol "})
+    assert u == [] and a["cikis_kenari"] == ("sol", "ust"), (a, u)
+    a, u = plaka.calisma_ayarlari({"CIKIS_KENARI": "sol,orta"})
+    assert a["cikis_kenari"] == ("sol",) and len(u) == 1, (a, u)
+
+
+def test_tam_kare_ayari():
+    # 1.4.9 C (sahibin kararı 02.12): plakasız kapı olayında tam boy kareler
+    # (yalnızca bu bilgisayarda, KLIP_GUN gün). Varsayılan AÇIK; KLIP=1 ister.
+    assert "TAM_KARE" in plaka.AYAR_ADLARI
+    assert _ayar()["tam_kare"] is True
+    a, u = plaka.calisma_ayarlari({"TAM_KARE": "0"})
+    assert u == [] and a["tam_kare"] is False, (a, u)
+    a, u = plaka.calisma_ayarlari({"TAM_KARE": "evet"})
+    assert a["tam_kare"] is True and len(u) == 1, (a, u)
+
+
 def test_giris_tek_esik_ayari():
     # 1.4.8 F3c (sahibin kararı 01.12): girişte tek görünüm eşiği ayar —
     # varsayılan 0.95; sahada geri almak için 0.99 yazılıp köprü yeniden

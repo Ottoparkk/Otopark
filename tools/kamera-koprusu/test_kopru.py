@@ -49,7 +49,8 @@ YAYA_GELIYOR, YAYA_DURDU = "yaya_geliyor", "yaya_durdu"
 #            sonra hızlanıp geçer ve gider (sahada 2026-11-07 akşamı, 1.3.1).
 SURUNUYOR, KACIYOR = "surunuyor", "kaciyor"
 
-PLAKALAR = ["34ABC123", "06KZ4581", "35PA052", "81Z9999", "01A12345"]
+PLAKALAR = ["34ABC123", "06KZ4581", "35PA052", "81Z9999", "01A12345",
+            "34ABC128"]                      # 5: 0'ın bir karakter farklısı (1.4.9)
 
 _KIMLIKLI_RTSP = ("rtsp://admin:Gizli%40Sifre%3A1@10.0.0.5:554"
                   "/cam/realmonitor?channel=1&subtype=0")
@@ -369,6 +370,27 @@ SENARYOLAR.update({
                           hareketler={0: "ICERIDE"},
                           kayitta_sirayla=["otopark içinde hareket",
                                            "içeride görülen araç sunucuya soruldu"]),
+    # 1.4.9 B (sahibin kararı 02.12; 35EK1468 20:18): sol üstte park etmiş
+    # araç kırpıntının SOL kenarından (kapı alanının dışından) gidiyor. 1.4.8:
+    # "içeride" sorusu → YOKSAY, bilet açık kaldı. Şimdi olası çıkış KARTI:
+    # emin plaka yalnızca tahmin, yön ipucu yok, içeride sorusu yok.
+    "takip_sol_kenardan_cikti": dict(_IZ, yon="ORTAK", sure=16.0, ortam={"KLIP": "1"},
+                                     araclar=[(0, 4, 150, 40, 150, 40, 0, 220),
+                                              (4, 5.5, 150, 40, -60, 40, 0, 220)],
+                                     gonderim_sayisi=1, personele=[(5, 16, 0)],
+                                     kart_hareketleri=[None],
+                                     klipler=[("KENARDAN_CIKTI", "OKUNAMADI")],
+                                     tam_kare_olaylari=["KENARDAN_CIKTI"],
+                                     kayitta_sirayla=["araç kenardan çıktı — olası çıkış"],
+                                     kayitta_yok=["sunucuya soruldu", "otopark içinde hareket"]),
+    "takip_sol_kenar_kapali": dict(_IZ, yon="ORTAK", sure=16.0,
+                                   ortam={"CIKIS_KENARI": "yok"},
+                                   araclar=[(0, 4, 150, 40, 150, 40, 0, 220),
+                                            (4, 5.5, 150, 40, -60, 40, 0, 220)],
+                                   gonderim_sayisi=1, hareketler={0: "ICERIDE"},
+                                   kayitta_sirayla=["otopark içinde hareket",
+                                                    "içeride görülen araç sunucuya soruldu"],
+                                   kayitta_yok=["kenardan çıktı"]),
     # 1.4.8 N5 (01.12 11:59, 35TN088): araç 11:54'te gitti, eski park izi canlı
     # kaldı ve 5 dk sonra onun plakasıyla "içeride" sordu (yanlış
     # iceride_goruldu_at). Plaka t=1'den sonra okunmaz; iz 3 sn'den (ayar)
@@ -540,15 +562,66 @@ SENARYOLAR.update({
                                                "plaka kırpığı yazıldı"]),
     # 1.4.8 F3c (sahibin kararı 30.11, 35CLS67 11:07): giren aracın plakası
     # tek görünümde 0.97 — girişte 0.95 yeter, bilet açılır (kart değil).
+    # 1.4.9: araç plakası görünürken bir an durur (aynı görünüm, birkaç kare):
+    # 120 ms'lik pencere yükte hiç kare yakalamıyordu (testin kendisi oynaktı).
     "takip_giris_tek_gorunum_095": dict(_IZ, yon="ORTAK", guven=0.97,
                                         araclar=[(1.0, 2.5, 10, 380, 302, 140, None, 220),
-                                                 (2.5, 2.62, 302, 140, 326, 121, 0, 220),
-                                                 (2.62, 3.0, 326, 121, 400, 60, None, 220),
-                                                 (3.0, 99, 400, 60, 400, 60, None, 220)],
+                                                 (2.5, 3.1, 302, 140, 302, 140, 0, 220),
+                                                 (3.1, 3.5, 302, 140, 400, 60, None, 220),
+                                                 (3.5, 99, 400, 60, 400, 60, None, 220)],
                                         sure=10.0, plakalar=[(3, 10, 0)], gonderim_sayisi=1,
                                         hareketler={0: "GIRDI"},
                                         kayitta_sirayla=["araç girdi",
                                                          "girişte tek görünüm 0.95 ile emin"]),
+    # 55TA530 (03.12 11:51, sahibin kararı 04.12): tek görünümün emin karesi
+    # var ama bir karede iki kırpıntı uyuşmadı — girişte 0.95 KULLANILMAZ,
+    # plakasız giriş kartı gider (aynı izin sonraki emin okuması kartı bağlar).
+    "takip_giris_tek_gorunum_uyusmadi": dict(_IZ, yon="ORTAK", guven=0.97, anlasmazlik_ilk=1,
+                                             araclar=[(1.0, 2.5, 10, 380, 302, 140, None, 220),
+                                                      (2.5, 3.1, 302, 140, 302, 140, 0, 220),
+                                                      (3.1, 3.5, 302, 140, 400, 60, None, 220),
+                                                      (3.5, 99, 400, 60, 400, 60, None, 220)],
+                                             sure=10.0, gonderim_sayisi=1,
+                                             kart_hareketleri=["GIRDI"],
+                                             kayitta_sirayla=["araç girdi",
+                                                              "girişte tek görünüm yok sayıldı"],
+                                             kayitta_yok=["girişte tek görünüm 0.95 ile emin"]),
+    # 1.4.9 (55TA530: girişte tek görünüm 55TA530, 30 sn sonra AYNI iz 25 emin
+    # karede 35TA530 — sunucu YENI_GIRIS_BENZER deyip attı): aynı iz bir
+    # karakter farklı plakayı olağan kuralla okuyunca çıkış gönderimi girişin
+    # islem_id'sini düzeltme için taşır.
+    "takip_tek_gorunum_duzeltme": dict(_IZ, yon="ORTAK", guven=0.97,
+                                       araclar=[(1.0, 2.5, 10, 380, 302, 140, None, 220),
+                                                (2.5, 3.1, 302, 140, 302, 140, 0, 220),
+                                                (3.1, 3.5, 302, 140, 400, 60, None, 220),
+                                                (3.5, 6.0, 400, 60, 400, 60, None, 220),
+                                                (6.0, 8.0, 400, 60, 20, 400, 5, 220)],
+                                       sure=14.0, gonderim_sayisi=2,
+                                       hareket_sirasi={0: ["GIRDI"], 5: ["CIKTI"]},
+                                       duzeltme_baglantisi=1,
+                                       kayitta_sirayla=["girişte tek görünüm 0.95 ile emin",
+                                                        "aynı izde daha iyi okuma"]),
+    # Aynı plaka yeniden okunursa düzeltme yok.
+    "takip_tek_gorunum_ayni_plaka": dict(_IZ, yon="ORTAK", guven=0.97,
+                                         araclar=[(1.0, 2.5, 10, 380, 302, 140, None, 220),
+                                                  (2.5, 3.1, 302, 140, 302, 140, 0, 220),
+                                                  (3.1, 3.5, 302, 140, 400, 60, None, 220),
+                                                  (3.5, 6.0, 400, 60, 400, 60, None, 220),
+                                                  (6.0, 8.0, 400, 60, 20, 400, 0, 220)],
+                                         sure=14.0, gonderim_sayisi=2,
+                                         hareket_sirasi={0: ["GIRDI", "CIKTI"]}, ayni_iz_dondu=1,
+                                         kayitta_yok=["aynı izde daha iyi okuma"]),
+    # Giriş olağan kuralla emin (çok görünüm): düzeltme yok. İzin oyunda iki
+    # emin plaka olur — çıkış eskisi gibi personele kart (okumalar çelişti).
+    "takip_olagan_giris_duzeltme_yok": dict(_IZ, yon="ORTAK", guven=0.97,
+                                            araclar=[(1.0, 3.0, 10, 380, 400, 60, 0, 220),
+                                                     (3.0, 6.0, 400, 60, 400, 60, None, 220),
+                                                     (6.0, 8.0, 400, 60, 20, 400, 5, 220)],
+                                            sure=14.0, gonderim_sayisi=2,
+                                            hareket_sirasi={0: ["GIRDI"]},
+                                            kart_hareketleri=["CIKTI"],
+                                            kayitta_yok=["girişte tek görünüm",
+                                                         "aynı izde daha iyi okuma"]),
     # 01.12 (sahibin kararı): eşik kopru-ortak.json'da (PLAKA_GIRIS_TEK_ESIK).
     # Sahada 0.99 yazılınca aynı giriş eskisi gibi kart olur.
     "takip_giris_tek_gorunum_ayar_099": dict(_IZ, yon="ORTAK", guven=0.97,
@@ -613,6 +686,7 @@ SENARYOLAR.update({
                                         (3, 5, 80, 320, -80, 350, None, 220)],
                                gonderim_sayisi=0,
                                klipler=[("KAPIDA_KAYBOLDU", "gonderimyok")],
+                               tam_kare_olaylari=["KAPIDA_KAYBOLDU"],         # 1.4.9 C
                                kayitta_sirayla=["kapı alanında dönüp gitti — kart açılmadı"]),
     # Aynı araç sol kenardan girip ALT kenardan kayboluyor: dönmedi, kart.
     "takip_kapida_donmedi": dict(_IZ, yon="ORTAK", sure=12.0, arac_puan=0.9,
@@ -995,6 +1069,24 @@ SENARYOLAR.update({
         araclar=[(1, 3, 10, 380, 400, 60, None, 220), (3, 99, 400, 60, 400, 60, None, 220)],
         sure=10.0, personele=[(3, 10, None)], gonderim_sayisi=1,
         kayitta_sirayla=["araç girdi", "(araç 0.80 otomobil)"]),
+    # 1.4.9 A (sahibin kararı 02.12; 35BJG676 minibüs 19:20): kapıda 6+
+    # görünümle plakasız kaybolan, motosiklet olmayan araç 0.63'le de kart
+    # olur (kart_esik 0.75'e bakmaz). KART_GORUNUM=0 → 1.4.8 gibi kart yok.
+    "takip_uzun_kayip_kart": dict(
+        _IZ, yon="ORTAK", sure=12.0, arac_puan=0.63, arac_sinif=2, moto_esik=0.70,
+        kart_esik=0.75,
+        araclar=[(1, 3, -80, 340, 120, 340, None, 220),
+                 (3, 5, 120, 340, 150, 470, None, 220)],
+        gonderim_sayisi=1, personele=[(3, 12, None)], kart_hareketleri=[None],
+        kayitta_sirayla=["kapı alanında kayboldu", "personele gönderiliyor",
+                         "(araç 0.63 otomobil)"]),
+    "takip_uzun_kayip_kapali": dict(
+        _IZ, yon="ORTAK", sure=12.0, arac_puan=0.63, arac_sinif=2, moto_esik=0.70,
+        kart_esik=0.75, ortam={"KART_GORUNUM": "0"},
+        araclar=[(1, 3, -80, 340, 120, 340, None, 220),
+                 (3, 5, 120, 340, 150, 470, None, 220)],
+        gonderim_sayisi=0,
+        kayitta_sirayla=["kapı alanında kayboldu", "gönderim yok", "(araç 0.63 otomobil)"]),
     # 1.4.6'da motosiklet kendi kuralındaydı (0.72 kart). 1.4.7 F7 (sahibin
     # kararı 28.11): plakasız motosiklet kart olmaz.
     "takip_plakasiz_kart_esigi_moto": dict(
@@ -1176,6 +1268,7 @@ SENARYOLAR.update({
     "takip_ikiz_gec_kuyruk_klip": dict(
         SENARYOLAR["takip_ikiz_gec_kuyruk"], ortam={"KLIP": "1"}, sure=22.0,
         klipler=[("CIKTI", "PLAKA"), ("KAPIDA_KAYBOLDU", "emildi")],
+        tam_kare_olaylari=[],                     # 1.4.9 C: emilen parça da yok
         kayitta_sirayla=["klip kaydı açık (KLIP=1)", "araç çıktı", "ikiz", "klip yazıldı"]),
     # 1.4.4 (sahibin kararı 21.11): HER personel kartının klibi — kapıdan
     # GİRDİĞİ izlenen plakasız araç da (21.11 16:30 ikiz kartı böyleydi; 1.4.3
@@ -1183,12 +1276,20 @@ SENARYOLAR.update({
     "takip_plakasiz_girdi_klip": dict(
         SENARYOLAR["takip_plakasiz_zayif"], ortam={"KLIP": "1"}, sure=15.0,
         personele=[(3, 15, None)], klipler=[("GIRDI", "OKUNAMADI")],
-        kayitta_sirayla=["klip kaydı açık (KLIP=1)", "araç girdi", "klip yazıldı"]),
+        tam_kare_olaylari=["GIRDI"],                                  # 1.4.9 C
+        kayitta_sirayla=["klip kaydı açık (KLIP=1) — ", "tam kare açık", "araç girdi",
+                         "tam kare: ", "klip yazıldı"]),
+    # 1.4.9 C: TAM_KARE=0 — klip yazılır, tam boy kare yazılmaz.
+    "takip_tam_kare_kapali": dict(
+        SENARYOLAR["takip_plakasiz_zayif"], ortam={"KLIP": "1", "TAM_KARE": "0"}, sure=15.0,
+        personele=[(3, 15, None)], klipler=[("GIRDI", "OKUNAMADI")],
+        kayitta_yok=["tam kare"]),
     # 1.4.4 (sahibin kararı 21.11, "gece çıkan araçlara kliplerden bakalım"):
     # HER çıkışın klibi — plakası okunup bileti kapatan çıkış da.
     "takip_cikis_klip": dict(
         SENARYOLAR["takip_cikis"], ortam={"KLIP": "1"}, sure=15.0,
         plakalar=[(5, 15, 0)], klipler=[("CIKTI", "PLAKA")],
+        tam_kare_olaylari=[],                     # 1.4.9 C: plaka okundu, tam kare yok
         kayitta_sirayla=["klip kaydı açık (KLIP=1)", "araç çıktı", "klip yazıldı"]),
     # 1.4.8 (sahibin kararı 02.12): KLIP_GUN / KLIP_GB kopru-ortak.json'dan
     # klip kaydediciye gelir; açılış satırı ikisini de yazar.
@@ -1400,6 +1501,9 @@ class SahtePlakaci:
 
     def __init__(self, S: dict):
         self.anlasmazlik = bool(S.get("anlasmazlik"))
+        # 55TA530 (03.12): yalnızca ilk N okuma iki kırpıntıda uyuşmaz (uyuşmadı),
+        # sonrakiler uyuşur — tek görünümde bir emin, bir uyuşmayan kare.
+        self.anlasmazlik_ilk = int(S.get("anlasmazlik_ilk", 0))
         self.guven = float(S.get("guven", 0.99))
         # 1.4.1: ikinci (geniş) kırpıntının güveni ayrı — sahadaki 35CKM57
         # 0.94 / 0.53 gibi okumalar (çok karede birleştirme senaryosu).
@@ -1446,7 +1550,11 @@ class SahtePlakaci:
             return []
         no = int(round((float(np.median(bolge[:, :, 1][m])) - 5) / 10))
         metin = PLAKALAR[no % len(PLAKALAR)]
-        ikinci = metin[:-1] + ("8" if metin[-1] != "8" else "9") if self.anlasmazlik else metin
+        ters = self.anlasmazlik
+        if self.anlasmazlik_ilk > 0:
+            self.anlasmazlik_ilk -= 1
+            ters = True
+        ikinci = metin[:-1] + ("8" if metin[-1] != "8" else "9") if ters else metin
         return [(metin, self.guven), (ikinci, self.guven_iki)]
 
 
@@ -1647,7 +1755,15 @@ def video_senaryosu(S: dict, kopru, izleme_karesi, gonderimler: list, kalpler: l
         return 1
 
     yazilan: list[str] = []
-    ozet = video.oynat(yol, kuyruk_sn=S.get("kuyruk_sn", 6.0), yaz=yazilan.append)
+    # 1.4.9 (07.12): sınav çocuğu oynarken ara sonucu yazar (elektrik
+    # giderse okunan kaybolmasın) — burada her saniye.
+    aralar: list = []
+    eski_ara, video.ARA_YAZ_SN = video.ARA_YAZ_SN, 1.0
+    try:
+        ozet = video.oynat(yol, kuyruk_sn=S.get("kuyruk_sn", 6.0), yaz=yazilan.append,
+                           ara_yaz=lambda g, b, k: aralar.append((list(g), b, k)))
+    finally:
+        video.ARA_YAZ_SN = eski_ara
     hata = 0
 
     def fail(m: str) -> None:
@@ -1661,6 +1777,12 @@ def video_senaryosu(S: dict, kopru, izleme_karesi, gonderimler: list, kalpler: l
                          f"sayilar={ozet.sayilar}\n")
     if ozet.kod != 0:
         fail(f"oynatma kodu {ozet.kod}")
+    if len(aralar) < 3 or any(k != ozet.klasor or b not in (None, ozet.baslangic)
+                                for _g, b, k in aralar):
+        fail(f"ara sonuç her saniye yazılmadı: {len(aralar)} kez")
+    elif not any(g["plaka"] == PLAKALAR[no] for no, _h in S.get("video_plakalar", [])
+                 for gl, _b, _k in aralar for g in gl):
+        fail("ara sonuçta gidecek plaka yok")
     if gonderimler or kalpler:
         fail(f"oynatma ağa istek attı: {len(gonderimler)} olay, {len(kalpler)} kalp atışı")
     for no, h in S.get("video_plakalar", []):
@@ -1732,6 +1854,8 @@ def tek_kos(ad: str) -> int:
                  "yonsuz": json.get("yon_bilinmiyor"), "yonsuz_var": "yon_bilinmiyor" in json,
                  "dondu": json.get("ayni_iz_dondu"), "dondu_var": "ayni_iz_dondu" in json,
                  "giris_id": json.get("giris_islem_id"), "giris_var": "giris_islem_id" in json,
+                 "duzelt_id": json.get("duzelt_islem_id"),                   # 1.4.9
+                 "duzelt_var": "duzelt_islem_id" in json,
                  "kanit_var": "foto_kanit_base64" in json, "kanit": json.get("foto_kanit_base64"),
                  "yakin": json.get("foto_yakin_base64")}                     # 1.4.8 F6
         gonderimler.append(kayit)
@@ -2068,6 +2192,20 @@ def tek_kos(ad: str) -> int:
     for g in baglilar:
         if g["giris_id"] not in giris_kartlari or g["giris_id"] == g["id"]:
             fail(f"giris_islem_id bir GİRDİ kartının kimliği değil: {g['tur']} {g['hareket']!r}")
+    # 1.4.9 (55TA530, sahibin kararı 04.12): tek görünümle emin sayılıp GİRDİ
+    # diye giden plakadan sonra AYNI iz bir karakter farklı plakayı olağan
+    # kuralla emin okursa gönderim giriş gönderiminin islem_id'sini
+    # `duzelt_islem_id` olarak taşır — sunucu (118) biletin plakasını düzeltir.
+    # Başka hiçbir gönderim taşımaz. "duzeltme_baglantisi": taşıyan sayı (0).
+    girisler = {g["id"]: g for g in tekil if g["tur"] == "PLAKA" and g["hareket"] == "GIRDI"}
+    duzeltenler = [g for g in tekil if g["duzelt_var"]]
+    if len(duzeltenler) != S.get("duzeltme_baglantisi", 0):
+        fail(f"{S.get('duzeltme_baglantisi', 0)} plaka düzeltmesi bekleniyordu, {len(duzeltenler)}")
+    for g in duzeltenler:
+        ilk = girisler.get(g["duzelt_id"])
+        if (g["tur"] != "PLAKA" or ilk is None or g["duzelt_id"] == g["id"]
+                or g["plaka"] == ilk["plaka"]):
+            fail(f"duzelt_islem_id yanlış: {g['tur']} {g['plaka']} → {g['duzelt_id']}")
     for g in gonderimler:
         if g["tur"] == "OKUNAMADI" and g["hareket_var"] and g["hareket"] not in ("GIRDI", "CIKTI"):
             fail(f"personele giden olayda yanlış yön ipucu: {g['hareket']!r}")
@@ -2229,6 +2367,26 @@ def tek_kos(ad: str) -> int:
                     int((x0 - kx) * sx) + 2:int((x1 - kx) * sx) - 2]
                 if abs(float(bolge.mean()) - 114) <= 40:
                     fail(f"klipte alanın dışı gri (ortalama {float(bolge.mean()):.0f}): {klip_ad}")
+    # 1.4.9 C: tam boy kareler — klibin adıyla (_NN.jpg), plakasız; KLIP ya da
+    # TAM_KARE kapalıyken klasör açılmaz; "tam_kare_olaylari": hangi olaylar.
+    tam_klasor = os.path.join(os.environ["PROGRAMDATA"], "Otopark", "tam-kare")
+    tam_adlari = sorted(os.listdir(tam_klasor)) if os.path.isdir(tam_klasor) else []
+    if ("klipler" not in S or (S.get("ortam") or {}).get("TAM_KARE") == "0") and tam_adlari:
+        fail(f"tam kare beklenmiyordu: {tam_adlari}")
+    klip_kokleri = {a[:-len(".avi")] for a in (
+        os.listdir(klip_klasor) if os.path.isdir(klip_klasor) else []) if a.endswith(".avi")}
+    tam_olaylar = set()
+    for tad in tam_adlari:
+        import re as _re
+        m = _re.fullmatch(r"(.+_iz\d+_([A-Z_]+)_[0-9a-z]+)_\d\d\.jpg", tad)
+        if not m or m.group(1) not in klip_kokleri:
+            fail(f"tam kare adı bir klibin adı değil: {tad}")
+        else:
+            tam_olaylar.add(m.group(2))
+        if any(p in tad for p in PLAKALAR):
+            fail(f"tam kare adında plaka var: {tad}")
+    if "tam_kare_olaylari" in S and sorted(tam_olaylar) != sorted(S["tam_kare_olaylari"]):
+        fail(f"tam kare olayları {sorted(tam_olaylar)} (beklenen {S['tam_kare_olaylari']})")
     if S.get("yon"):
         yanlis = sorted({str(g["yon"]) for g in gonderimler if g["yon"] != S["yon"]})
         if yanlis:
