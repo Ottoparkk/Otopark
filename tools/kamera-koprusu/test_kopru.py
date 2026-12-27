@@ -251,6 +251,12 @@ SENARYOLAR = {
         sure=16.0, pencereler=[(1.8, 3.6)], kodlar=[0, 0, 0],
         plakalar=[(1.8, 16, 0), (6.3, 16, 1)], sirali_teslim=True, giden_bos=True,
     ),
+    # 1.4.11: kota / yayım hatası (402, 404) sırasında araç kutudan silinmez.
+    "gecit_hatasi_bekler": dict(
+        sahne=[(0, 1, BOS), (1, 1.8, GELIYOR, 0), (1.8, 12, DURDU, 0)],
+        sure=12.0, pencereler=[(1.8, 3.0)], kodlar=[402, 404, 408, 200], tekrar=4,
+        giden_bos=True, kayitta_sirayla=["sunucu 402, tekrar denenecek"],
+    ),
     # Çıkış şeridinde okunamayan araç sunucuya gönderilmez (orada para insanda).
     "cikis_belirsiz": dict(
         sahne=[(0, 1, BOS), (1, 1.8, GELIYOR), (1.8, 6, DURDU)],
@@ -455,6 +461,62 @@ SENARYOLAR.update({
                                       hareket_sirasi={0: ["GIRDI", "CIKTI"]}, ayni_iz_dondu=1,
                                       kayitta_sirayla=["araç girdi", "araç çıktı",
                                                        "aynı iz girip çıktı"]),
+    # Tek kapıda aynı aracın girişi VE çıkışı internet kesikken: ikisi de
+    # kutuda bekler, dönünce önce giriş, her biri kendi saati ve fotoğrafıyla.
+    "takip_kesintide_giris_cikis": dict(_IZ, yon="ORTAK", sure=26.0, kirpma="0,0,640,480",
+                                        araclar=[(1, 3, 10, 380, 400, 60, 0, 220),
+                                                 (3, 6, 400, 60, 400, 60, 0, 220),
+                                                 (6, 8, 400, 60, 20, 400, 0, 220)],
+                                        plakalar=[(3, 26, 0)], gonderim_sayisi=2,
+                                        kodlar=[0, 0, 0, 0], sirali_teslim=True, giden_bos=True,
+                                        hareket_sirasi={0: ["GIRDI", "CIKTI"]}, ayni_iz_dondu=1,
+                                        fotolar_farkli=True, kayitta_sirayla=[
+                                            "ağ hatası", "araç çıktı",
+                                            "internet bağlantısı geri geldi"]),
+    # 1.4.11 (24.12 19:57): sokaktan bütünüyle girdi, çizgiyi geçmeden
+    # aynı kenardan çıktı. Yönsüz tek gönderim yerine giriş + çıkış; plakası
+    # okunmayan için hiçbir şey (kart yok).
+    "takip_girip_cikan": dict(_IZ, yon="ORTAK", sure=16.0, kirpma="0,0,640,480",
+                              araclar=[(1, 3, -140, 330, 80, 330, 0, 220),
+                                       (3, 5, 80, 330, 80, 330, 0, 220),
+                                       (5, 7, 80, 330, -200, 330, 0, 220)],
+                              gonderim_sayisi=2, hareket_sirasi={0: ["GIRDI", "CIKTI"]},
+                              ayni_iz_dondu=1, fotolar_farkli=True),
+    "takip_girip_cikan_plakasiz": dict(_IZ, yon="ORTAK", sure=16.0,
+                                       araclar=[(1, 3, -140, 330, 80, 330, None, 220),
+                                                (3, 5, 80, 330, 80, 330, None, 220),
+                                                (5, 7, 80, 330, -200, 330, None, 220)],
+                                       gonderim_sayisi=0),
+    # 1.4.11 (18.12 12:00 ve 13:26): araç çıktı, sokakta dönüp 11-16 sn
+    # sonra yeniden girdi. 60 sn belleği girişi düşürüyordu: araç içeride,
+    # bileti yok, sonra "çıkmamış olabilir" kartı. Sokaktan girdiği izlenen
+    # araç gider; saati çıkıştan 61 sn sonrası (sunucu daha yakınını saymaz).
+    "takip_cikip_geri_gelen": dict(_IZ, yon="ORTAK", sure=20.0,
+                                   araclar=CIKIS_YOLU + [
+                                       (9, 10.5, -140, 330, 80, 330, 0, 220),
+                                       (10.5, 12, 80, 330, 400, 60, 0, 220),
+                                       (12, 99, 400, 60, 400, 60, 0, 220)],
+                                   gonderim_sayisi=2, hareket_sirasi={0: ["CIKTI", "GIRDI"]},
+                                   zaman_farki=61.0,
+                                   kayitta_sirayla=["araç çıktı", "araç girdi", "geri geldi"]),
+    # ... kapıda bütün boyuyla beliren iz (çıkan aracın kopan parçası) eskisi
+    # gibi düşer.
+    "takip_cikip_kopan_parca": dict(_IZ, yon="ORTAK", sure=20.0,
+                                    araclar=CIKIS_YOLU + [
+                                        (9, 11, 10, 380, 400, 60, 0, 220),
+                                        (11, 99, 400, 60, 400, 60, 0, 220)],
+                                    gonderim_sayisi=1, hareket_sirasi={0: ["CIKTI"]},
+                                    kayitta_sirayla=["araç çıktı", "60 sn içinde aynı plaka"]),
+    # 1.4.11 (25.12 17:52): görüntüde kayan koyu bantlar varken plakası
+    # okunmayan çıkış kart açmaz; aynı sahne bantsız kart olur.
+    "takip_isik_bandi": dict(_IZ, yon="ORTAK", sure=24.0, isik_bandi=True,
+                             araclar=[(0.0, 15.0, 420, 60, 420, 60, None, 220),
+                                      (15.0, 17.0, 420, 60, 20, 400, None, 220)],
+                             gonderim_sayisi=0, kayitta_sirayla=["ışık bozuk"]),
+    "takip_isik_bandi_yok": dict(_IZ, yon="ORTAK", sure=24.0,
+                                 araclar=[(0.0, 15.0, 420, 60, 420, 60, None, 220),
+                                          (15.0, 17.0, 420, 60, 20, 400, None, 220)],
+                                 gonderim_sayisi=1, kayitta_sirayla=["araç çıktı"]),
     # 1.4.8 F7: aynı iz girip çıktı — çıkışın fotoğrafı girişinkiyle aynı
     # kare değil (işaret kapı olayının gönderiminde de konur).
     "takip_ayni_iz_giris_cikis_fotolari": dict(_IZ, yon="ORTAK", sure=16.0, kirpma="0,0,640,480",
@@ -1465,6 +1527,15 @@ SENARYOLAR.update({
     "takip_park_gorunur_eski_kirpma": dict(
         SENARYOLAR["takip_eski_kirpma"], ortam={"PARK_GORUNUR": "1"},
         kayitta_sirayla=["PARK_GORUNUR=1 yalnızca kırpma alanıyla"]),
+    # 1.4.11 (sahibin kararı 27.12): kameranın gündüz / gece saatleri görüntü
+    # GELDİKTEN sonra bakılır (şifre o zaman kesin doğru); aracı etkilemez.
+    # Sahte adreste kullanıcı yok: istek atılmaz, yalnızca satır yazılır.
+    "kamera_saat_acik": dict(
+        SENARYOLAR["takip_giris"], ortam={"KAMERA_SAAT": "1"},
+        kayitta_sirayla=["kamera açılıyor", "[!] kamera saatleri ayarlanmadı", "araç girdi"]),
+    "kamera_saat_kapali": dict(
+        SENARYOLAR["takip_giris"], ortam={"KAMERA_SAAT": "0"},
+        kayitta_sirayla=["araç girdi"], kayitta_yok=["kamera saat"]),
 })
 
 KESKIN_ARALIK = 130
@@ -1810,6 +1881,8 @@ def video_senaryosu(S: dict, kopru, izleme_karesi, gonderimler: list, kalpler: l
                 kayit_metni += f.read()
     if "araç girdi" not in kayit_metni:
         fail("geçici kayıtta köprünün karar satırı yok")
+    if "kamera saat" in kayit_metni:
+        fail("oynatma kameranın saatlerine dokunmaya kalktı")
     for p in PLAKALAR:
         if p in kayit_metni:
             fail(f"kayıt dosyasında plaka metni var ({p}) — kayıtlara plaka yazılmaz")
@@ -1904,6 +1977,9 @@ def tek_kos(ad: str) -> int:
     os.environ["BEKCI_SN"] = S.get("bekci", "3")
     for k in ("TEK_KARAR", "IZ_ONAY", "BYTE_ESLES", "KLIP", "PARK_GORUNUR"):
         os.environ.pop(k, None)
+    # 1.4.11: kamera saatleri yalnız kendi senaryosunda; video oynatmada AÇIK —
+    # oynatma sahanın ayarıyla koşar ve kameraya asla dokunmamalı.
+    os.environ["KAMERA_SAAT"] = "1" if S.get("video_sure") else "0"
     for k, v in S.get("ortam", {}).items():
         os.environ[k] = v
 
@@ -2041,6 +2117,9 @@ def tek_kos(ad: str) -> int:
         araç); plakası varsa yine çizilir. Kare dışına taşan kısım kırpılır.
         """
         f = np.full((480, 640, 3), 100, np.uint8)
+        if S.get("isik_bandi"):                                   # 1.4.11
+            satir = 100 + 45 * np.sin(2 * np.pi * (np.arange(480) / 240.0 + 1.7 * t))
+            f[:] = satir[:, None, None].astype(np.uint8)
         for oge in S["araclar"]:
             a, b, x0, y0, x1, y1, no, deger = oge[:8]
             w, h = (oge[8], oge[9]) if len(oge) > 8 else (160, 110)
@@ -2172,6 +2251,14 @@ def tek_kos(ad: str) -> int:
     if "kart_hareketleri" in S and [g["hareket"] for g in kartlar] != S["kart_hareketleri"]:
         fail(f"kart ipuçları {[g['hareket'] for g in kartlar]!r} "
              f"(beklenen {S['kart_hareketleri']!r})")
+    # 1.4.11: "zaman_farki": ilk iki gönderimin olay saatleri arası (sn).
+    if "zaman_farki" in S:
+        from datetime import datetime
+        if len(tekil) != 2:
+            fail(f"2 gönderim bekleniyordu, {len(tekil)}")
+        z1, z2 = (datetime.fromisoformat(g["zaman"].replace("Z", "+00:00")) for g in tekil[:2])
+        if abs((z2 - z1).total_seconds() - S["zaman_farki"]) > 0.01:
+            fail(f"olay saatleri arası {(z2 - z1).total_seconds()} sn")
     # 1.4.6 K: "aynı iz döndü" işareti yalnızca ÇIKTI ipuçlu PLAKA'da, yalnızca
     # True. "ayni_iz_dondu": işaretli gönderim sayısı (varsayılan 0).
     donenler = [g for g in tekil if g["dondu_var"]]

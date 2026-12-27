@@ -136,7 +136,8 @@ AYAR_ADLARI = ("PLAKA_BUL", "PLAKA_BUL_ESIK", "PLAKA_OKU_ESIK", "PLAKA_TEK_ESIK"
                "ARAC11_GECIS_ESIK", "KLIP", "PARK_GORUNUR",
                "ARAC11_MOTO_ESIK", "TEK_KARAR", "IZ_ONAY", "BYTE_ESLES",
                "ARAC11_KART_ESIK", "IKIZ_SN", "PLAKA_KIRPIK", "PLAKA_ICERIDE_TAZE_SN",
-               "KLIP_GUN", "KLIP_GB", "KART_GORUNUM", "CIKIS_KENARI", "TAM_KARE")
+               "KLIP_GUN", "KLIP_GB", "KART_GORUNUM", "CIKIS_KENARI", "TAM_KARE",
+               "KAMERA_SAAT")
 
 
 # 1.4.8 F3c (sahibin kararı 30.11; 35CLS67 11:07 GİRDİ 0.9894 kart oldu): GİRDİ
@@ -273,6 +274,10 @@ _KURALLAR = (
     # içinde okunmuş plakayla. 86400 = kapalı (köprü yeniden başlatılır).
     ("PLAKA_ICERIDE_TAZE_SN", "iceride_taze_sn", ICERIDE_TAZE_SN, float,
      lambda v: 0 < v <= 86400),
+    # 1.4.11 (sahibin kararı 27.12): kameranın gündüz / gece saatleri her gece
+    # güneşten yazılır (kamera_saat.py). 0 = köprü kameraya dokunmaz.
+    ("KAMERA_SAAT", "kamera_saat", True, lambda s: {"1": True, "0": False}[s.strip()],
+     lambda v: True),
 )
 
 
@@ -704,6 +709,11 @@ BIRLESIK_GORUNUM = 3       # yarım + tam oylar en az bu kadar FARKLI görünüm
 BIRLESIK_TEPE = 0.90       # metnin en az bir kırpıntısı bu kadar net olmalı
 
 
+# 1.4.11 (25.12 16:05): bundan zayıf okuma gürültüdür, tahmin olmaz. 22-25.12'nin
+# gerçek plakalarıyla: 0.10'un altındaki 742 okumanın 3'ü doğru (test_plaka).
+TAHMIN_EN_AZ = 0.10
+
+
 class Belirsiz(NamedTuple):
     tahmin: str | None
     guven: float | None
@@ -750,7 +760,7 @@ def park_plakasi(bu: "Oylama", park: "Oylama", metin: str) -> bool:
     if len(pk) < SABIT_EN_AZ or not bk:
         return False
     genislik = sorted(a[2] for a in pk)[len(pk) // 2]
-    if _yayilim([(a[0], a[1]) for a in pk]) > genislik:
+    if yayilim([(a[0], a[1]) for a in pk]) > genislik:
         return False
     cx = sorted(a[0] for a in pk)[len(pk) // 2]
     cy = sorted(a[1] for a in pk)[len(pk) // 2]
@@ -758,7 +768,7 @@ def park_plakasi(bu: "Oylama", park: "Oylama", metin: str) -> bool:
     return 2 * yerinde >= len(bk)
 
 
-def _yayilim(noktalar) -> float:
+def yayilim(noktalar) -> float:
     """Merkezlerin kapsadığı kutunun köşegeni (px)."""
     xs = [p[0] for p in noktalar]
     ys = [p[1] for p in noktalar]
@@ -810,12 +820,26 @@ class Oylama:
         o["kare"] += 1                          # 1.4.8 F3a
         o["son"] = zaman                        # 1.4.8 N5
 
+    def genislik_yaz(self, metin: str, px: float) -> None:
+        """1.4.11: metnin emin okunduğu plaka kutusunun tam çözünürlük genişliği (en büyüğü)."""
+        o = self._okumalar.get(metin)
+        if o is not None:
+            o["genis"] = max(o.get("genis", 0.0), px)
+
+    def tek_uzak(self, metin: str, en_az_px: float) -> bool:
+        """1.4.11: metin TEK görünümde ve `en_az_px`ten dar mı okundu (genişlik biliniyorsa)."""
+        o = self._okumalar.get(metin)
+        return (o is not None and len(o["gorunum"]) == 1
+                and 0 < o.get("genis", 0.0) < en_az_px)
+
     def eskiler(self, sinir) -> set[str]:
         """1.4.8 N5: son emin okuması `sinir`dan önce kalan metinler."""
         return {m for m, o in self._okumalar.items() if o["son"] < sinir}
 
     def tahmin(self, metin: str, enk: float) -> None:
         """Emin olunmayan okuma: oy değil, yalnızca personele tahmin."""
+        if enk < TAHMIN_EN_AZ:
+            return
         self._tahminler[metin] = max(self._tahminler.get(metin, 0.0), enk)
         self._tahmin_sayi[metin] = self._tahmin_sayi.get(metin, 0) + 1
 
@@ -826,6 +850,8 @@ class Oylama:
         birleşik rakibi değildir — yalnızca başka hiçbir okuma yoksa kartın
         tahmini (personel fotoğrafla doğrular).
         """
+        if enk < TAHMIN_EN_AZ:
+            return
         self._kesik[metin] = max(self._kesik.get(metin, 0.0), enk)
         self._kesik_sayi[metin] = self._kesik_sayi.get(metin, 0) + 1
 
@@ -842,16 +868,26 @@ class Oylama:
         self._konum.setdefault(metin, []).append(
             ((px1 + px2) / 2, (py1 + py2) / 2, px2 - px1, (ix1 + ix2) / 2, (iy1 + iy2) / 2))
 
+    def yerinde_kaldi(self, metin: str) -> bool:
+        """
+        1.4.11 (18.12 17:24): metnin son SABIT_EN_AZ okuması bir plaka
+        genişliği içinde mi — plaka en son dururken görüldü, izin sonraki
+        hareketiyle gitmedi.
+        """
+        k = self._konum.get(metin, [])[-SABIT_EN_AZ:]
+        return (len(k) == SABIT_EN_AZ
+                and yayilim([(a[0], a[1]) for a in k]) <= sorted(a[2] for a in k)[SABIT_EN_AZ // 2])
+
     def _sabitler(self) -> set[str]:
         """1.4.8 F3b: iz yürürken kutusu yerinde kalan metinler."""
         sabit = set()
         for m, k in self._konum.items():
             if len(k) < SABIT_EN_AZ:
                 continue
-            iz = _yayilim([(a[3], a[4]) for a in k])
+            iz = yayilim([(a[3], a[4]) for a in k])
             genislik = sorted(a[2] for a in k)[len(k) // 2]
             if (iz >= max(SABIT_IZ_PX, SABIT_IZ_KAT * genislik)
-                    and _yayilim([(a[0], a[1]) for a in k]) <= SABIT_PLAKA_ORAN * iz):
+                    and yayilim([(a[0], a[1]) for a in k]) <= SABIT_PLAKA_ORAN * iz):
                 sabit.add(m)
         return sabit
 
@@ -864,12 +900,30 @@ class Oylama:
         for m, k in self._konum.items():
             if len(k) < SABIT_EN_AZ:
                 continue
-            pl = _yayilim([(a[0], a[1]) for a in k])
+            pl = yayilim([(a[0], a[1]) for a in k])
             genislik = sorted(a[2] for a in k)[len(k) // 2]
             if (pl >= max(SABIT_IZ_PX, SABIT_IZ_KAT * genislik)
-                    and _yayilim([(a[3], a[4]) for a in k]) <= SABIT_PLAKA_ORAN * pl):
+                    and yayilim([(a[3], a[4]) for a in k]) <= SABIT_PLAKA_ORAN * pl):
                 gecen.add(m)
         return gecen
+
+    def kendi_plakasi(self, metinler) -> str | None:
+        """
+        1.4.11 (18.12 12:13): bir izde birden çok emin plaka varken
+        aracın kendisininki — izle BİRLİKTE yürüyen tek plaka, en son okunan
+        da oysa. İkisi de izle yürüdüyse iz araç değiştirmiştir: None.
+        """
+        def yurudu(m: str) -> bool:
+            k = self._konum.get(m, [])
+            if len(k) < SABIT_EN_AZ:
+                return False
+            pl, iz = yayilim([(a[0], a[1]) for a in k]), yayilim([(a[3], a[4]) for a in k])
+            genislik = sorted(a[2] for a in k)[len(k) // 2]
+            return min(pl, iz) >= max(SABIT_IZ_PX, SABIT_IZ_KAT * genislik)
+
+        yuruyen = [m for m in metinler if yurudu(m)]
+        son = max(metinler, key=lambda m: self._okumalar[m]["son"])
+        return son if yuruyen == [son] else None
 
     def _sabitsiz(self, sabit: set[str]) -> "Oylama":
         """1.4.8 F3b: yerinde duran metinler hiç okunmamış gibi bir kopya."""

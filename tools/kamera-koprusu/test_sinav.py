@@ -346,6 +346,33 @@ def test_cocuk_ozeti_ve_kaydi_json_yazar():
     assert v["satirlar"] == ["03.12 10:00:06  [i] araç çıktı (iz 3)"], v["satirlar"]
 
 
+def test_cocuk_model_suresini_ortamdan_alir():
+    # 20.12: SINAV_MODEL_MS="147,139" → plaka / araç çağrısı dizüstünün süresi.
+    import okuma
+    import video
+    kayit = _klasor()
+    goruldu = []
+
+    def sahte_oynat(dosya, **k):
+        goruldu.append(dict(okuma.MODEL_HEDEF_SN))
+        return video.Ozet(0, [], {}, kayit)
+    eski = os.environ.get("SINAV_MODEL_MS")
+    try:
+        for deger, beklenen in (("147,139", {"plaka": 0.147, "arac": 0.139}),
+                                ("abc", {"plaka": 0.0, "arac": 0.0}),
+                                ("", {"plaka": 0.0, "arac": 0.0})):
+            os.environ["SINAV_MODEL_MS"] = deger
+            okuma.MODEL_HEDEF_SN.update(plaka=0.0, arac=0.0)
+            sinav.cocuk("x.mp4", os.path.join(_klasor(), "c.json"), oynat=sahte_oynat)
+            assert goruldu[-1] == beklenen, (deger, goruldu[-1])
+    finally:
+        okuma.MODEL_HEDEF_SN.update(plaka=0.0, arac=0.0)
+        if eski is None:
+            os.environ.pop("SINAV_MODEL_MS", None)
+        else:
+            os.environ["SINAV_MODEL_MS"] = eski
+
+
 # ---------------------------------------------------------------- uçtan uca (sahte çocuk)
 
 def test_calistir_rapor_yazar_ve_acar():

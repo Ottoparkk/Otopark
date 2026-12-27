@@ -753,6 +753,22 @@ def alan_resmi(video_yolu: str, yan: dict) -> str | None:
 
 # ---------------------------------------------------------------- çocuk süreç
 
+def model_hizi_ayarla(deger: str) -> None:
+    """
+    20.12 tekrarlanabilir sınav: "147,139" → plaka / araç model çağrısı en az
+    o kadar ms sürer (sahadaki dizüstünün 18.12 ortalaması). Geçersiz ya da
+    boşsa 0: bu bilgisayarın kendi hızı.
+    """
+    import okuma
+    try:
+        p, a = (float(x) / 1000.0 for x in deger.split(","))
+    except ValueError:
+        p = a = 0.0
+    if not (0.0 <= p <= 5.0 and 0.0 <= a <= 5.0):
+        p = a = 0.0
+    okuma.MODEL_HEDEF_SN.update(plaka=p, arac=a)
+
+
 def cocuk(video_yolu: str, cikti_yolu: str, *, oynat: Callable | None = None) -> int:
     """
     `--sinav-video` (OTOPARK_AYAR geçici ayarı gösterir): videoyu oynatır,
@@ -767,6 +783,7 @@ def cocuk(video_yolu: str, cikti_yolu: str, *, oynat: Callable | None = None) ->
         bas_sn = float(os.environ.get("SINAV_BAS_SN") or 0.0)
     except ValueError:
         bas_sn = 0.0
+    model_hizi_ayarla(os.environ.get("SINAV_MODEL_MS", ""))
     # Sahibin isteği (07.12): elektrik giderse okunan kaybolmasın — oynarken
     # de (dakikada bir) yazılır; "ara": True, ana süreç kalan yeri buradan bulur.
     def ara_yaz(gonderimler: list, baslangic, klasor: str) -> None:

@@ -705,6 +705,29 @@ def test_isci_sure_ozeti():
         isci.durdur()
 
 
+def test_isci_sinav_hedef_suresi_laptop_hizi():
+    # Sınav bu bilgisayarda (20.12): modeller 53-56 ms, sahadaki dizüstü
+    # 147 / 139 ms. Tekrarlanabilir sınav, model çağrısını dizüstünün süresine
+    # uzatır: köprü sahadaki kadar kare görür. Varsayılan 0: canlı köprü değişmez.
+    import re as _re
+    eski = dict(okuma.MODEL_HEDEF_SN)
+    okuma.MODEL_HEDEF_SN.update(plaka=0.2, arac=0.3)
+    isci = okuma.Isci(SahtePlakaci(bekle=0.02), haric=None, oku_esik=0.95, kayit=lambda s: None,
+                      arac=SahteArac(bekle=0.02))
+    try:
+        g = _gecis()
+        isci.ver(okuma.Is(g, _kare(1), _z(1), 1))
+        assert isci.bekle(g, 2.0)
+        m = _re.fullmatch(r" · plaka (\d+) ms, araç (\d+) ms", isci.sure_ozeti())
+        assert m, isci.sure_ozeti()
+        assert 195 <= int(m.group(1)) <= 260 and 295 <= int(m.group(2)) <= 360, isci.sure_ozeti()
+    finally:
+        isci.durdur()
+        okuma.MODEL_HEDEF_SN.clear()
+        okuma.MODEL_HEDEF_SN.update(eski)
+    assert okuma.MODEL_HEDEF_SN == {"plaka": 0.0, "arac": 0.0}, okuma.MODEL_HEDEF_SN
+
+
 def test_isci_takildi_arac_bulucuyu_da_gorur():
     isci = okuma.Isci(SahtePlakaci(), haric=None, oku_esik=0.95, kayit=lambda s: None,
                       arac=SahteArac(bekle=0.4))
@@ -1834,6 +1857,42 @@ def test_iz_karari_iki_plaka_karti_cikan_arac():
     assert _iz_karari(g)[0][0].tahmin == "34ABC123"
 
 
+def test_iz_karari_isik_bozukken_plakasiz_kart_yok():
+    # 1.4.11 (25.12 17:52-18:00): görüntü bantlıyken plakası okunmayan "araç"
+    # kart açmaz — kayda yazılır; plakası (emin ya da tahmin) olan gider.
+    g = _gecis()
+    g.arac_max, g.arac_kirpik = 0.88, _kare(8)
+    assert [x.tur for x in _iz_karari(g)[0]] == ["OKUNAMADI"]
+    gonder, satir = _iz_karari(g, isik_bozuk=True)
+    assert gonder == [] and any(gunluk.ISIK_BOZUK_ISARETI in s for s in satir), (gonder, satir)
+    assert not any(gunluk.TEK_KARE_ONAYSIZ_ISARETI in s for s in satir), satir
+    g.oylama.kutu(_z(2), 1)
+    g.oylama.kutu(_z(3), 2)
+    assert _iz_karari(g, isik_bozuk=True)[0] == []
+    g.oylama.tahmin("34ABC123", 0.6)
+    assert [x.tahmin for x in _iz_karari(g, isik_bozuk=True)[0]] == ["34ABC123"]
+    _oy(g, "34ABC123", [4, 5])
+    assert [x.plaka for x in _iz_karari(g, isik_bozuk=True)[0]] == ["34ABC123"]
+
+
+def test_iz_karari_iki_plakadan_kendi_plakasi():
+    # 1.4.11 (18.12 12:13): önünden geçen aracın plakası da izde;
+    # izle birlikte yürüyen ve en son okunan plaka aracın kendisinindir.
+    g = _gecis()
+    _oy(g, "06DEF126", [1, 2])
+    _oy(g, "34GHJ300", [3, 4, 5, 6])
+    for i in range(4):
+        g.oylama.konum("34GHJ300", (200 - 60 * i, 250 + 60 * i, 300 - 60 * i, 280 + 60 * i),
+                       (50 - 60 * i, 100 + 60 * i, 350 - 60 * i, 320 + 60 * i))
+    gonder, satir = _iz_karari(g)
+    assert [(x.tur, x.plaka) for x in gonder] == [("PLAKA", "34GHJ300")], gonder
+    assert any("kendi plakası" in s for s in satir), satir
+    assert not any("34GHJ300" in s or "06DEF126" in s for s in satir), satir
+    # Sonra öteki okunursa yine kart.
+    _oy(g, "06DEF126", [7])
+    assert [(x.tur, x.plaka) for x in _iz_karari(g)[0]] == [("OKUNAMADI", None)]
+
+
 def test_kapi_olayi_iceride_kaydina_takilmaz():
     # 1.4.6 A (sahibin kararı 24.11; sahada 23–24.11, 11 kayıp geçiş): araç
     # otoparkın içinde okunur, "içeride" sorusu gider; 2–38 sn sonra kapıdan
@@ -2367,6 +2426,17 @@ def test_f6_yakin_plan_kartta_ve_metne_bagli():
     gonder, _ = _iz_karari(g)
     assert [(x.tur, _no(x.kirpik), int(x.yakin[0, 0, 0])) for x in gonder] == \
         [("OKUNAMADI", 2, 2)], [(x.tur, x.tahmin) for x in gonder]
+    # 1.4.11: kutuda hiçbir şey okunamadı, tahmin yok — fotoğraf ve yakın plan
+    # plaka kutulu kareden.
+    g = _gecis()
+    g.arac_max = 0.9
+    for no, iz in ((1, IZ_ORTA), (2, IZ_BUYUK), (3, IZ_KUCUK)):
+        o = _olc_iz(ORTA, "34ABC12", 0.05, iz, tam=_tam_kare(no), emin=False)
+        o[0] = (o[0][0], None)
+        okuma.plakalari_yaz(g, _kare(no), _z(no), no, o)
+    gonder, _ = _iz_karari(g)
+    assert [(x.tur, x.tahmin, _no(x.kirpik), int(x.yakin[0, 0, 0])) for x in gonder] == \
+        [("OKUNAMADI", None, 2, 2)], [(x.tur, x.tahmin) for x in gonder]
     # Başka metnin büyük karesi gönderilen plakanın yakın planı olamaz (önce
     # yazılan başka metin, en büyük araç).
     g = _gecis()
@@ -2387,6 +2457,66 @@ def test_f6_plakasiz_kartin_yakin_plani():
     g.bolum_kirpik, g.bolum_yakin = _isaretli(8), _isaretli(8)
     gonder, _ = _iz_karari(g)
     assert [(x.tur, _no(x.kirpik), _no(x.yakin)) for x in gonder] == [("OKUNAMADI", 8, 8)], gonder
+
+
+def test_tahminli_kartin_fotografi_plakanin_en_net_karesi():
+    # 1.4.11 (22.12 10:07): kartın fotoğrafı aracın en büyük olduğu
+    # kareydi; o karede kendi plakası görünmüyor, park etmiş aracınki
+    # görünüyordu. Fotoğrafı okuyan (Haiku ya da kişi) yanlış bileti kapatırdı.
+    # Fotoğraf, tahminin en net (genişlik² × güven) okunduğu kare.
+    def yaz(*okumalar):
+        g = _gecis()
+        for no, (kutu, metin, guven, iz) in enumerate(okumalar, 1):
+            okuma.plakalari_yaz(g, _kare(no), _z(no), no,
+                                _olc_iz(kutu, metin, guven, iz, tam=_tam_kare(no), emin=False))
+        return g
+    def foto(g, **kw):
+        gonder, _ = _iz_karari(g, cikis=True, **kw)
+        assert [x.tur for x in gonder] == ["OKUNAMADI"], gonder
+        return gonder[0].tahmin, _no(gonder[0].kirpik), int(gonder[0].yakin[0, 0, 0])
+    g = yaz((DAR, "35KLM90", 0.50, IZ_KUCUK), (ORTA, "35KLM90", 0.60, IZ_KUCUK),
+            (DAR, "35KLM90", 0.70, IZ_KUCUK), (GENIS, "35P1212", 0.55, IZ_BUYUK))
+    assert foto(g) == ("35KLM90", 2, 2)
+    # Tek karede emin okunan metnin karesi de kendi karesidir.
+    g = yaz((GENIS, "35P1212", 0.55, IZ_BUYUK))
+    okuma.plakalari_yaz(g, _kare(9), _z(9), 9,
+                        _olc_iz(DAR, "35KLM90", 0.97, IZ_KUCUK, tam=_tam_kare(9)))
+    assert foto(g) == ("35KLM90", 9, 9)
+    # Uzak plaka yok sayılınca aracın kendi okuması tahminse yine onun karesi.
+    g = yaz((ORTA, "35KLM90", 0.60, IZ_KUCUK))
+    okuma.plakalari_yaz(g, _kare(5), _z(5), 5, _olc_iz(UZAK_PLAKA, "35P1212", 0.999, IZ_BUYUK))
+    g.arac_kirpik, g.arac_max = _kare(9), 0.9
+    assert foto(g) == ("35KLM90", 1, 1)
+    # Gönderilen kare bir daha seçilmez; bellek sınırlı.
+    g = yaz(*[(ORTA, f"35BD{i:03d}", 0.3 + i / 100, IZ_KUCUK) for i in range(12)])
+    assert len(g.net) == okuma.EN_IYI_EN_COK and foto(g) == ("35BD011", 12, 12)
+    okuma.foto_gonderildi(g, _iz_karari(g)[0])
+    assert g.net == {}
+
+
+def test_okunamayan_kutu_arac_degilse_kart_olmaz():
+    # 1.4.11 (25.12 17:01-17:05 beş, 16:49, 22.12 17:04 birer kart): bira
+    # kasasındaki yazıyı plaka bulucu kutuladı, okuyucu plakaya benzetemedi.
+    # Tahminsiz kutu tek başına araç değildir: plakasız araç gibi araç puanı
+    # ister. Gövdesi hiç bulunmayan (karanlık) araçta en az
+    # TAHMINSIZ_KUTU_EN_AZ kutulu kare yeter.
+    def g(n, puan=None, metin=None, guven=0.0):
+        g = _gecis()
+        for no in range(1, n + 1):
+            okuma.plakalari_yaz(g, _kare(no), _z(no), no,
+                                _olc_iz(ORTA, metin or "TUBORG", guven, IZ_KUCUK, emin=False))
+        g.arac_max, g.arac_kirpik = puan, None if puan is None else _kare(9)
+        return g
+    def kart(g, esik=0.75):
+        gonder, satir = _iz_karari(g, arac_gecis_esik=esik)
+        assert len(gonder) == 1 or any(okuma.ARAC_YOK_ISARETI in s for s in satir), satir
+        return [(x.tur, x.tahmin) for x in gonder]
+    n = getattr(okuma, "TAHMINSIZ_KUTU_EN_AZ", 4)
+    assert kart(g(n - 1)) == [] and kart(g(n)) == [("OKUNAMADI", None)]
+    assert kart(g(n + 3, puan=0.74)) == [] and kart(g(1, puan=0.75)) == [("OKUNAMADI", None)]
+    assert kart(g(n + 3, puan=0.99), esik=float("inf")) == [], "motosiklet / el arabası"
+    # Tahmini olan plaka araç puanına bakmaz (karanlık araç).
+    assert kart(g(2, metin="35TN123", guven=0.30)) == [("OKUNAMADI", "35TN123")]
 
 
 def test_f6_gecis_yolunda_yakin_plan_yok():
@@ -2462,6 +2592,17 @@ def test_f7_kart_ve_plakasiz_tekrar_gitmez():
                             _olc_iz(ORTA, "34ABC12", 0.45, iz, tam=_tam_kare(no), emin=False))
     gonder, _ = _iz_karari(g)
     assert [(x.tur, _no(x.kirpik), int(x.yakin[0, 0, 0])) for x in gonder] ==         [("OKUNAMADI", 4, 4)], gonder
+    # 1.4.11: tahminsiz kutulu kart da ikinci mesajda sonraki kutulu kareden.
+    g = _gecis()
+    g.arac_max = 0.9
+    okuma.plakalari_yaz(g, _kare(1), _z(1), 1,
+                        _olc_iz(ORTA, "34ABC12", 0.05, IZ_BUYUK, tam=_tam_kare(1), emin=False))
+    assert [(x.tahmin, _no(x.kirpik)) for x in _gonder_ve_isaretle(g)] == [(None, 1)]
+    g.arac_max = 0.9
+    okuma.plakalari_yaz(g, _kare(2), _z(2), 2,
+                        _olc_iz(ORTA, "34ABC12", 0.05, IZ_KUCUK, tam=_tam_kare(2), emin=False))
+    gonder, _ = _iz_karari(g)
+    assert [(x.tahmin, _no(x.kirpik)) for x in gonder] == [(None, 2)], gonder
     # Plakasız kart: aynı araç karesi ikinci kez gitmez — son kare.
     g = _gecis()
     g.arac_max, g.arac_kirpik, g.arac_yakin = 0.9, _isaretli(7), _isaretli(7)
@@ -2497,6 +2638,51 @@ def test_f7_baska_izin_karesi_karismaz():
     _gonder_ve_isaretle(a)
     gonder, _ = _iz_karari(b)
     assert [_no(x.kirpik) for x in gonder] == [1], gonder
+
+
+UZAK_PLAKA = K(600, 300, 716, 326, 0.9)     # 116 px (23.12 15:39)
+YAKIN_PLAKA = K(600, 300, 734, 330, 0.9)    # 134 px (25.12 18:59)
+
+
+def test_iz_karari_cikista_tek_uzak_plaka():
+    # 1.4.11 (22.12 10:07 76 px, 23.12 15:39 116 px): çıkışın
+    # plakası TEK görünümde ve kapıdaki aracınkinden dar okundu — park etmiş
+    # aracındır. Bilet kapatmaz: tahminsiz kart, fotoğraf çıkan aracın karesi.
+    def yaz(kutu, gorunumler):
+        g = _gecis()
+        for i in gorunumler:
+            okuma.plakalari_yaz(g, _kare(i), _z(i), i, _olc_iz(kutu, "35BA123", 0.999, IZ_BUYUK))
+        g.arac_kirpik, g.arac_max = _kare(9), 0.9
+        return g
+    g = yaz(UZAK_PLAKA, [1])
+    for ek in ({}, {"personele": True, "tek_kapi": True}):
+        gonder, satir = _iz_karari(g, cikis=True, **ek)
+        assert [(x.tur, x.plaka, x.tahmin, x.guven, x.tek_kare_emin) for x in gonder] == [
+            ("OKUNAMADI", None, None, None, False)], gonder
+        assert _no(gonder[0].kirpik) == 9, _no(gonder[0].kirpik)
+        assert any(okuma.UZAK_PLAKA_SATIRI in s for s in satir), satir
+        assert not any("35BA123" in s for s in satir), satir
+    # Çıkış değilse, plaka yakından ya da iki görünümde okunduysa eskisi gibi.
+    for g, kw in ((g, {}), (yaz(YAKIN_PLAKA, [1]), {"cikis": True}),
+                  (yaz(UZAK_PLAKA, [1, 2]), {"cikis": True})):
+        gonder, satir = _iz_karari(g, **kw)
+        assert [(x.tur, x.plaka) for x in gonder] == [("PLAKA", "35BA123")], (kw, gonder)
+        assert not any(okuma.UZAK_PLAKA_SATIRI in s for s in satir), satir
+    # Aynı plaka az önce başka yerde de okunduysa araç yürüyor (25.12 18:23,
+    # aynı gün 72 px, tek görünüm, 190 px yürüdü): bilet eskisi gibi kapanır.
+    gonder, _ = _iz_karari(yaz(UZAK_PLAKA, [1]), cikis=True, yuruyen={"35BA123"})
+    assert [(x.tur, x.plaka) for x in gonder] == [("PLAKA", "35BA123")], gonder
+    gonder, _ = _iz_karari(yaz(UZAK_PLAKA, [1]), cikis=True, yuruyen={"35HA1234"})
+    assert [x.tur for x in gonder] == ["OKUNAMADI"], gonder
+    # Çıkan aracın kendi (emin olunamayan) okuması karta tahmin olur.
+    g = yaz(UZAK_PLAKA, [1])
+    g.oylama.kutu(_z(2), 2)
+    g.oylama.tahmin("35KLM90", 0.45)
+    assert [(x.tur, x.tahmin) for x in _iz_karari(g, cikis=True)[0]] == [("OKUNAMADI", "35KLM90")]
+    # Genişliği bilinmeyen okuma eskisi gibi.
+    g = _gecis()
+    _oy(g, "35BA123", [1], enk=0.999)
+    assert [x.tur for x in _iz_karari(g, cikis=True)[0]] == ["PLAKA"]
 
 
 if __name__ == "__main__":

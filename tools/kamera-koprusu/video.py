@@ -228,6 +228,7 @@ def oynat(dosya: str, *, kuyruk_sn: float = 8.0, yaz: Callable[[str], None] | No
     kopru.sifre_kabul_edilene_kadar_bekle = lambda: None
     kopru._bekci_cik = lambda: bitti.set()
     kopru._gpu_cik = lambda: None
+    kopru.kamera_saati_baslat = lambda: None          # 1.4.11: gerçek kameraya dokunma
 
     fps_k, sure = oynatma_suresi(fps, kare_sayisi)
     if sure is not None and bas_sn > 0:

@@ -64,6 +64,59 @@ DIKIS_SN = 4.0            # kayıp iz bu süre içinde yakında yeniden görül�
 DIKIS_KAT = 1.0           # dikiş: merkez ≤ köşegen × bu (son yere ya da hızla tahmin edilen yere)
 DIKIS_TAHMIN_SN = 2.0     # görünmez aracın yeri hızıyla en çok bu kadar ileri tahmin edilir
 DIKIS_ALAN = (0.4, 2.5)
+GENC_IZ = 3               # 1.4.11: en çok bu kadar kez görülmüş iz: zayıf kutu boyunu belirlemez
+# 1.4.11 (18.12 13:26): kapıda duran araç başka bir aracın arkasında
+# kaldıysa karar, yeri açılıp DIKIS_SN geçene dek bekler (en çok bu kadar).
+ORTULU_ORAN = 0.5         # son kutusunun en az bu payı başka aracın kutusunun altında
+ORTULU_EN_COK_SN = 30.0
+# 1.4.11: kutu, duran başka bir aracın yerinin en az bu payını içine alıyorsa ve o
+# yer kutunun en az bu kadarıysa puan arkadaki aracın olabilir.
+ARKADAKI_PAY, ARKADAKI_BOY = 0.8, 0.2
+# 1.4.11 (22.12 16:11): bir saniyede en az iki kat büyüyüp kapıya uzanan (ya da
+# küçülüp duran bir aracın yerine oturan) kutu başka araçtır.
+YERI_IOU, YERI_KAT, YERI_SN = 0.6, 2.0, 1.0
+# 1.4.11 (18.12 21:17): son kutusu son 10 sn'deki ortancasından bu kadar geniş
+# olan ve onu kaplayan iz çıkmadı, şişti (gerçek çıkışlarda en çok 1,29).
+SISME_KAT, SISME_SN, SISME_KARE = 1.5, 10.0, 5
+# 1.4.11 (22.12 20:56): kapıda görülmeden "giren" iz, en az bu kadar ortak
+# karenin hepsinde bir aracın altında ve onun genişliği içindeyse yansımadır.
+YANSIMA_KARE, YANSIMA_PAY = 3, 0.9
+KAPANAN_YERINDE = 0.8     # küçük kutu bu payıyla içindeyse "o yerde" (önü kapanan, ardında görünen)
+# 1.4.11 (22.12 15:59): görüntüyü boydan boya, eninin de bu payından
+# çok kaplayan araç (kamyon). Bulucu onu ara ara görmez (en uzunu 32 sn): kapıda
+# daralmadan kaybolduysa bu kadar beklenir.
+KOCA_EN, KOCA_BOY = 0.45, 0.95
+KOCA_BEKLE_SN = 60.0
+# 1.4.11 (24.12 19:57, 25.12 10:25): kenarda, sonraki en geniş hâlinin en çok bu
+# payı kadar görünerek doğan araç resme YENİ giriyor; kenardan bu kadar karede
+# ayrıldıysa bütünüyle girdi.
+GIRIP_DOGUM_PAY = 0.5
+GIRIP_SERBEST_KARE = 2
+# 1.4.11 (25.12 12:49, 16:43 kamyonlar): son kutusu görüntünün bu payını kaplayan
+# araç (iki kamyonda 0,96 ve 0,98; giren otomobillerde en çok 0,84).
+KAPLADI_PAY = 0.9
+KAPLADI_SN = 0.8          # … son bu kadar sn'de (son karede bir parçası bulunmuş olabilir)
+# 1.4.11: kapıda beklerken izi yenilenen araç kenarda en az bu genişlikte doğar
+# (ölçülen 0,24 ve 0,30); daha darı çıkan aracın kuyruğudur.
+BEKLEYEN_EN_AZ = 0.15
+# … ve doğduğu yerde (kutusunun bu payında) o an görünmeyen bir araç yoktu:
+# park etmiş aracın önü açılırken de dar bir iz doğar.
+GIRIP_YER_PAY = 0.5
+# 1.4.11 (23.12 12:03): görüldüğü HER karede kutusunun bu payı aynı aracın kutusunun
+# içinde olan iz o aracın parçasıdır (gölge): başka yerde görülen kutu ona bağlanmaz.
+GOLGE_ORAN = 0.5
+# 1.4.11 (25.12 17:52-18:00): lamba titremesi görüntüyü kayan koyu bantlarla
+# doldurdu; bulucu boş avluda "araç" gördü, on yanlış kart açıldı. Satır
+# boydan boya eşit kararıp aydınlanması: olağan sahnelerde (beş gün, 22 klip,
+# görüntüyü kaplayan kamyonlar dahil) 10 sn'lik ortancası en çok 0,17, bantta 7,8.
+ISIK_BANT_ESIK = 1.0
+ISIK_BLOK = 8             # satır bu kadar parçaya bölünür; parçaların HEPSİ aynı yöne değişmeli
+ISIK_BANT_SN = 10.0
+ISIK_EN_AZ_OLCUM = 20
+ISIK_HATIR_SN = 60.0      # bantlar kesildikten sonra da bu kadar (o izler sürüyor olabilir)
+# 1.4.11 (25.12 18:23): emin plaka bu süre içinde bir buçuk genişlikten
+# uzak iki yerde okunduysa aracı yürüyor (park etmiş aracınki yerinde durur).
+YURUYEN_SN = 15.0
 PARK_IOU = 0.5            # duruyorken kaybolan araç bu kadar örtüşen yerde doğarsa o araçtır
 PARK_SN = 1800.0
 PARK_EN_COK = 50
@@ -75,6 +128,7 @@ TEK_KARE_ORTUSME = 0.10   # 1.4.1 tek kare: başka kutuyla kendi alanının bu p
 ISINMA_KARE = 2           # açılış / yeniden bağlanma: bu karelerde görülen araç "eski"
 GIRIS_KARE = 2            # kapının dışında art arda bu kadar kare: kapıdan çıktı
 GIRIS_TAVAN_SN = 30.0     # kapıdan çıkıp hiç durmayan araç için en geç karar
+GIRIS_PLAKASIZ_SN = 300.0 # 1.4.11: kapıda bekleyen, plakası henüz hiç görülmeyen araç
 KAPIDA_BEKLEME_SN = 60.0  # kapı alanında bu kadar duran araç: uyarı (alan yanlış çizilmiş olabilir)
 # 1.4.2 (A4): kapı alanı en çok bu kadar önce, izlenen hiçbir aracın
 # açıklamadığı biçimde kıpırdadıysa kapının dibinde DURURKEN doğan araç
@@ -231,6 +285,8 @@ def _arac_karesini_tasi(kaynak, hedef, bolum: bool = False) -> None:
     izin hareket bölümü karesi (1.4.8 N2) hedefinkinin yerine geçer — kartın
     fotoğrafı çıkan aracın kendisi.
     """
+    for ad in ("arac_kare", "moto_kare"):                          # 1.4.11
+        setattr(hedef, ad, getattr(hedef, ad, 0) + getattr(kaynak, ad, 0))
     a_max = getattr(kaynak, "arac_max", None)
     if a_max is not None and (getattr(hedef, "arac_max", None) is None or a_max > hedef.arac_max):
         hedef.arac_max = a_max
@@ -278,6 +334,44 @@ def yerel_fark(a: np.ndarray, b: np.ndarray, k, en: int, boy: int) -> float:
     return float(np.mean(cv2.absdiff(a[b1:b2, a1:a2], b[b1:b2, a1:a2])))
 
 
+class IsikBandi:
+    """
+    1.4.11: görüntüde kayan yatay bantlar var mı. Bant satırı BOYDAN BOYA
+    karartır: satırın her parçasının ortancası aynı yöne değişir (en az değişeni
+    sayılır). Araç — görüntünün yarısından büyük kamyon da — satırın bir ucunu
+    değiştirmez; karenin tümünün aydınlanması bütün satırlarda aynıdır.
+    """
+
+    def __init__(self):
+        self._onceki: np.ndarray | None = None
+        self._olculer: deque = deque()
+        self._son_bozuk = float("-inf")
+
+    def kare(self, gri: np.ndarray, mono: float) -> None:
+        g, once = gri.astype(np.int16), self._onceki
+        self._onceki = g
+        if once is None or once.shape != g.shape:
+            return
+        p = np.stack([np.median(x, axis=1)
+                      for x in np.array_split(g - once, ISIK_BLOK, axis=1)], axis=1)
+        ayni = (p > 0).all(axis=1) | (p < 0).all(axis=1)
+        satir = np.where(ayni, np.sign(p[:, 0]) * np.abs(p).min(axis=1), 0.0)
+        satir = np.convolve(satir, np.ones(3) / 3, "valid")
+        self._olculer.append((mono, float(np.ptp(satir))))
+        while self._olculer[0][0] < mono - ISIK_BANT_SN:
+            self._olculer.popleft()
+        if (len(self._olculer) >= ISIK_EN_AZ_OLCUM
+                and float(np.median([d for _, d in self._olculer])) >= ISIK_BANT_ESIK):
+            self._son_bozuk = mono
+
+    def bozuk(self, mono: float) -> bool:
+        return mono - self._son_bozuk <= ISIK_HATIR_SN
+
+    def kopma(self) -> None:
+        """Önceki görüntüyle karşılaştırılmasın (kopma / yeniden bağlanma)."""
+        self._onceki = None
+
+
 class Iz:
     """Bir aracın (ya da sahipsiz bir plakanın) izi."""
 
@@ -301,6 +395,11 @@ class Iz:
         self.kf_mono: float | None = None
         self.duruyor = False
         self.durma_bas: float | None = None
+        # 1.4.11: son durduğu an ve kutusu; kayıpken en son örtülü görüldüğü an.
+        self.durus_mono: float | None = None
+        self.durus_kutu = None
+        self.yerinde_mono: float | None = None      # durduğu yerde en son görüldüğü an
+        self.ortulu_mono: float | None = None
         self.uyarildi = False
         self.gorunum_no = 0
         self.gorunum_capa: tuple | None = None
@@ -323,11 +422,26 @@ class Iz:
         self.son_adim: tuple | None = None   # (önceki çapa, çapa, sn): son iki görülme
         self.ilk_kacirma_mono: float | None = None  # son görülmeden sonraki ilk ölçülen kare
         self.kapida_gorulmedi = False        # karar hız kuralıyla verildi (kayda yazılır)
+        self.isik_bozuk = False              # 1.4.11: olayı görüntü bantlıyken verildi
+        self.yuruyen: set[str] = set()       # 1.4.11: olayı sırasında yürüyen plakalar
+        self.yerlesik: set[str] = set()      # 1.4.11: girdiyse: o doğmadan önce orada duran plakalar
         self.kenarda_dondu = False           # 1.4.6 J: kenardan girip aynı kenardan döndü
+        # 1.4.11: çıkış kenarında doğduysa o kenar(lar); ondan ayrı görüldüğü
+        # kareler ve ilkinin saati; en geniş kutusu. Girip aynı kenardan
+        # gittiyse son kararda `girip_cikti_zaman` = girdiği an.
+        self.dogum_kenar: set = set()
+        self.icinde: set | None = None       # görüldüğü her karede içinde olduğu izler
+        self.serbest_kare = 0
+        self.serbest_mono = self.serbest_zaman = None
+        self.en_genis = kutu[2] - kutu[0]
+        self.girip_cikti_zaman = self.giris_zaman = None
+        self.sokaktan = False                # girdi derken: çıkış kenarında dar doğmuştu
         # 1.4.2 (A4): doğduğu kareden ÖNCEKİ son "açıklanmamış kapı kıpırtısı"nın anı.
         self.kapi_kipirti_once: float | None = None
         self.plaka_ofset: tuple | None = None    # araç kutusu − plaka kutusu (x1, y1, x2, y2)
         self.sentetik = False                # son kutu plakadan kuruldu (gövde görünmedi)
+        self.guclu_kutu = kutu               # 1.4.11: doğum eşiğini geçen son kutusu
+        self.yansima = False                 # 1.4.11: bir aracın ıslak zemindeki yansıması
         self.plaka_yazildi = False           # bu izin oylamasına plaka yazıldı
         self.devraldi = False                # bir plaka izinin yerini aldı
         # 1.4.8 N1: doğduğu karede plakasını devralabileceği izler; devraldıysa
@@ -343,6 +457,8 @@ class Iz:
         # 1.4.2 (A3): doğduğunda yanında (bir araç köşegeni, TAHMIN_SN içinde
         # görülmüş) başka bir araç izi vardı — kenardan çıkan aracın kuyruğu olabilir.
         self.dogumda_komsu = False
+        self.dogumda_ortulu = False          # 1.4.11: başka bir aracın kapladığı yerde doğdu
+        self.birlikte_dogdu = False          # 1.4.11: o karede başka araç da doğdu
         # 1.4.5 A: kutu geçmişi (an, kutu) — ilk GECMIS_ILK ve son GECMIS_SON
         # (Gecitci "aynı geçiş mi" bakar: aynı karelerde iç içe mi, baş / kuyruk mu).
         self.kutular_ilk: list = []
@@ -448,6 +564,8 @@ class Takipci:
         self.son_gri: np.ndarray | None = None    # son ÖLÇÜLEN karenin grisi
         self._son_olcum_mono: float | None = None  # son ölçülen karenin anı
         self._onceki_gri: np.ndarray | None = None  # bu kareden bir önceki ölçülenin grisi
+        self.isik = IsikBandi()                     # 1.4.11
+        self._plaka_yeri: deque = deque()           # 1.4.11: emin okumalar (an, metin, x, y, genişlik)
         self._tetik_gri: np.ndarray | None = None   # 1.4.3: son ölçülenin tetik (maskeli) grisi
         if self.kapi is None:
             self._kapi_kutu = None
@@ -492,7 +610,7 @@ class Takipci:
 
     def _kenara_gidiyor(self, iz: Iz) -> bool:
         """Kayıptan önce resmin kenarına değiyordu ya da en yakın kenara gidiyordu."""
-        if any(iz.kenar_son):
+        if any(iz.kenar_son) or self._koca(iz.kutu):          # koca: 1.4.11
             return True
         x, y = self._capa(iz.kutu)
         uzak = {(-1, 0): x, (1, 0): self.en - x, (0, -1): y, (0, 1): self.boy - y}
@@ -532,6 +650,8 @@ class Takipci:
         if (z.koken != "yard" or z.kapidan_dogdu or z.giris_karari or z.devraldi
                 or z.son_adim is None or not z.onceki_bosluk):
             return False
+        if z.dogumda_ortulu:
+            return False                    # 1.4.11: gelmedi, önü açıldı
         if not z.dogum_alanda:
             # 1.4.3 (PARK_GORUNUR): alan dışında doğan araç (gece farını yakan
             # park aracı) kapıdan geldi sayılmaz.
@@ -658,7 +778,7 @@ class Takipci:
                 continue
             t = tahmin[id(z)]
             for j, a in enumerate(adaylar):
-                if j in kullanilan:
+                if j in kullanilan or self._sinifi_ayri(z, a):
                     continue
                 d = math.dist(_merkez(t), _merkez(a))
                 r = _alan(a) / max(_alan(t), 1e-9)
@@ -674,6 +794,11 @@ class Takipci:
         kalan = [a for j, a in enumerate(adaylar) if j not in kullanilan]
         return eslesen, kalan
 
+    @staticmethod
+    def _yeri_ortulu(z: Iz, mono: float) -> bool:
+        """1.4.11: kapıda duran araç örtüldü, yeri az önceye dek kapalıydı."""
+        return z.ortulu_mono is not None and mono - max(z.son_mono, z.ortulu_mono) < DIKIS_SN
+
     def _byte_turlari(self, o: Olcum, canli: list, adaylar: list, tahmin: dict,
                       eslesen: list, kullanilan_iz: set, kullanilan: set) -> None:
         """
@@ -687,6 +812,8 @@ class Takipci:
         gibi). Birinci turda maliyet puanla harmanlanır (ByteTrack fuse_score).
         """
         def ortusme(z: Iz, a) -> float:
+            if self._yeri_baskasinin(z, a, o.mono):                     # 1.4.11
+                return 0.0
             kutular = [tahmin[id(z)]]
             if not z.duruyor:
                 kutular.append(z.kutu)
@@ -712,8 +839,67 @@ class Takipci:
                 kullanilan_iz.add(id(izler[r]))
                 kullanilan.add(js[c])
 
+    def _koca(self, k) -> bool:
+        """1.4.11: görüntüyü boydan boya kaplayan kamyon."""
+        return k[2] - k[0] >= KOCA_EN * self.en and k[3] - k[1] >= KOCA_BOY * self.boy
+
+    def _koca_bekliyor(self, z: Iz, mono: float) -> bool:
+        """
+        1.4.11 (22.12 15:59): içeriden gelip kapıda duran kamyon
+        görüntüyü kaplarken kayboldu. Çıkan araç kenarda daralır; bu, bulucunun
+        göremediği araçtır: KOCA_BEKLE_SN'ye dek çıktı denmez. Kapladığı yerde
+        başka bir araç göründüyse gitmiştir (önünden geçen kişi / el arabası sayılmaz).
+        """
+        return (self.kaynak == "arac" and z.disarida_bulundu and not z.cikis_karari
+                and mono - z.son_mono < KOCA_BEKLE_SN and self._koca(z.kutu)
+                and self._kapida(self._capa(z.kutu))
+                and not any(y is not z and y.son_mono > z.son_mono and y.gorulme >= 2
+                            and getattr(y.kutu, "sinif", -1) != arac.MOTOSIKLET
+                            and _kesisim(y.kutu, z.kutu) >= KAPANAN_YERINDE * _alan(y.kutu)
+                            for y in self.izler))
+
+    @staticmethod
+    def _sinifi_ayri(z: Iz, a) -> bool:
+        """
+        1.4.11 (25.12 17:39): biri motosiklet (el arabası, bisikletli), öteki
+        araç — örtüşmüyorlarsa iz birinden ötekine geçmez. Sınıf bilinmiyorsa hayır.
+        """
+        s = getattr(z.gecis, "arac_sinif", None)
+        t = getattr(a, "sinif", -1)
+        return (s is not None and s >= 0 and t >= 0
+                and (s == arac.MOTOSIKLET) != (t == arac.MOTOSIKLET))
+
+    def _yeri_baskasinin(self, z: Iz, a, mono: float) -> bool:
+        """
+        1.4.11 (22.12 16:11): kamyon kapıda park aracının önüne girip
+        çıktı; bulucu bir karede birini, sonrakinde ötekini gördü, izler yer
+        değiştirdi: park aracı "girdi". Bir saniyede olamaz: kapıya uzanan
+        büyük kutu, yerini kapladığı duran aracın kutusu olmaz; o da ötekinin.
+        """
+        if self.kaynak != "arac" or self.kapi is None or mono - z.son_mono > YERI_SN:
+            return False
+        buyuk, kucuk = (z.kutu, a) if _alan(z.kutu) > _alan(a) else (a, z.kutu)
+        if (_alan(buyuk) < YERI_KAT * _alan(kucuk)
+                or _kesisim(buyuk, kucuk) < KAPANAN_YERINDE * _alan(kucuk)
+                or not self._kapida(self._capa(buyuk)) or self._kapida(self._capa(kucuk))):
+            return False
+        yerler = [z.durus_kutu] if kucuk is z.kutu else (
+            [y.durus_kutu for y in self.izler if y is not z] + [p[0] for p in self.park])
+        return any(y is not None and arac.ortusme(y, kucuk) >= YERI_IOU for y in yerler)
+
     def _dogur(self, o: Olcum, a, bu_karede: set) -> Iz | None:
         """Eşleşmeyen kutu: dikiş, park belleği, ya da yeni iz."""
+        for z in self.izler:                                            # 1.4.11
+            if (id(z) not in bu_karede and self._koca_bekliyor(z, o.mono)
+                    and arac.ortusme(z.kutu, a) >= PARK_IOU):
+                z.durum = "izleniyor"
+                return z
+        # 1.4.11: kapıda dururken örtülen aracın önü açıldı, araç YERİNDE.
+        for z in self.izler:
+            if (id(z) not in bu_karede and self._yeri_ortulu(z, o.mono)
+                    and arac.ortusme(z.durus_kutu, a) >= PARK_IOU):
+                z.durum, z.yerinde_mono = "izleniyor", o.mono
+                return z
         # Dikiş: bu karede eşleşmemiş bir iz yakında yeniden görüldü. Üç durum:
         #   · kayıp iz (önünden biri geçti),
         #   · henüz kayıp sayılmamış iz (1 sn'lik örtülmede araç kapıya varmış
@@ -726,8 +912,11 @@ class Takipci:
             gorunmez = z.durum in ("izleniyor", "kayip")
             if not gorunmez or id(z) in bu_karede or o.mono - z.son_mono >= DIKIS_SN:
                 continue
-            if self._kapidan_cikti_mi(z, o.mono):
+            if self._kapidan_cikti_mi(z, o.mono) or z.icinde:
                 continue
+            if (self._sinifi_ayri(z, a) or self._yeri_baskasinin(z, a, o.mono)
+                    or (self._koca(z.kutu) and _kesisim(z.kutu, a) <= 0)):
+                continue                                                # 1.4.11
             # Görünmezken ilerlemiş olabilir: son yeri ya da HIZIYLA tahmin
             # edilen yeri (en çok DIKIS_TAHMIN_SN) — yavaş dizüstünde (az kare)
             # araç son görüldüğü yerden bir araç boyundan fazla ilerleyebilir.
@@ -737,12 +926,15 @@ class Takipci:
                 # park etmiş aracın plakası "çıktı" diye gider, biletini kapatırdı.
                 continue
             gecen = 0.0 if z.duruyor else min(o.mono - z.son_mono, DIKIS_TAHMIN_SN)
-            mx, my = _merkez(z.kutu)
-            tahmin = (mx + z.hiz[0] * gecen, my + z.hiz[1] * gecen)
-            d = min(math.dist((mx, my), _merkez(a)), math.dist(tahmin, _merkez(a)))
-            r = _alan(a) / max(_alan(z.kutu), 1e-9)
-            if d <= DIKIS_KAT * _kosegen(z.kutu) and DIKIS_ALAN[0] <= r <= DIKIS_ALAN[1]:
-                if en_d is None or d < en_d:
+            # 1.4.11 (25.12 18:10): son kutusu zayıf bir parçaysa (0.13)
+            # yeni doğmuş izin boyu ve yeri son sağlam kutusundan da okunur.
+            for k in (z.kutu, z.guclu_kutu if z.gorulme <= GENC_IZ else z.kutu):
+                mx, my = _merkez(k)
+                tahmin = (mx + z.hiz[0] * gecen, my + z.hiz[1] * gecen)
+                d = min(math.dist((mx, my), _merkez(a)), math.dist(tahmin, _merkez(a)))
+                r = _alan(a) / max(_alan(k), 1e-9)
+                if (d <= DIKIS_KAT * _kosegen(k) and DIKIS_ALAN[0] <= r <= DIKIS_ALAN[1]
+                        and (en_d is None or d < en_d)):
                     en_iyi, en_d = z, d
         if en_iyi is not None:
             en_iyi.durum = "izleniyor"
@@ -786,6 +978,11 @@ class Takipci:
             gecis.oylama.birlesik = False
         z = Iz(self._no, self.kaynak, a, o, gecis, koken, self._kapida(capa))
         z.alanda = z.dogum_alanda = self._alanda(capa)
+        if koken != "eski":
+            if not any(_kesisim(k, a) >= GIRIP_YER_PAY * _alan(a) for k in
+                       [y.kutu for y in self.izler if id(y) not in bu_karede]
+                       + [p[0] for p in self.park]):
+                z.dogum_kenar = self._kenarlar(a) & self.cikis_kenari      # 1.4.11
         if self.kaynak == "arac":
             z.devir_adaylari = self._devir_adaylari(a, o.mono)     # 1.4.8 N1
             if self._kapida(capa):
@@ -804,6 +1001,8 @@ class Takipci:
             and not any(b is not a and _kesisim(a, b) > TEK_KARE_ORTUSME * _alan(a)
                         for b in o.araclar))
         z.dogumda_komsu = self._komsu_var(a, o.mono)
+        z.dogumda_ortulu = any(y.durum == "izleniyor"                       # 1.4.11
+                               and _kesisim(y.kutu, a) >= ORTULU_ORAN * _alan(a) for y in self.izler)
         self.izler.append(z)
         return z
 
@@ -827,6 +1026,12 @@ class Takipci:
 
     def guncelle(self, o: Olcum) -> list[Olay]:
         """Bir ölçülen kare. Araç sonucu yoksa (None) hiçbir iz ilerlemez."""
+        self.isik.kare(o.gri, o.mono)
+        for k, s in o.plakalar or ():                                  # 1.4.11
+            if s is not None and len(s) == 2 and s[1] is not None:
+                self._plaka_yeri.append((o.mono, s[1][0], *_merkez(k), k[2] - k[0]))
+        while self._plaka_yeri and self._plaka_yeri[0][0] < o.mono - 2 * YURUYEN_SN:
+            self._plaka_yeri.popleft()
         if o.araclar is None:
             return []
         # 1.4.2 (A4): kapı alanı bir önceki ölçülen kareye göre kıpırdadı mı
@@ -859,8 +1064,12 @@ class Takipci:
                     z.ilk_kacirma_mono = o.mono
                 if z.kacirma >= KAYIP_KARE and o.mono - z.son_mono >= KAYIP_SN:
                     z.durum = "kayip"
+        yeniler = [z for z, _ in guncellenen if z.taze and z.gorulme == 0]
+        for z in yeniler:
+            z.birlikte_dogdu = len(yeniler) > 1                        # 1.4.11
         for z, a in guncellenen:
             self._ilerle(z, a, o, olaylar)
+        self._golgeler(guncellenen)
         if self._isinma > 0:
             self._isinma -= 1
         if o.plakalar is not None:
@@ -868,7 +1077,60 @@ class Takipci:
         if kapi_kipirdadi and not self._kapida_iz_var():
             self._kapi_kipirti_mono = o.mono          # 1.4.2 (A4): kimse açıklamıyor
         self._son_olcum_mono = o.mono
-        return _sayildi(_alandakiler(self._plaka_devirleri(olaylar)))
+        return self._isaretle(_sayildi(_alandakiler(self._plaka_devirleri(olaylar))), o.mono)
+
+    def yerlesik_plakalar(self, z: Iz) -> set[str]:
+        """
+        1.4.11 (22.12 16:11): iz doğmadan ÖNCE okunan, o gün bugün
+        yerinden (bir plaka genişliği) kıpırdamayan emin plakalar — orada duran
+        aracındır, kapıdan girenin değil.
+        """
+        once: dict[str, tuple] = {}
+        gezen: set[str] = set()
+        for an, m, x, y, w in self._plaka_yeri:
+            if an < z.dogum_mono:
+                once[m] = (x, y, w)
+            elif m in once and math.dist((x, y), once[m][:2]) > max(w, once[m][2]):
+                gezen.add(m)
+        return set(once) - gezen
+
+    def yuruyen_plakalar(self, mono: float) -> set[str]:
+        """1.4.11: son YURUYEN_SN içinde yeri değişen emin plakalar (hangi izde olursa olsun)."""
+        yer: dict[str, list] = {}
+        for an, m, x, y, w in self._plaka_yeri:
+            if mono - YURUYEN_SN <= an <= mono:
+                yer.setdefault(m, []).append((x, y, w))
+        return {m for m, p in yer.items()
+                if plaka.yayilim(p) >= max(plaka.SABIT_IZ_PX,
+                                           plaka.SABIT_IZ_KAT * max(a[2] for a in p))}
+
+    def _isaretle(self, olaylar: list[Olay], mono: float) -> list[Olay]:
+        """
+        1.4.11: olayın izine köprünün kararı için iki not — görüntü bantlı mı
+        (okuma: plaka şartı), iz son görüldüğünde hangi plakalar yürüyordu.
+        """
+        for o in olaylar:
+            o.iz.isik_bozuk = self.isik.bozuk(mono)
+            o.iz.yuruyen = self.yuruyen_plakalar(o.iz.son_mono)
+            o.iz.yerlesik = self.yerlesik_plakalar(o.iz) if o.tur == "GIRDI" else set()
+        return olaylar
+
+    def _golgeler(self, guncellenen: list) -> None:
+        """
+        1.4.11 (23.12 12:03): her izin, bu karede de içinde olduğu daha
+        büyük araçlar (`Iz.icinde`). Ev sahibi bu karede görülmediyse bilinmez,
+        kalır; dışında bir kez görülen iz gölge değildir.
+        """
+        if self.kaynak != "arac":
+            return
+        gorulen = {id(z) for z, _ in guncellenen}
+        for z, a in guncellenen:
+            if z.icinde is not None and not z.icinde:
+                continue
+            ev = {id(y) for y, b in guncellenen if y is not z and _alan(b) > _alan(a)
+                  and _kesisim(a, b) >= GOLGE_ORAN * _alan(a)}
+            z.icinde = ev if z.icinde is None else {h for h in z.icinde
+                                                    if h in ev or h not in gorulen}
 
     def _kapida_iz_var(self) -> bool:
         """1.4.2 (A4): kapı alanında yaşayan bir araç ya da plaka izi var mı."""
@@ -894,6 +1156,8 @@ class Takipci:
         z.ilk_kacirma_mono = None
         z.sentetik = sentetik
         z.kutu = a
+        if sentetik or a[4] >= self.dogum_esik:
+            z.guclu_kutu = a
         z.kacirma = 0
         z.son_mono, z.son_zaman = o.mono, o.zaman
         z.gecmis.append((o.mono, a, o.gri))
@@ -915,10 +1179,32 @@ class Takipci:
         # inceleme, 2026-11-09).
         if z.duruyor:
             z.plaka_kilit = True
-        elif not sentetik:
+            z.durus_mono, z.durus_kutu = o.mono, a          # 1.4.11
+            z.yerinde_mono = o.mono
+        elif z.durus_kutu is not None and arac.ortusme(z.durus_kutu, a) >= PARK_IOU:
+            if o.mono - z.yerinde_mono <= DIKIS_SN:
+                z.yerinde_mono = o.mono                     # gidip geri gelen araç yerinde değildir
+        else:
+            z.ortulu_mono = None                            # yerinden kalktı
+        if not z.duruyor and not sentetik:
             z.plaka_kilit = False
         z.kenar_son.append(self._kenarda(a))
+        z.en_genis = max(z.en_genis, a[2] - a[0])       # 1.4.11
+        if z.dogum_kenar and not self._kenarlar(a) & z.dogum_kenar:
+            z.serbest_kare += 1
+            if z.serbest_kare == 1:
+                z.serbest_mono, z.serbest_zaman = o.mono, o.zaman
+            if self.kapi is not None and z.koken == "yard" and self._yeni_girdi_mi(z):
+                # 1.4.11 (24.12 10:13): sokaktan, kapı çizgisinin
+                # üstünden girdi — kapıda doğmuş gibi (kayıtta "kapıda görülmedi").
+                # Saati kenarda belirdiği an: kenara bitişik yere park eden
+                # araç kenardan ancak çıkarken ayrılır (18.12 16:43).
+                z.koken, z.kapidan_dogdu, z.kapida_gorulmedi = "kapi", True, True
+                z.disarida_bulundu, z.giris_zaman = False, z.dogum_zaman
         z.kutu_ekle(o.mono, a)                  # 1.4.5 A: Gecitci'nin kutu geçmişi
+        if z.kapida_gorulmedi and not z.giris_karari:                   # 1.4.11
+            bakildi = self._yansima_mi(z)       # üstündeki aracın izi önce bitebilir
+            z.yansima = z.yansima if bakildi is None else bakildi
         if self.byte_esles and not sentetik:    # 1.4.5 C: yalnızca gövdenin kutusu
             if z.kf is None or o.mono - z.kf_mono > TAHMIN_SN:
                 z.kf = esles.Kalman(a)          # yeni iz ya da uzun aradan sonra
@@ -938,12 +1224,15 @@ class Takipci:
         g = z.gecis
         g.son_kirpik = o.kirpik
         if (self.kaynak == "arac" and not sentetik
-                and (getattr(g, "arac_max", None) is None or a.skor > g.arac_max)):
+                and (getattr(g, "arac_max", None) is None or a.skor > g.arac_max)
+                and not self._arkadakini_gosteriyor(z, a)):
             g.arac_max = a.skor
             g.arac_sinif = a.sinif               # 1.4.3: motosiklet eşiği ve kayıt satırı
             g.arac_kirpik = o.kirpik
             g.arac_yakin = arac_yakini(o.tam, a, o.kirpik)       # 1.4.8 F6
         if self.kaynak == "arac" and not sentetik:
+            g.arac_kare = getattr(g, "arac_kare", 0) + 1                        # 1.4.11
+            g.moto_kare = getattr(g, "moto_kare", 0) + (getattr(a, "sinif", -1) == arac.MOTOSIKLET)
             # 1.4.8 N2 (29.11 21:16): bu hareket bölümünün en iyi karesi —
             # plakasız kartın fotoğrafı (uzun yaşayan izde ömrün en iyisi
             # oradan önce geçmiş başka bir araç olabiliyor).
@@ -970,6 +1259,17 @@ class Takipci:
                 # 1.4.2 (A4): kapıdan görülmeden geçip hemen dibinde durdu.
                 self._kapidan_gorulmeden_geldi(z, a, capa)
             self._kapi_kurali(z, a, capa, o, olaylar)
+
+    def _arkadakini_gosteriyor(self, z: Iz, a) -> bool:
+        """
+        1.4.11 (18.12 13:24, 22.12 17:15: bira kasası taşıyanlar "otomobil
+        0.81"): kutu, duran başka bir aracın yerini de içine alıyor — puanı ve
+        yakın planı arkadaki aracın olabilir, geçenin kanıtı sayılmaz. Gerçek
+        araçların hepsi başka karelerinde de ≥ 0.84 puan alıyor (60 klip).
+        """
+        yerler = [y.durus_kutu for y in self.izler if y is not z and y.durus_kutu is not None]
+        return any(_kesisim(k, a) >= ARKADAKI_PAY * _alan(k) and _alan(k) >= ARKADAKI_BOY * _alan(a)
+                   for k in yerler + [p[0] for p in self.park])
 
     def _bolum_bitti(self, z: Iz, capa) -> None:
         if z.bolum_hareketli:
@@ -1076,9 +1376,14 @@ class Takipci:
             z.disarida_bulundu = True
             if (z.kapidan_dogdu and z.koken in ("kapi", "eski") and not z.giris_karari
                     and z.gecti_mono is None):
-                z.gecti_mono, z.gecti_zaman = o.mono, o.zaman
-        if ic and z.gecti_mono is not None and not z.giris_karari:
-            # Kapıdan çıkıp geri döndü (U dönüşü): geçiş iptal.
+                z.gecti_mono, z.gecti_zaman = o.mono, z.giris_zaman or o.zaman
+        if (ic and z.gecti_mono is not None and not z.giris_karari
+                and (mesafe >= payi or self._kenarlar(a) & self._kenarlar(self._kapi_kutu))):
+            # Kapıdan çıkıp geri döndü (U dönüşü): geçiş iptal. 1.4.11 (23.12
+            # 20:27 polis aracı): çıkıştaki pay geri dönüşte de aranır — tam
+            # çizgide duran aracın kutusu birkaç piksel oynar, dönmüş değildir.
+            # Kapının değdiği resim kenarında pay aranmaz: orada çapa kapının
+            # kenarına hep yakındır.
             z.gecti_mono, z.gecti_zaman = None, None
             z.geri_dondu = True
         z.kapida = ic
@@ -1103,8 +1408,31 @@ class Takipci:
         else:
             z.durma_bas = None
 
+    def _yansima_mi(self, z: Iz) -> bool | None:
+        """
+        1.4.11 (22.12 20:56): giren aracın stop lambası ıslak zeminde
+        yansıdı, bulucu ona "otomobil 0.76" dedi. Yansıma her karede bir aracın
+        altında ve onun genişliği içindedir; arkadan gelen gerçek araç kameraya
+        yakın, yani daha geniştir. None: yeterince birlikte görüldüğü araç yok.
+        """
+        kutular, bakildi = dict(z.kutu_gecmisi()), None
+        for y in self.izler:
+            if y is z or self.kaynak != "arac":
+                continue
+            cift = [(kutular[m], k) for m, k in y.kutu_gecmisi() if m in kutular]
+            if len(cift) >= YANSIMA_KARE:
+                if all(a[1] >= k[3]
+                       and min(a[2], k[2]) - max(a[0], k[0]) >= YANSIMA_PAY * (a[2] - a[0])
+                       for a, k in cift):
+                    return True
+                bakildi = False
+        return bakildi
+
     def _giris(self, z: Iz, olaylar: list[Olay]) -> None:
         z.giris_karari = True
+        if z.yansima:
+            return                                                      # 1.4.11
+        z.sokaktan = self._yeni_girdi_mi(z)                             # 1.4.11
         tur = "ESKI_GIRDI" if z.koken == "eski" else "GIRDI"
         olaylar.append(Olay(tur, z, z.gecti_zaman))
 
@@ -1234,6 +1562,18 @@ class Takipci:
             if (z.durum == "izleniyor" and z.gecti_mono is not None and not z.giris_karari
                     and mono - z.gecti_mono >= GIRIS_TAVAN_SN):
                 self._giris(z, olaylar)
+            if (z.durum == "izleniyor" and z.kapidan_dogdu and not z.giris_karari
+                    and self._yeni_girdi_mi(z) and mono - z.serbest_mono
+                    >= (GIRIS_TAVAN_SN if z.plaka_yazildi else GIRIS_PLAKASIZ_SN)):
+                # 1.4.11 (25.12 15:10, 23.12 20:27 polis aracı): sokaktan
+                # girdi, kapı alanında bekliyor (ya da döndü ama gitmedi). Plakası
+                # hiç görülmediyse acele yok: yürüyünce okunur (24.12 12:34).
+                z.gecti_mono, z.gecti_zaman = z.serbest_mono, z.serbest_zaman
+                z.disarida_bulundu = True                # çıkarsa ÇIKTI
+                self._giris(z, olaylar)
+            if z.durum == "kayip" and (self._ortulu_bekliyor(z, mono)
+                                       or self._koca_bekliyor(z, mono)):
+                continue                                    # 1.4.11
             if (z.durum == "kayip" and mono - z.son_mono >= DIKIS_SN
                     and not self._kuyrugu_bekliyor(z)):
                 z.durum = "bitti"
@@ -1247,7 +1587,25 @@ class Takipci:
         olaylar = self._plaka_devirleri(olaylar)       # 1.4.8 N1 / N3 (plaka izcisinde etkisiz)
         if self._plakaci is not None:
             olaylar += self._plakaci.zaman_gecti(mono)
-        return _sayildi(_alandakiler(olaylar))
+        return self._isaretle(_sayildi(_alandakiler(olaylar)), mono)
+
+    def _ortulu_bekliyor(self, z: Iz, mono: float) -> bool:
+        """
+        1.4.11 (18.12 13:26): kapıda az önce DURAN araç başka bir
+        aracın arkasında kaldı. Görünmemesi çıktığı anlamına gelmez: yeri
+        açılıp DIKIS_SN geçene dek karar verilmez. Yerinde görünürse aynı iz
+        sürer (_dogur), görünmezse _son_karar olağan kararını verir. Kapıda
+        durmadan çıkan araç beklemez. "Duruyor"a bakılmaz: önünden geçen yaya
+        ya da yaklaşan aracın farı (23.12 20:35) piksellerini değiştirir.
+        """
+        if (z.yerinde_mono is None or z.son_mono - z.yerinde_mono > DIKIS_SN
+                or not self._kapida(self._capa(z.durus_kutu))
+                or z.duruyor or mono - z.son_mono > ORTULU_EN_COK_SN):
+            return False
+        if any(y is not z and y.durum == "izleniyor"
+               and _kesisim(y.kutu, z.kutu) >= ORTULU_ORAN * _alan(z.kutu) for y in self.izler):
+            z.ortulu_mono = mono
+        return z.ortulu_mono is not None and mono - z.ortulu_mono < DIKIS_SN
 
     def _kuyrugu_bekliyor(self, d: Iz) -> bool:
         """
@@ -1302,7 +1660,18 @@ class Takipci:
             olaylar.append(Olay("TEK_KARE", z, z.son_zaman))
             return
         ic = self._kapida(capa)
-        if z.gecti_mono is not None and not z.giris_karari and not ic:
+        if ic and self._kapida_kayboldu_mu(z) and self._kaplayip_girdi_mi(z):   # 1.4.11
+            z.gecti_mono, z.gecti_zaman = z.son_mono, z.son_zaman
+            self._giris(z, olaylar)
+            return
+        if (self.kaynak == "arac" and z.kapidan_dogdu and not z.giris_karari and not z.duruyor
+                and not z.devraldi and self._girip_cikti_mi(z)):
+            z.girip_cikti_zaman = z.dogum_zaman                 # 1.4.11
+            z.kenarda_dondu = True
+            dondu = z.geri_dondu or z.gecti_mono is not None
+            olaylar.append(Olay("GERI_DONDU" if dondu else "KAPIDA_KAYBOLDU", z, z.son_zaman))
+            return
+        if z.gecti_mono is not None and not z.giris_karari:
             self._giris(z, olaylar)
             return
         if not ic and self._kapidan_cikip_kayboldu_mu(z):
@@ -1314,12 +1683,19 @@ class Takipci:
             if z.geri_dondu:
                 olaylar.append(Olay("GERI_DONDU", z, z.son_zaman))
             elif self._kapida_kayboldu_mu(z):
+                if self._ortadan_kenara_gitti_mi(z):                            # 1.4.11
+                    z.cikis_karari = True
+                    olaylar.append(Olay("CIKTI", z, z.son_zaman))
+                    return
                 z.kenarda_dondu = self._kenarda_dondu_mu(z)
                 olaylar.append(Olay("KAPIDA_KAYBOLDU", z, z.son_zaman))
             return
+        if z.disarida_bulundu and not (z.duruyor or z.cikis_karari or u_donusu) and self._sisti_mi(z):
+            self._parka(z)
+            return
         if (ic and not z.duruyor and z.disarida_bulundu and not z.cikis_karari
                 and self._kenara_gidiyor(z)):
-            z.cikis_karari = True
+            z.cikis_karari, z.kapida_gorulmedi = True, False     # 1.4.11: işaret girişten kalmasın
             olaylar.append(Olay("CIKTI", z, z.son_zaman))
             return
         # 1.4.1: otoparkta son görüldü ama kapıya doğru hızla gidiyordu ve bir
@@ -1337,12 +1713,44 @@ class Takipci:
             z.kenarda_dondu = self._kenarda_dondu_mu(z)
             olaylar.append(Olay("KAPIDA_KAYBOLDU", z, z.son_zaman))
             return
-        if z.duruyor:
+        if self._onu_kapandi_mi(z):
+            z.kutu = z.durus_kutu                                       # 1.4.11
+            self._parka(z)
+        elif z.duruyor:
             self._parka(z)
         elif not ic and z.bolum_hareketli and not u_donusu:
             # 1.4.9 B: çıkış kenarında hareket hâlinde kayboldu — olası çıkış.
             tur = "KENARDAN_CIKTI" if self._kenardan_cikti_mi(z) else "ICERIDE"
             olaylar.append(Olay(tur, z, z.son_zaman))
+
+    def _sisti_mi(self, z: Iz) -> bool:
+        """
+        1.4.11 (18.12 21:17 minibüs): araç yerindeydi, son karede bulucu onu
+        arkasındaki araçla tek kutu yaptı (altı kapı alanına indi) ve iz
+        kayboldu. Kenardan çıkan aracın kutusu daralır. Gitmedi: park belleğine
+        şişmeden önceki yeriyle girer.
+        """
+        once = [k for m, k in z.kutu_gecmisi() if 0 < z.son_mono - m <= SISME_SN]
+        if self.kaynak != "arac" or len(once) < SISME_KARE:
+            return False
+        yer = tuple(float(np.median([k[i] for k in once])) for i in range(4))
+        if (z.kutu[2] - z.kutu[0] < SISME_KAT * (yer[2] - yer[0])
+                or _kesisim(z.kutu, yer) < KAPANAN_YERINDE * _alan(yer)):
+            return False
+        z.kutu = yer + tuple(z.kutu[4:])
+        return True
+
+    def _onu_kapandi_mi(self, z: Iz) -> bool:
+        """
+        1.4.11 (22.12 15:58 ve 18:44): park etmiş aracın durduğu yeri
+        şimdi başka bir araç kaplıyor ve aracın son kutusu o yerin içindeydi:
+        gitmedi, önü kapandı. Park belleğine durduğu kutuyla girer.
+        """
+        return (z.durus_kutu is not None and not self._kapida(self._capa(z.durus_kutu))
+                and _kesisim(z.kutu, z.durus_kutu) >= KAPANAN_YERINDE * _alan(z.kutu)
+                and any(y is not z and y.durum == "izleniyor"
+                        and _kesisim(y.kutu, z.durus_kutu) >= ORTULU_ORAN * _alan(z.durus_kutu)
+                        for y in self.izler))
 
     def _kapidan_gorulmeden_geldi(self, z: Iz, a, capa) -> None:
         """
@@ -1361,7 +1769,8 @@ class Takipci:
         geldi (sahada 11.11 19:08 — bulucu onu kapıdan geçerken görmedi,
         hemen dibinde dururken buldu). Hepsi gerekir:
           · yeni doğmuş araç izi (park belleği / dikiş / plaka devri değil),
-            otoparkta, yanında başka iz yok, doğduğu karede pikselleri değişmiş;
+            otoparkta, yanında başka iz yok, doğduğu karede pikselleri değişmiş
+            ve başka araç doğmamış (1.4.11: birden beliren park araçları);
           · duruyor (ilk adımı paydan küçük — yürüyen _kapidan_geldi_mi'nin);
           · doğduğu yer kapının DIŞINDA ama bir araç köşegeni içinde;
           · doğmadan en çok KAPI_GECIS_SN önce kapı alanı, orada izlenen hiçbir
@@ -1371,7 +1780,8 @@ class Takipci:
         (B5) sunucu GIRDI ipucunu görür ve eski bileti kapatmaz (056).
         """
         if (self.kaynak != "arac" or z.koken != "yard" or not z.taze or z.kapidan_dogdu
-                or z.giris_karari or z.devraldi or z.dogumda_komsu or not z.dogum_hareketli
+                or z.giris_karari or z.devraldi or z.dogumda_komsu or z.birlikte_dogdu
+                or not z.dogum_hareketli
                 or z.son_adim is None or z.kapi_kipirti_once is None):
             return False
         if not z.dogum_alanda:
@@ -1420,13 +1830,57 @@ class Takipci:
         """
         if not self.cikis_kenari or not any(z.kenar_son):
             return False
-        cikis = self._kenarlar(z.kutu) & self.cikis_kenari
+        # 1.4.11 (18.12 12:00): kenara sağlam kutuyla da değmiş olmalı — önü
+        # kapanan park aracının izi kenardaki zayıf bir parçaya atlamıştı (0.11).
+        cikis = self._kenarlar(z.kutu) & self._kenarlar(z.guclu_kutu) & self.cikis_kenari
         if not cikis:
             return False
         ilk = z.kutular_ilk[0][1] if z.kutular_ilk else z.dogum_kutu
         gecip_gitti = (z.dogum_hareketli and z.hareket_bitti_mono is None
                        and bool(self._kenarlar(ilk) & cikis))
         return not gecip_gitti
+
+    def _girip_cikti_mi(self, z: Iz) -> bool:
+        """
+        1.4.11 (24.12 19:57 5 sn, 25.12 10:25 22 sn içeride):
+        araç sokaktan bütünüyle girip aynı kenardan gitti. Üçü birden gerekir:
+        çıkış kenarında DAR doğdu (kapıda beklerken izi yenilenen, içeriden
+        gelen araç orada büyük doğar), o kenardan ayrıldı (yalnız önünü sokan
+        kamyon ayrılmaz) ve yine o kenarda kayboldu.
+        """
+        return self._yeni_girdi_mi(z) and bool(self._kenarlar(z.kutu) & z.dogum_kenar)
+
+    def _kaplayip_girdi_mi(self, z: Iz) -> bool:
+        """
+        1.4.11 (25.12 12:49, 16:43 Tuborg): çıkış kenarında dar doğan
+        kamyon görüntünün tümünü kaplarken kayboldu — önü sağ uca varmıştı,
+        kameranın önünden geçip içeri girdi. Kutusunun alt ortası bu boyda hep
+        kapıdadır, çizgi kuralı onu göremez. Geri çıkanın son kutusu dardır.
+        """
+        return (bool(z.dogum_kenar) and not z.duruyor
+                and z.dogum_kutu[2] - z.dogum_kutu[0] <= GIRIP_DOGUM_PAY * z.en_genis
+                and any(k[2] - k[0] >= KAPLADI_PAY * self.en for m, k in z.kutu_gecmisi()
+                        if z.son_mono - m <= KAPLADI_SN))
+
+    def _ortadan_kenara_gitti_mi(self, z: Iz) -> bool:
+        """
+        1.4.11: çıkış kenarında daralarak kayboldu ve sokaktan gelmemişti —
+        nereden geldiği görülmese de çıktı. Ya o kenardan uzakta bulundu (25.12
+        18:34 Tuborg) ya da kapıda beklerken izi yenilendi: orada araç boyunda
+        doğdu ve durdu (22.12 15:37, 25.12 16:04).
+        """
+        if (not self._kenarlar(z.kutu) & self.cikis_kenari
+                or z.kutu[2] - z.kutu[0] > GIRIP_DOGUM_PAY * z.en_genis):
+            return False
+        en = z.dogum_kutu[2] - z.dogum_kutu[0]
+        return (not self._kenarlar(z.dogum_kutu) & self.cikis_kenari
+                or (z.durus_mono is not None and en >= BEKLEYEN_EN_AZ * self.en
+                    and en > GIRIP_DOGUM_PAY * z.en_genis))
+
+    def _yeni_girdi_mi(self, z: Iz) -> bool:
+        """1.4.11: çıkış kenarında dar doğdu ve o kenardan ayrıldı: resme yeni girdi."""
+        return (bool(z.dogum_kenar) and z.serbest_kare >= GIRIP_SERBEST_KARE
+                and z.dogum_kutu[2] - z.dogum_kutu[0] <= GIRIP_DOGUM_PAY * z.en_genis)
 
     def _kenarda_dondu_mu(self, z: Iz) -> bool:
         """
@@ -1520,7 +1974,8 @@ class Takipci:
         self.son_gri = self._onceki_gri = self._tetik_gri = None
         if self._plakaci is not None:
             olaylar += self._plakaci.kopma(mono)
-        return _sayildi(_alandakiler(olaylar))
+        self.isik.kopma()
+        return self._isaretle(_sayildi(_alandakiler(olaylar)), mono)
 
     def yeniden_baglandi(self) -> None:
         self._isinma = ISINMA_KARE
@@ -1554,6 +2009,16 @@ def _yurume(k1, k2):
     if math.hypot(*d) < GECIT_YURUME * max(_kosegen(k1), _kosegen(k2)):
         return None
     return d
+
+
+def _arada_yurume(s: list, t1: float, t2: float):
+    """
+    İzin t1–t2 arasındaki yürüyüşü: ilk ve son üç kutusunun (az kutuda daha
+    azının) ortancası arasında — bir an sıçrayan kutu yön sayılmaz (1.4.11).
+    """
+    k = [tuple(b[:4]) for m, b in s if t1 <= m <= t2]
+    n = max(1, min(3, len(k) // 2))
+    return _yurume(*(np.median(np.array(p, float), axis=0) for p in (k[:n], k[-n:])))
 
 
 def _ters(d1, d2) -> bool:
@@ -1598,8 +2063,7 @@ def ayni_gecis(a: Iz, b: Iz, tur_a: str | None, tur_b: str | None) -> str | None
         icinde = sum(1 for m in ortak if _icerme(ka[m], kb[m]) >= GECIT_ICERME)
         if icinde < GECIT_COGUNLUK * len(ortak):
             return None
-        if len(ortak) >= 2 and _ters(_yurume(ka[ortak[0]], ka[ortak[-1]]),
-                                     _yurume(kb[ortak[0]], kb[ortak[-1]])):
+        if _ters(*(_arada_yurume(s, ortak[0], ortak[-1]) for s in (sa, sb))):
             return None
         return "aynı karelerde"
     if ya is not None and yb is not None:

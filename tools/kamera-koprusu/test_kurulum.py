@@ -10,6 +10,7 @@ otoparka benzer. Kalanı (RTSP adres kurma, eşik önerisi) saf fonksiyon.
 """
 from __future__ import annotations
 
+import ast
 import base64
 import json
 import os
@@ -2925,6 +2926,15 @@ assert e(olay('KAPIDA_KAYBOLDU', gorunum=2), B) < inf
 assert e(olay('TEK_KARE', gorunum=1), B) < inf
 assert e(olay('CIKTI', kapida_gorulmedi=True), B) == inf
 assert e(olay('GIRDI', kapida_gorulmedi=True), B) < inf
+# 1.4.11 (22.12 14:28, 17:04, 25.12 17:39 el arabaları): karelerin dörtte
+# birinde motosiklet görünen iz de; bir iki kare yetmez (gerçek araçta en çok
+# yüzde iki).
+def pay(moto, kare):
+    o = olay('GIRDI', 2, gorunum=8)
+    o.iz.gecis.moto_kare, o.iz.gecis.arac_kare = moto, kare
+    return e(o, B)
+assert pay(3, 8) == inf and pay(7, 25) == inf and pay(18, 26) == inf
+assert pay(1, 4) < inf and pay(2, 100) < inf and pay(4, 25) < inf and pay(0, 0) < inf
 print('TAMAM')
 """)
     assert kod == 0 and "TAMAM" in cikti, cikti
@@ -2981,6 +2991,84 @@ for tur in ("KAPIDA_KAYBOLDU", "TEK_KARE", "KENARDAN_CIKTI", "GIRDI", "CIKTI"):
     assert not t(tur, [p]) and not t(tur, [k, p]), tur
 for tur in ("ICERIDE", "ESKI_GIRDI", "KAPISIZ"):
     assert not t(tur, []), tur
+print("TAMAM")
+""")
+    assert kod == 0 and "TAMAM" in cikti, cikti
+
+
+def test_kapida_gorulmeyen_cikista_park_plakasi() -> None:
+    """
+    1.4.11 (18.12 17:24): park etmiş aracın izi yanından geçen adama
+    sıçrayıp "kapıda görülmeden çıktı" oldu, bilet kapandı. Plakanın son
+    okumaları park yerindeyse yönsüz kart olur; plaka yürürken okunduysa
+    (23.12 04:34, 25.12 18:23) çıkış eskisi gibi.
+    """
+    kod, cikti = _kopru_calistir(r"""
+import types, okuma, plaka
+G = okuma.Gonderim
+def olay(xler, tur="CIKTI", gorulmedi=True):
+    g = okuma.Gecis(1, None, plaka.Oylama())
+    for x in xler:
+        g.oylama.konum("09L1234", (x, 250, x + 80, 270), (0, 100, 300, 320))
+    return types.SimpleNamespace(tur=tur, iz=types.SimpleNamespace(gecis=g, kapida_gorulmedi=gorulmedi))
+p = [G("PLAKA", "09L1234", None, 0.99, "z", None, hareket="CIKTI")]
+DURAN, YURUYEN = [400, 401, 402], [400, 520, 650]
+r = kopru.olasi_cikis_suz(olay(DURAN), p)
+assert [(g.tur, g.plaka, g.tahmin, g.hareket) for g in r] == [("OKUNAMADI", None, "09L1234", None)], r
+assert kopru.olasi_cikis_suz(olay(YURUYEN), p) == p
+assert kopru.olasi_cikis_suz(olay(DURAN, gorulmedi=False), p) == p
+assert kopru.olasi_cikis_suz(olay(DURAN, tur="GIRDI"), p) == p
+b = [G("OKUNAMADI", None, None, None, "z", None, hareket="CIKTI")]
+assert kopru.olasi_cikis_suz(olay(DURAN), b) == b
+r = kopru.olasi_cikis_suz(olay(YURUYEN, tur="KENARDAN_CIKTI", gorulmedi=False), p)
+assert [(g.tur, g.tahmin, g.hareket) for g in r] == [("OKUNAMADI", "09L1234", None)], r
+print("TAMAM")
+""")
+    assert kod == 0 and "TAMAM" in cikti, cikti
+
+
+def test_kararin_iki_yeri_ayni_notlari_verir() -> None:
+    # 1.4.11: canlı döngü ve --plaka / --sinav kararı (okuma.iz_karari) izin
+    # aynı notlarıyla ister; biri unutulursa sınav sahayı ölçmez.
+    kaynak = open(os.path.join(BURASI, "kopru.py"), encoding="utf-8").read()
+    cagri = [n for n in ast.walk(ast.parse(kaynak)) if isinstance(n, ast.Call)
+             and ast.unparse(n.func) == "okuma.iz_karari"
+             and "iceride" not in {k.arg for k in n.keywords}]      # içeride sorusu ayrı
+    assert len(cagri) == 2, len(cagri)
+    for c in cagri:
+        kw = {k.arg: ast.unparse(k.value) for k in c.keywords}
+        assert kw.get("isik_bozuk") == "olay.iz.isik_bozuk", kw
+        assert kw.get("yuruyen") == "olay.iz.yuruyen", kw
+        assert kw.get("cikis") == "olay.tur in ('CIKTI', 'KAPIDA_KAYBOLDU')", kw
+
+
+def test_girip_cikan_iki_gonderim() -> None:
+    """
+    1.4.11 (24.12 19:57, 25.12 10:25): kenardan bütünüyle
+    girip aynı kenardan çıkan araç emin plakayla GİRDİ + ÇIKTI diye gider
+    (çıkış `ayni_iz_dondu`: sunucu biletini kapatır, ücretsiz süre içinde 0).
+    Emin plaka yoksa hiçbir şey: kart açılmaz.
+    """
+    kod, cikti = _kopru_calistir(r"""
+import types, okuma
+G = okuma.Gonderim
+def olay(tur, giris="t1"):
+    return types.SimpleNamespace(tur=tur, zaman="t2", iz=types.SimpleNamespace(
+        girip_cikti_zaman=giris, gecis=types.SimpleNamespace(son_kirpik="son")))
+p = [G("PLAKA", "35ABD010", None, 0.99, "t2", "ilk", yon_bilinmiyor=True)]
+b = [G("OKUNAMADI", None, "35ABD01", 0.6, "t2", "ilk")]
+for tur in ("KAPIDA_KAYBOLDU", "GERI_DONDU"):
+    r = kopru.girip_cikti_suz(olay(tur), p)
+    assert [(g.tur, g.plaka, g.hareket, g.zaman, g.yon_bilinmiyor, g.ayni_iz_dondu, g.kirpik)
+            for g in r] == [("PLAKA", "35ABD010", "GIRDI", "t1", False, False, "ilk"),
+                            ("PLAKA", "35ABD010", "CIKTI", "t2", False, True, "son")], r
+    # Kart gitmez; KAPIDA_KAYBOLDU'da satırı kapida_dondu yazar ("dönüp gitti").
+    assert kopru.girip_cikti_suz(olay(tur), b) == (b if tur == "KAPIDA_KAYBOLDU" else []), tur
+    assert kopru.girip_cikti_suz(olay(tur), []) == []
+# İşaretsiz: kapıda kaybolan eskisi gibi; geri dönen hiç gönderilmez.
+assert kopru.girip_cikti_suz(olay("KAPIDA_KAYBOLDU", None), p) == p
+assert kopru.girip_cikti_suz(olay("GERI_DONDU", None), p) == []
+assert kopru.girip_cikti_suz(olay("CIKTI"), p) == p
 print("TAMAM")
 """)
     assert kod == 0 and "TAMAM" in cikti, cikti
@@ -3228,7 +3316,8 @@ def test_paket_tum_moduller() -> None:
     kendi = {f[:-3] for f in os.listdir(burasi)
              if f.endswith(".py") and not f.startswith("test_")
              # kalinti.py yalnızca testlerin (bıraktıkları tek klasörde): pakete girmez.
-             and f not in ("paketle.py", "giris.py", "kalinti.py")}
+             # gercek.py bu bilgisayarın sınama aracıdır (kayıttan doğru liste).
+             and f not in ("paketle.py", "giris.py", "kalinti.py", "gercek.py")}
     eksik = kendi - set(paketle.MODULLER)
     assert not eksik, f"paketlenmeyen modül: {sorted(eksik)}"
     # Tersi de: listede olup dosyası olmayan modül (1.3.0'da silinen olay.py)
@@ -3573,19 +3662,19 @@ def test_kalp_bilgisi_sayilari() -> None:
     import kopru
     import gunluk
     import paketle
-    assert gunluk.KOPRU_SURUMU == paketle.SURUM == "1.4.10", (gunluk.KOPRU_SURUMU, paketle.SURUM)
+    assert gunluk.KOPRU_SURUMU == paketle.SURUM == "1.4.11", (gunluk.KOPRU_SURUMU, paketle.SURUM)
     simdi = datetime(2026, 11, 18, 10, 10, tzinfo=timezone.utc)
     b = kopru.kalp_bilgisi(model_kare=43, sure_sn=5.0, izleme=True, istendi=True,
                            kume="GPU · YOLO11s", kuyruk=(2, "2026-11-18T10:00:00+00:00"),
                            simdi=simdi, reddedilen=1, saat_farki=-2.44)
-    assert b == {"surum": "1.4.10", "fps": 8.6, "kuyruk": 2, "kuyruk_en_eski_sn": 600,
+    assert b == {"surum": "1.4.11", "fps": 8.6, "kuyruk": 2, "kuyruk_en_eski_sn": 600,
                  "takip": "acik", "kume": "GPU · YOLO11s", "reddedilen": 1,
                  "saat_farki_sn": -2.4}, b
     # İzleme çalışırken kapandı: kare sayısı anlamsız, gönderilmez.
     b = kopru.kalp_bilgisi(model_kare=0, sure_sn=5.0, izleme=False, istendi=True,
                            kume="CPU · YOLOX-tiny", kuyruk=(0, None), simdi=simdi,
                            reddedilen=0, saat_farki=None)
-    assert b == {"surum": "1.4.10", "kuyruk": 0, "kuyruk_en_eski_sn": 0, "takip": "kapandi",
+    assert b == {"surum": "1.4.11", "kuyruk": 0, "kuyruk_en_eski_sn": 0, "takip": "kapandi",
                  "kume": "CPU · YOLOX-tiny", "reddedilen": 0}, b
     # Ayarla kapalı (TAKIP=0), ilk kalp (süre yok), bozuk zaman, uzun küme adı.
     b = kopru.kalp_bilgisi(model_kare=5, sure_sn=0.0, izleme=False, istendi=False,
@@ -3741,6 +3830,38 @@ def test_kalp_govdesi_ve_reddedilen_sayaci() -> None:
     finally:
         kopru.requests.post = eski_post
         kopru._reddedilenler[:] = eski_liste
+
+def test_gecit_hatasi_araci_dusurmez() -> None:
+    """
+    1.4.11: 402 (Supabase kotası aşıldı), 404 (işlev yok / yanlış yayım), 408 ve
+    425 bizim işlevin cevabı DEĞİL, geçidin geçici hatası. Araç kutuda kalır,
+    "reddedilen" sayılmaz; işlevin kendi 4xx cevabı eskisi gibi kesin rettir.
+    """
+    _kopru_yuklu()
+    import giden
+    import kopru
+
+    class Yanit:
+        def __init__(self, kod, text):
+            self.status_code, self.text, self.headers = kod, text, {}
+
+    cevap: list = []
+    eski_post, eski_liste = kopru.requests.post, list(kopru._reddedilenler)
+    kopru.requests.post = lambda *a, **k: cevap[-1]
+    try:
+        kopru._reddedilenler.clear()
+        for kod in (402, 404, 408, 425):
+            cevap.append(Yanit(kod, '{"code":"NOT_FOUND","message":"x"}'))
+            assert kopru.gonder_olay({"islem_id": "a", "plaka": "34ABC123"}) == giden.TEKRAR, kod
+            assert kopru.gonder_olay({"islem_id": "b", "okunamadi": True}) == giden.TEKRAR, kod
+        assert kopru.son_saat_reddedilen(time.monotonic()) == 0
+        for kod in (400, 405, 409, 413):
+            cevap.append(Yanit(kod, '{"hata":"x"}'))
+            assert kopru.gonder_olay({"islem_id": "c", "plaka": "34ABC123"}) == giden.RED, kod
+    finally:
+        kopru.requests.post = eski_post
+        kopru._reddedilenler[:] = eski_liste
+
 
 def test_elle_rtsp_adresi_dogrulanir() -> None:
     """

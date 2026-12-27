@@ -465,6 +465,50 @@ etmez, yalnızca "Kapıda" işareti). Kamerayı araçların **geçtiği** noktay
 çevirin; sıra beklenen ya da park edilen bir yeri hariç alanla dışarıda
 bırakın.
 
+**1.4.11 (sahibin isteği 27.12: "bulunan her durumu düzelt"; sunucu 137 ile):** 18, 22, 23, 24 ve 25.12'nin zor geçişlerinden 101 klip, köprünün kendi
+kararıyla yeniden oynatıldı (1.4.10 → 1.4.11): doğru kayıt 88 → 108, eşleşen
+kaydı olmayan geçiş 29 → 8 (dördünün yanında kart var), yalnızca "içeride" kalan 7 → 0, fazladan kart 45 → 8. Klipler
+zor anlardır; olağan bir günün oranı değildir.
+- **Kaçan çıkış.** Başka aracın örttüğü, kapıda bekleyen araç silinmez
+  (`ORTULU_*`); görüntüyü kaplayan kamyon beklenir (`KOCA_*`); ortadan kenara giden
+  ve önü kapanınca küçülen kutu doğru karara gider.
+- **Kaçan / geç giriş.** Bir anda görüntüyü kaplayan kamyon (`KAPLADI_*`), dar doğup
+  kenardan giren araç ve önündekinin gölgesinde doğan araç girişini kaybetmez;
+  girişin saati aracın göründüğü andır.
+- **Çıkıp hemen dönen araç** (`GERI_GELME_SN`): giriş gider, saati çıkıştan 61 sn
+  sonradır (sunucu ilk 60 sn'yi aynı çıkış sayar). Girip aynı kenardan çıkan araç
+  GİRDİ + ÇIKTI gider, açık bilet kalmaz.
+- **Park aracının plakası.** Tek görünümde ve uzaktan okunan plaka bilet kapatmaz;
+  araçtan önce orada duran plaka ona yazılmaz (`Iz.yerlesik`); izde iki plaka varsa
+  araçla birlikte yürüyen sayılır; park aracıyla geçenin izi yer değiştirmez
+  (`YERI_*`).
+- **Yanlış olay.** Islak zemindeki yansıma (`YANSIMA_*`), son karede şişen kutu
+  (`SISME_*`), kenara değen tek zayıf kutu giriş / çıkış değildir.
+- **Gereksiz kart.** El arabası (`MOTO_PAY`), bira kasası (`TAHMINSIZ_KUTU_EN_AZ`),
+  0.10'un altındaki tahmin ve lambanın koyu bantları (`IsikBandi`: 60 sn plakasız
+  kart yok) kart açmaz.
+- **Kartın fotoğrafı** plakanın en net okunduğu karedir (`_net_yaz`); ikinci okuma
+  (138) onu okur.
+- **Kameranın gündüz / gece saatleri** (`kamera_saat.py`, sahibin kararı 27.12: "her
+  ay elle değiştirmek istemiyorum"). Köprü görüntü gelince ve her gece 03:00'te o
+  günün güneşini hesaplar, kameranın kendi takvimine yalnız iki saati yazar:
+  güneş 2 derecenin üstündeyken gündüz (28.12: 08:45–17:42, 21.06: 06:05–20:22).
+  Tek satır yazılır, `VideoInMode[0].TimeSection[0][0]`; deklanşör, kazanç ve diğer
+  görüntü ayarları değişmez. Önce okur, tanımadığı düzende hiçbir şey yazmaz, sonra
+  geri okur. Reddedilen giriş ertesi geceye kadar tekrarlanmaz (kamera hesabı
+  kilitlemesin); ulaşılamayan kamera saatte bir denenir. Laptop kapalıysa kamera son
+  saatlerle kendisi geçer. Elle değiştirilen saat o gece yeniden yazılır;
+  istenmiyorsa `KAMERA_SAAT=0`. Kameradaki `otopark` kullanıcısında **Canlı + Olay +
+  Kamera** izni gerekir. Kayıt: `kamera saatleri ayarlandı` / `doğru` /
+  `ayarlanmadı: <neden>`. `--video` ve `--sinav` kameraya dokunmaz.
+- **Kesintide araç silinmez** (sahibin isteği 28.12). Supabase geçidinin 402 (kota
+  aşıldı), 404 (işlev yok), 408 ve 425 cevapları artık kesin ret değildir: araç
+  gönderim kutusunda bekler. Giriş ve çıkış sırayla, kendi saatleriyle gider.
+  Uygulamadaki **Gecikme sınırı** (varsayılan 720 dk) dolmuş olay bilet değil kart olur.
+
+Kalan: 25.12 17:59 (koyu bantların içinde, kameranın gece saatine bağlı)
+ve plakası makineyle okunamayan araçlar — bunlar yönlü kart olur.
+
 **1.4.10 (sahibin isteği 20.12, 18.12 tam sınavı; sunucu değişmez):** köprünün
 kararları 1.4.9'la aynıdır; yalnız `--sinav` puanı değişti (video başı kayması
 çıkışlardan düzeltilir, giriş penceresi +35 sn, görünüm oranı satırı). 18.12
@@ -1143,6 +1187,7 @@ numbers that must be valid, or the bridge stops at start (and `durum` says so).
 | `KART_GORUNUM` | `6` | 1.4.9 A (owner 02.12): a plateless track lost at the gate after at least this many views opens a staff card at the gate threshold instead of 0.75 (the 19:20 van: 6 views, 0.63, no card). Motorcycle class never. `0` turns it off (1.4.8 behaviour). Valid `0` or 2–100; a bad value falls back to 6 with a warning line. |
 | `CIKIS_KENARI` | `sol` | 1.4.9 B (owner 02.12): crop edges (comma list of `sol`, `sag`, `ust`, `alt`) where a moving car that disappears counts as a **possible exit**: a staff card (`okunamadi`, no direction; a read plate goes only as the guess, never as PLAKA) instead of an "içeride" question (the 20:18 Audi). `yok` turns it off. A bad value falls back to `sol` with a warning line. |
 | `TAM_KARE` | `1` | 1.4.9 C (owner 02.12): with `KLIP=1`, plateless gate events also save up to 12 full-size frames of the masked crop to `C:\ProgramData\Otopark\tam-kare\` (never sent; `KLIP_GUN` days, 2 GB). Re-read them with `--tam-kare <part of the clip name>`. `0` turns it off. |
+| `KAMERA_SAAT` | `1` | 1.4.11 (owner 27.12): once a night the bridge writes the camera's day / night switch times from the sun (`kamera_saat.py`); nothing else on the camera changes. The camera user needs the "Kamera" permission. `0` = the bridge never touches the camera's settings. Restart the bridge after changing it. |
 | `PLAKA_ICERIDE_TAZE_SN` | `60` | 1.4.8 N5 (01.12): an "içeride" question is sent only with a plate read in the last this-many seconds before the event (an old parked track whose car has left must not ask). The log says `içeride sorusu sorulmadı — plaka eskiden okunmuştu`. To turn the rule off, write `86400` and restart the bridge. Valid: above 0, at most 86400; a bad value falls back to 60 with a warning line. |
 | `PLAKA_IPLIK` | `2` | Threads for the plate reader and the vehicle finder **on the CPU** (since 1.4.2 only the CPU set uses it). 1.3.2: on the site laptop (8 logical processors) a frame took 410 ms with 1, 268 ms with 2, 241 ms with 4 — 2 takes most of the gain and leaves cores for the camera stream. |
 | `HIZLANDIRICI` | `GPU` | 1.4.2: run the three models on the Intel GPU (OpenVINO). The GPU self-test runs **without** a CPU fallback, so a broken GPU can't pass it on the CPU and be reported as "GPU". If the GPU is missing or fails its self-test the bridge starts on the CPU set (1.4.1: onnxruntime + YOLOX-tiny). While running, a GPU error is retried **3 times**; only then that model moves to the CPU and the same frame is measured there. **Every 30 s** while anything is on the CPU, a short background job opens a fresh GPU connection, self-tests all three models and hands them back (log: `grafik işlemcisi geri geldi`). If the GPU stays lost for **10 min**, the bridge restarts itself at a quiet moment (no car being tracked) — at most once an hour (`grafik işlemcisi için köprü yeniden başlatılıyor`). `--durum` warns after 1 h on the CPU. `CPU` = always 1.4.1's set, no retries. |
@@ -1173,19 +1218,20 @@ Left in an old config file they are simply ignored.
 ## Testler
 
 ```bash
-python test_kopru.py            # yakalama döngüsü, 158 senaryo
+python test_kopru.py            # yakalama döngüsü, 172 senaryo
 python test_kopru.py iki_arac   # tek senaryo
-python test_kurulum.py          # kurulum tarafı, 197 birim testi
-python test_okuma.py            # kararlar + iki iş parçacığı + izleme karesi (okuma.py), 129 test
-python test_plaka.py            # bulucu + okuyucu + oylama + çokgen alan (plaka.py), 73 test
+python test_kurulum.py          # kurulum tarafı, 201 birim testi
+python test_okuma.py            # kararlar + iki iş parçacığı + izleme karesi (okuma.py), 136 test
+python test_plaka.py            # bulucu + okuyucu + oylama + çokgen alan (plaka.py), 76 test
 python test_arac.py             # araç bulucu (arac.py), 38 test
 python test_hizlandirici.py     # grafik işlemcisi + işlemciye geri dönüş (1.4.2), 35 test
-python test_takip.py            # araç izleme, kapı kuralları (takip.py), 169 test (TAKIP_BYTE_ESLES=0 ile de)
+python test_takip.py            # araç izleme, kapı kuralları (takip.py), 211 test (TAKIP_BYTE_ESLES=0 ile de)
 python test_esles.py            # ByteTrack eşlemesi: Kalman + en iyi atama (esles.py), 8 test
+python test_kamera_saat.py      # kameranın gündüz / gece saatleri (kamera_saat.py), 20 test
 python test_giden.py            # gönderim kutusu (giden.py), 16 test
-python test_sinav.py            # çıkış sınavı: yan dosya, puan, sır yok, rapor, canlı köprüye yol verme, kaldığı yerden, video kayması, giriş penceresi, görünüm oranı (sinav.py), 54 test
+python test_sinav.py            # çıkış sınavı: yan dosya, puan, sır yok, rapor, canlı köprüye yol verme, kaldığı yerden, video kayması, giriş penceresi, görünüm oranı (sinav.py), 55 test
 python test_klip.py             # klip kaydedici + tam boy kareler (klip.py), 35 test
-python test_mutasyon.py         # 624 kural tek tek bozulur; her biri yakalanmalı
+python test_mutasyon.py         # 803 kural tek tek bozulur; her biri yakalanmalı
 ```
 
 Testler hiçbir şey silmez; bıraktıkları her şey tek klasörde toplanır

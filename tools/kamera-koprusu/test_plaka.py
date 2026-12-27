@@ -583,6 +583,23 @@ def test_oylama_tahmin_kaydi():
     assert k.eminler == [] and k.belirsiz.tahmin == "35AEU362" and abs(k.belirsiz.guven - 0.80) < 1e-9
 
 
+def test_oylama_gurultu_tahmin_olmaz():
+    # 1.4.11 (25.12 16:05): karanlıkta okuyucu 0.0000033 güvenle
+    # "11L1559" dedi ve karta tahmin gitti. Beş günün gerçek plakalarıyla ölçüm:
+    # 0.10'un altındaki 742 okumanın 3'ü doğru.
+    o = _oylama()
+    o.kutu(_z(1), 1); o.tahmin("11L1559", 3.3e-06)
+    o.kutu(_z(2), 2); o.kesik_tahmin("11L1559", 0.09)
+    k = o.karar()
+    assert k.eminler == [] and k.belirsiz is not None, k
+    assert (k.belirsiz.tahmin, k.belirsiz.guven, k.kutulu_kare) == (None, None, 2), k
+    # Gürültü kaç kez gelirse gelsin gerçek tahminin önüne geçmez; eşikteki kalır.
+    for g in range(3, 9):
+        o.kutu(_z(g), g); o.tahmin("55L5555", 0.05)
+    o.tahmin("34KLM556", 0.12)
+    assert o.karar().belirsiz.tahmin == "34KLM556"
+
+
 # 1.4.3 (sahibin kararı 19.11): kenara / kırpma alanının kenarına değen (kesik)
 # plaka okunur ama YALNIZCA son çare tahmindir — kart tahminsiz kalmasın.
 # Sahada 19.11 14:53: 35DEA869 alanın gri köşesine 1 px yakındı, okuyucu
@@ -1112,6 +1129,48 @@ def test_oylama_duran_izde_gecen_plaka_dusulur():
     assert [e.metin for e in k.eminler] == ["35DGJ457"] and k.gecen == 1, k
 
 
+def test_oylama_kendi_plakasi():
+    """
+    1.4.11 (18.12 12:13): park etmiş aracın izinde, önünden geçen
+    aracın da iki okuması kaldı; araç çıkarken 22 kez emin okundu ama
+    "iki plaka tek izde" kartı oldu. Aracın kendi plakası izle BİRLİKTE yürür.
+    """
+    IZ = (0, 100, 300, 320)
+
+    def oy(*seriler):
+        o = _oylama()
+        i = 0
+        for metin, plakalar, izler in seriler:
+            for pk, ik in zip(plakalar, izler):
+                i += 1
+                o.kutu(_z(i), i)
+                o.okuma(metin, 0.99, _z(i), i)
+                o.konum(metin, pk, ik)
+        return o
+    giden = [(150 - 40 * i, 250 + 50 * i, 250 - 40 * i, 280 + 50 * i) for i in range(5)]
+    izle = [(-40 * i, 100 + 45 * i, 300 - 40 * i, 320 + 45 * i) for i in range(5)]
+    gecen = ("06DEF126", [(60, 240, 160, 270), (130, 240, 230, 270)], [IZ] * 2)
+    kendi = ("34GHJ300", giden, izle)
+    iki = {"06DEF126", "34GHJ300"}
+    # Kenarda kesilen iz kutusunun merkezi plakadan az yürür (sahada 565'e 237 px).
+    kesik = [(0, 100 + 45 * i, 300 - 40 * i, 320 + 45 * i) for i in range(5)]
+    assert oy(gecen, ("34GHJ300", [(150 - 80 * i, 250 + 80 * i, 250 - 80 * i, 280 + 80 * i)
+                                   for i in range(5)], kesik)).kendi_plakasi(iki) == "34GHJ300"
+    assert oy(gecen, kendi).kendi_plakasi(iki) == "34GHJ300"
+    # En son okunan o değilse (iz sonra başka araca geçmiş olabilir): karar yok.
+    assert oy(kendi, gecen).kendi_plakasi(iki) is None
+    # Yürüyüşte tek tük okuma, duran araç, izin gitmediği yürüyüş: kanıt değil.
+    assert oy(gecen, ("34GHJ300", giden[::4], izle[::4])).kendi_plakasi(iki) is None
+    assert oy(gecen, ("34GHJ300", [giden[0]] * 5, [IZ] * 5)).kendi_plakasi(iki) is None
+    assert oy(gecen, ("34GHJ300", giden, [IZ] * 5)).kendi_plakasi(iki) is None
+    assert oy(gecen, ("34GHJ300", [giden[0]] * 5, izle)).kendi_plakasi(iki) is None
+    # İkisi de izle yürüdü: iz bir araçtan ötekine geçmiş — karar yok.
+    assert oy(("06DEF126", giden, izle), kendi).kendi_plakasi(iki) is None
+    # Yeri bilinmeyen öteki plaka: karar yok.
+    o = oy(kendi); o._konum.pop("34GHJ300")
+    assert o.kendi_plakasi({"34GHJ300"}) is None
+
+
 def test_oylama_yerinde_duran_plaka_dusulur():
     """
     1.4.8 F3b (sahibin fikri; Peugeot 35CLF538, 28.11 13:15, iz 2243): park
@@ -1155,6 +1214,23 @@ def test_oylama_yerinde_duran_plaka_dusulur():
     for i in range(4):
         o.kutu(_z(i), i); o.okuma("35CLS67", 0.99, _z(i), i); o.konum("35CLS67", PL, None)
     assert o.karar().eminler
+
+
+def test_yerinde_kaldi():
+    # 1.4.11 (18.12 17:24): izin son okumaları aynı yerde — plaka araçla
+    # birlikte kapıya gitmedi (iz, yanından geçen adama sıçradı).
+    IZ = (0, 100, 300, 320)
+    def oy(xler):
+        o = _oylama()
+        for x in xler:
+            o.konum("09L1234", (x, 250, x + 80, 270), IZ)
+        return o
+    assert oy([400, 402, 398, 401]).yerinde_kaldi("09L1234")
+    assert oy([100, 250, 400, 402, 398]).yerinde_kaldi("09L1234"), "yer değiştirip park etti"
+    assert not oy([400, 401, 402, 500, 620, 760]).yerinde_kaldi("09L1234"), "yürürken okundu"
+    assert not oy([400, 401, 402, 500]).yerinde_kaldi("09L1234"), "son okuma başka yerde"
+    assert not oy([400, 401]).yerinde_kaldi("09L1234"), "iki okuma yetmez"
+    assert not oy([400, 401, 402]).yerinde_kaldi("35ABC12"), "okunmamış metin"
 
 
 if __name__ == "__main__":

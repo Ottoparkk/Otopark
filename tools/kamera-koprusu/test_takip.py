@@ -66,8 +66,11 @@ class Sahne:
         self.no = 0
         self.olaylar: list[takip.Olay] = []
 
-    def kare(self, araclar, plakalar=(), dt_sn=0.3, olculmedi=False, doku=None, cizim=None):
-        """`cizim`: görüntüye çizilecek GERÇEK araçlar (verilmezse bulunan kutular)."""
+    def kare(self, araclar, plakalar=(), dt_sn=0.3, olculmedi=False, doku=None, cizim=None,
+             okunan=None):
+        """`cizim`: görüntüye çizilecek GERÇEK araçlar (verilmezse bulunan kutular).
+        `okunan`: plaka kutularında emin okunan metin."""
+        oku = None if okunan is None else ([(okunan, 0.99)] * 2, (okunan, 0.99))
         self.no += 1
         self.mono += dt_sn
         gri = np.zeros((120, 160), np.uint8)
@@ -84,7 +87,7 @@ class Sahne:
         o = takip.Olcum(self.no, self.mono, T0 + dt.timedelta(seconds=self.mono - 100.0),
                         kirpik, gri,
                         None if olculmedi else list(araclar),
-                        None if olculmedi else [(k, None) for k in plakalar])
+                        None if olculmedi else [(k, oku) for k in plakalar])
         self._isle(self.t.guncelle(o))
         self._isle(self.t.zaman_gecti(self.mono))
         return self
@@ -573,6 +576,123 @@ def test_kapida_durup_ortulen_cikan_arac_sonra_cikinca_cikti():
     s.bekle(6.0, [])
     assert s.turler().count("CIKTI") == 1, s.turler()
     assert "KAPIDA_KAYBOLDU" not in s.turler(), s.turler()
+
+
+# 1.4.11 (18.12 13:26): kapıda durup bekleyen aracın önünden bir yaya,
+# ardından ÇIKAN başka araç geçti; araç 6 sn örtülü kaldı ve hâlâ örtülüyken
+# "çıktı" sayıldı, bileti kapandı. Örten araç çekildiğinde yerinde duruyordu.
+def _kapida_ortulen(s: Sahne, ortulme_sn: float = 6.0):
+    """Kapıda duran araç; yaya geçer, sonra önünü başka araç kapatır → (iz, son kutusu)."""
+    s.kare([_arac(900, 150)]).bekle(1.0, [_arac(900, 150)])
+    son = _yol(s, (900, 150), (60, 600), adim=8)
+    s.bekle(3.0, [son])
+    iz = s.t.izler[0]
+    assert iz.duruyor, "araç kapıda duruyor olmalı"
+    # Yaya: aracın kutusu kısalır, pikselleri değişir — "duruyor" düşer.
+    s.kare([A(60, 640, 260, 800, 0.5), _arac(800, 250, 600, 400)], doku={0: 160})
+    s.kare([A(60, 640, 260, 800, 0.5), _arac(600, 300, 600, 400)], doku={0: 160})
+    assert not iz.duruyor, "örtülmeden hemen önce duruyor sayılmıyordu"
+    _yol(s, (400, 350), (20, 400), adim=4, w=600, h=400)
+    s.bekle(ortulme_sn - 1.5, [_arac(20, 400, 600, 400)])
+    return iz, son
+
+
+def _izin_olaylari(s: Sahne, iz):
+    return [o.tur for o in s.olaylar if o.iz is iz]
+
+
+def test_kapida_dururken_baska_aracla_ortulen_cikmadi():
+    s = _isin(Sahne(_takipci()))
+    iz, son = _kapida_ortulen(s)
+    assert _izin_olaylari(s, iz) == [], ("örtülüyken karar verildi", s.turler())
+    s.kare([], cizim=[son])                                  # örten araç çekildi
+    s.bekle(1.0, [son])                                      # araç hâlâ yerinde
+    assert iz.durum == "izleniyor", iz.durum
+    _yol(s, (60, 600), (900, 150), adim=8)                   # otoparka geri döner
+    s.bekle(6.0, [_arac(900, 150)])
+    assert "CIKTI" not in _izin_olaylari(s, iz), s.turler()
+
+
+def test_kapida_ortulen_arac_iki_kare_gorunup_yine_kaybolur():
+    # Kayıttaki sıra: önü açılınca bulucu aracı iki kare gördü, 1.6 sn yine
+    # görmedi, sonra yerinde gördü. Araç hiç kıpırdamadı: aynı iz.
+    s = _isin(Sahne(_takipci()))
+    iz, son = _kapida_ortulen(s)
+    s.kare([], cizim=[son]).kare([son]).kare([son])
+    s.bekle(1.8, [])
+    s.bekle(0.6, [son])
+    assert iz.durum == "izleniyor", iz.durum
+    # Yerinden kalkınca "örtülmüştü" biter: sonra kapıdan çıkarsa olağan çıkış.
+    _yol(s, (60, 600), (900, 150), adim=8)
+    assert iz.ortulu_mono is None, iz.ortulu_mono
+    _yol(s, (900, 150), (60, 600), adim=8)
+    s.bekle(6.0, [])
+    assert _izin_olaylari(s, iz) == ["CIKTI"], s.turler()
+
+
+def test_kapida_ortulen_arac_kayip_sayilacagi_karede_gorunur():
+    # Yeniden göründüğü kare, kayıp sayılacağı karenin ta kendisi (iz daha
+    # "izleniyor" yazar ama 1.6 sn'dir görülmedi).
+    s = _isin(Sahne(_takipci()))
+    iz, son = _kapida_ortulen(s)
+    s.kare([], cizim=[son]).kare([son]).kare([son])
+    s.bekle(1.2, [])
+    assert iz.durum == "izleniyor", iz.durum
+    s.kare([son], dt_sn=0.4)
+    s.bekle(6.0, [son])
+    assert iz.durum == "izleniyor" and _izin_olaylari(s, iz) == [], (iz.durum, s.turler())
+
+
+def test_kapida_ortulenin_yeri_bos_cikinca_cikti():
+    # Örtülüyken gerçekten çıktı: önü açılınca yerinde yok → tek ÇIKTI, saati
+    # aracın son görüldüğü an.
+    s = _isin(Sahne(_takipci()))
+    iz, _ = _kapida_ortulen(s)
+    gorulen = iz.son_zaman
+    s.bekle(6.0, [])
+    ol = [o for o in s.olaylar if o.iz is iz]
+    assert [o.tur for o in ol] == ["CIKTI"] and ol[0].zaman == gorulen, ol
+
+
+def test_kapida_ortulenin_yerine_baska_kutu_dikilmez():
+    # Önü açılınca başka yerde / boyda görünen kutu o araç değildir.
+    s = _isin(Sahne(_takipci()))
+    iz, _ = _kapida_ortulen(s)
+    s.kare([], dt_sn=0.3)
+    s.kare([_arac(250, 450)], dt_sn=0.3)
+    assert iz.durum != "izleniyor", iz.durum
+    s.bekle(6.0, [])
+    assert _izin_olaylari(s, iz) == ["CIKTI"], s.turler()
+
+
+def test_kapida_ortulen_en_cok_yarim_dakika_bekler():
+    # Örten araç kapıda park ederse karar sonsuza dek beklemez.
+    s = _isin(Sahne(_takipci()))
+    iz, _ = _kapida_ortulen(s, ortulme_sn=takip.ORTULU_EN_COK_SN - 5.0)
+    assert _izin_olaylari(s, iz) == [], s.turler()
+    s.bekle(8.0, [_arac(20, 400, 600, 400)])
+    assert _izin_olaylari(s, iz) == ["CIKTI"], s.turler()
+
+
+def test_kapidan_yuruyerek_cikan_ardindan_gelenle_beklemez():
+    # Kapıda DURMADAN çıkan aracın yerini hemen ardındaki araç kapatır: o
+    # çıkmıştır, karar bugünkü gibi DIKIS_SN sonra verilir.
+    s = _isin(Sahne(_takipci()))
+    s.kare([_arac(900, 150)]).bekle(3.0, [_arac(900, 150)])
+    _yol(s, (900, 150), (60, 600), adim=8)
+    iz = s.t.izler[0]
+    s.bekle(takip.DIKIS_SN + 0.6, [_arac(20, 400, 600, 400)])
+    assert _izin_olaylari(s, iz) == ["CIKTI"], s.turler()
+    # Kapıda durmuştu ama sonra otoparka gidip durmadan geri geldi ve çıktı.
+    s = _isin(Sahne(_takipci()))
+    s.kare([_arac(900, 150)]).bekle(1.0, [_arac(900, 150)])
+    son = _yol(s, (900, 150), (60, 600), adim=8)
+    s.bekle(3.0, [son])
+    iz = s.t.izler[0]
+    _yol(s, (60, 600), (900, 150), adim=8)
+    _yol(s, (900, 150), (60, 600), adim=8)
+    s.bekle(takip.DIKIS_SN + 0.6, [_arac(20, 400, 600, 400)])
+    assert _izin_olaylari(s, iz) == ["CIKTI"], s.turler()
 
 
 def test_kapida_kenardan_uzaklasirken_kaybolan_cikis_sayilmaz():
@@ -1419,6 +1539,777 @@ def test_kapida_donen_arac_isaretlenir():
     assert s.olaylar[0].iz.kenarda_dondu is False
 
 
+def _kirpik_yol(s, bas, son, adim=10, w=500, h=250):
+    """_yol gibi, ama bulucunun gördüğü gibi: resmin solunda kalan kısım kutuda yok."""
+    for i in range(adim + 1):
+        x = bas[0] + (son[0] - bas[0]) * i / adim
+        y = bas[1] + (son[1] - bas[1]) * i / adim
+        if x + w > 20:
+            s.kare([A(max(0.0, x), y, x + w, y + h, 0.8)])
+
+
+def _girip_donen(donus=(160, 420), bas=(-420, 520), **ek):
+    s = _isin(Sahne(_takipci(**{"cikis_kenari": ("sol",), **ek})))
+    s.kare([])
+    _kirpik_yol(s, bas, donus)
+    _kirpik_yol(s, donus, donus, adim=2)
+    _kirpik_yol(s, donus, (-520, 520))
+    s.bekle(6.0, [])
+    return s
+
+
+def test_girip_hemen_cikan_arac_isaretlenir():
+    # 1.4.11 (24.12 19:57): sokaktan bütünüyle içeri girdi, 5 sn
+    # sonra aynı kenardan çıktı; çizgiyi geçmedi. Yönsüz gitti, sunucu bilet
+    # açtı ve açık kaldı. Girdiği ve çıktığı biliniyor.
+    s = _girip_donen()
+    assert s.turler() == ["KAPIDA_KAYBOLDU"], s.turler()
+    iz, o = s.olaylar[0].iz, s.olaylar[0]
+    assert iz.girip_cikti_zaman == iz.dogum_zaman < o.zaman
+    # Çizgiyi de geçti (25.12 10:25; 22 sn içeride): GERI_DONDU da işaretli.
+    s = _girip_donen(donus=(500, 100))
+    assert s.turler() == ["GERI_DONDU"], s.turler()
+    assert s.olaylar[0].iz.girip_cikti_zaman is not None
+
+
+def test_kenardaki_yere_park_edenin_girisi_dogdugu_andir():
+    # 1.4.11 (18.12 16:43): sokaktan girip kenara bitişik ilk yere
+    # park etti; kutusu kenardan ancak dört dakika sonra, çıkarken ayrıldı.
+    # Girişi o an değil, kenarda belirdiği andır (ücret o saatten işler).
+    def park():
+        s = _kenar_saha()
+        s.kare([])
+        for i in range(13):
+            s.kare([A(0, 315 - 21 * i, 24 + 32 * i, 470 - 2 * i, 0.8)], dt_sn=0.2)
+        s.bekle(120.0, [A(0, 47, 460, 433, 0.9)])
+        assert s.turler() in ([], ["ICERIDE"]) and len(s.t.izler) == 1, (s.turler(), s.t.izler)
+        return s, s.t.izler[0]
+    s, iz = park()
+    n = len(s.olaylar)
+    for k in ((120, 13, 640, 375), (240, 13, 800, 375), (330, 13, 900, 375), (330, 13, 900, 380)):
+        s.kare([A(*k, 0.9)])
+    # Geri dönüp aynı kenardan çıktı.
+    for k in ((240, 40, 800, 480), (130, 90, 700, 580), (20, 160, 600, 680), (0, 230, 420, 750),
+              (0, 300, 250, 780), (0, 400, 110, 790)):
+        s.kare([A(*k, 0.9)])
+    s.bekle(6.0, [])
+    assert [(o.tur, o.iz is iz) for o in s.olaylar[n:]] == [("GERI_DONDU", True)], s.turler()
+    assert iz.girip_cikti_zaman == iz.dogum_zaman, (iz.girip_cikti_zaman, iz.dogum_zaman)
+    # İçeri yürüdü: GİRDİ'nin saati de o an (24.12 10:13 geçişin kuralı).
+    s, iz = park()
+    for x in (120, 240, 360, 480, 600, 700, 700):
+        s.kare([A(x, 13, x + 560, 375, 0.9)])
+    s.bekle(12.0, [A(700, 13, 1260, 375, 0.9)])
+    o = [o for o in s.olaylar if o.tur == "GIRDI"]
+    assert len(o) == 1 and o[0].iz is iz and o[0].zaman == iz.dogum_zaman, s.olaylar
+
+
+def test_kamyon_park_aracinin_onune_girip_cikinca_kimlik_degismez():
+    # 1.4.11 (22.12 16:11): kamyon kapıda park aracının önüne girip
+    # çıktı; bulucu bir karede birini, sonrakinde ötekini gördü. Kamyonun izi
+    # park aracına geçti: "araç girdi" — açık bileti kapanırdı.
+    # Kutular o anın kaydından (0.2 sn arayla).
+    s = _kenar_saha(byte_esles=True)
+    P = (0, 1, 380, 261, 0.93)
+    s.bekle(10.0, [A(*P)])
+    park = s.t.izler[0]
+    for kutular in (
+            [P, (1, 146, 191, 627, 0.5)], [P, (0, 118, 200, 625, 0.83)], [P, (0, 111, 207, 625, 0.36)],
+            [P, (0, 109, 210, 625, 0.31)], [P, (0, 110, 209, 625, 0.49)], [P, (0, 96, 215, 625, 0.52)],
+            [(2, 1, 380, 261, 0.92), (0, 19, 239, 627, 0.66)], [(21, 1, 378, 259, 0.91), (1, 3, 119, 621, 0.19)],
+            [(42, 1, 379, 261, 0.92), (0, 0, 171, 622, 0.22)], [(65, 0, 380, 260, 0.91), (0, 2, 145, 354, 0.12)],
+            [(83, 1, 378, 253, 0.87), (0, 0, 167, 325, 0.11)], [(0, 11, 355, 624, 0.88)],
+            [(0, 2, 371, 625, 0.91)], [(0, 1, 374, 625, 0.67)], [(0, 1, 373, 625, 0.8)],
+            [(0, 7, 374, 625, 0.86)], [(0, 1, 373, 624, 0.86)], [(113, 0, 378, 242, 0.82)],
+            [(110, 0, 378, 243, 0.74)], [(103, 0, 378, 244, 0.82)], [(96, 0, 378, 246, 0.89)]):
+        s.kare([A(*k) for k in kutular], dt_sn=0.2)
+    yerdeki = [z for z in s.t.izler if z.son_mono == s.mono and z.kutu[3] < 300]
+    assert len(yerdeki) == 1 and yerdeki[0].gecis is park.gecis, s.t.izler
+    s.bekle(12.0, [A(*P)])
+    assert not [o for o in s.olaylar if o.iz.gecis is park.gecis and o.tur != "ICERIDE"], s.turler()
+
+
+def test_onunden_cekilen_kamyonun_izi_park_aracina_dikilmez():
+    # 1.4.11 (22.12 16:11, aynı olay): kamyon park aracının önünde durdu (aracın
+    # izi park belleğine geçti), çekilirken bir an hiçbir şey bulunmadı, sonra
+    # park aracı göründü: kamyonun izi ona dikildi, "araç girdi".
+    s = _kenar_saha(kapi=[(0, 491), (382, 420), (1200, 415), (1136, 635), (0, 635)], byte_esles=True)
+    P = (45, 1, 380, 261, 0.91)
+    s.bekle(10.0, [A(*P)])
+    park = s.t.izler[0]
+    for k in ((0, 410, 67, 627), (0, 300, 150, 627), (0, 180, 260, 627), (0, 60, 380, 626)):
+        s.kare([A(*P), A(*k, 0.7)], dt_sn=0.2)
+    for i in range(28):
+        s.kare([A(0, 7 + i % 2, 456 - 5 * i, 625, 0.6)], dt_sn=0.2, doku={0: 90 + 20 * (i % 3)})
+    kamyon = [z for z in s.t.izler if z.kutu[3] > 600][0]
+    s.kare([], dt_sn=0.2).kare([], dt_sn=0.2).kare([A(*P)], dt_sn=0.2)
+    assert kamyon.kutu[3] > 600, kamyon.kutu
+    assert [z.gecis is park.gecis for z in s.t.izler if z.kutu[3] < 300] == [True], s.t.izler
+
+
+def test_dogmadan_once_orada_okunan_plaka_yerlesik():
+    # Aynı olay, ikinci güvence: giren iz doğmadan ÖNCE hep aynı yerde okunan
+    # plaka orada duran aracındır, girenin değil.
+    def sahne(sonraki):
+        s = _isin(Sahne(_takipci()))
+        dur = _arac(1100, 20)
+        for _ in range(8):
+            s.kare([dur], [plaka.Kutu(1150, 100, 1200, 112, 0.9)], okunan="34PRS123")
+        s.kare([dur])
+        for x, y in ((180, 330), (400, 210)):
+            s.kare([dur, _arac(x, y)])
+        for _ in range(12):
+            s.kare([dur, _arac(560, 100)], [plaka.Kutu(*sonraki, 0.9)], okunan="34PRS123")
+        return [o for o in s.olaylar if o.tur == "GIRDI"]
+    a, b = sahne((1152, 101, 1202, 113)), sahne((700, 280, 750, 292))
+    assert len(a) == 1 and a[0].iz.yerlesik == {"34PRS123"}, a and a[0].iz.yerlesik
+    assert len(b) == 1 and b[0].iz.yerlesik == set(), b and b[0].iz.yerlesik
+
+
+def test_zayif_kutu_izin_boyunu_bozmaz():
+    # 1.4.11 (25.12 18:10): kenarda beliren aracın ikinci kutusu zayıf
+    # ve küçüktü (0.13, plakanın çevresi); 0.4 sn sonra içeride bulunan gövde
+    # ona uymadı, araç iki parçaya bölündü ve girişi hiç yazılmadı.
+    s = _kenar_saha(kapi=[(0, 491), (382, 420), (1200, 415), (1136, 635), (0, 635)], byte_esles=True)
+    s.kare([]).kare([A(0, 225, 186, 565, 0.7)]).kare([], dt_sn=1.0)
+    s.kare([A(0, 252, 130, 436, 0.13)], dt_sn=0.2)
+    s.kare([A(108, 48, 362, 327, 0.39)], dt_sn=0.4)
+    for k in ((172, 25, 510, 303), (275, 5, 603, 263), (434, 0, 697, 207), (492, 0, 831, 164),
+              (628, 0, 1004, 118), (757, 0, 961, 110), (873, 0, 1065, 97), (1003, 0, 1088, 61)):
+        s.kare([A(*k, 0.6)])
+    s.bekle(6.0, [])
+    assert s.turler() == ["GIRDI"], s.turler()
+    assert s.olaylar[0].iz.kutu[0] > 900, s.olaylar[0].iz.kutu
+    # Uzun izlenen araçta (23.12 15:07 derinde küçülüp kayboldu) son
+    # kutu izindir: yanındaki aracın kutusu eski büyük kutusuna uyup dikilmez.
+    s = _kenar_saha(kapi=[(0, 491), (382, 420), (1200, 415), (1136, 635), (0, 635)], byte_esles=True)
+    s.kare([]).kare([])
+    for i in range(12):
+        s.kare([A(50 * i, 330 - 28 * i, 180 + 74 * i, 520 - 36 * i, 0.9)])
+    for k in ((676, 0, 994, 165, 0.91), (785, 0, 987, 148, 0.85), (872, 0, 990, 100, 0.78),
+              (912, 0, 993, 92, 0.7), (950, 0, 995, 85, 0.59), (967, 0, 995, 64, 0.19)):
+        s.kare([A(*k)])
+    z = [y for y in s.t.izler if y.kutu[0] == 967][0]
+    s.bekle(2.5, []).kare([A(847, 0, 962, 22, 0.5)])
+    assert z.kutu[0] == 967, z.kutu
+
+
+def test_kenardaki_zayif_kutu_kenardan_cikis_degil():
+    # 1.4.11 (18.12 12:00): park aracının önü kapandı, izi 3 sn sonra kenardaki
+    # başka bir aracın zayıf (0.11) parçasına atladı: "kenardan çıktı" kartı.
+    # Kenardan çıkan araç orada sağlam kutuyla görülür (25.12 18:22: 0.43).
+    def sahne(skor):
+        s = _kenar_saha()
+        s.kare([A(300, 0, 690, 150, 0.8)])
+        for i in range(12):
+            s.kare([A(300 - 8 * i, 0, 690 - 14 * i, 150, 0.7)], doku={0: 40 + 20 * i})
+        for x1, x2 in ((170, 430), (120, 330), (60, 250), (0, 186)):
+            s.kare([A(x1, 4, x2, 140, 0.7 if x1 else skor)], doku={0: 90 + x1})
+        s.bekle(6.0, [])
+        return s.turler()
+    assert "KENARDAN_CIKTI" in sahne(0.43), sahne(0.43)
+    assert "KENARDAN_CIKTI" not in sahne(0.11), sahne(0.11)
+
+
+def test_islak_zemindeki_yansima_girmez():
+    # 1.4.11 (22.12 20:56): giren aracın kırmızı stop lambası ıslak
+    # zeminde yansıdı; bulucu yansımaya "otomobil 0.76" dedi, ikinci bir araç
+    # "kapıda görülmeden girdi". Yansıma aracın hemen altında, onun genişliği
+    # içindedir; arkadan gelen gerçek araç kameraya yakın, yani daha geniştir.
+    KAPI = [(0, 491), (382, 420), (1200, 415), (1136, 635), (0, 635)]
+    onde = ((610, 0, 925, 149), (611, 0, 922, 147), (628, 0, 926, 131), (626, 0, 929, 124),
+            (623, 0, 921, 115), (664, 0, 920, 107), (672, 0, 922, 81))
+    yansima = ((621, 240, 843, 393), (630, 222, 856, 352), (640, 212, 852, 334), (642, 202, 855, 326),
+               (661, 210, 875, 312), (673, 168, 880, 304), (702, 128, 893, 256))
+    def sahne(arka):
+        s = _kenar_saha(kapi=KAPI)
+        s.kare([])
+        for i in range(12):
+            s.kare([A(50 * i, 330 - 26 * i, 230 + 60 * i, 520 - 32 * i, 0.9)])
+        n = len(s.t.izler)
+        for a, b in zip(onde, arka):
+            s.kare([A(*a, 0.8), A(*b, 0.6)], dt_sn=0.2)
+        assert len(s.t.izler) == n + 1, s.t.izler
+        s.bekle(6.0, [])
+        return s.turler()
+    assert sahne(yansima).count("GIRDI") == 1, sahne(yansima)
+    gercek = [(x1 - 90, y1, x2 + 90, y2) for x1, y1, x2, y2 in yansima]
+    assert sahne(gercek).count("GIRDI") == 2, sahne(gercek)
+
+
+def test_son_karede_sisen_kutu_cikis_degil():
+    # 1.4.11 (18.12 21:17 minibüs): kapının dibinde kapısı açık duruyordu; son
+    # karede bulucu onu arkasındaki araçla tek kutu yaptı, kutunun altı kapı
+    # alanına indi, iz kayboldu: "araç çıktı". Kenardan çıkan aracın kutusu
+    # daralır (78 çıkış: en çok 1,29 kat genişleyen oldu; bu 1,76). Kutular o
+    # anın kaydından, kapı alanı sahanınki.
+    def sahne(son):
+        s = _kenar_saha(kapi=[(0, 491), (382, 420), (1200, 415), (1136, 635), (0, 635)])
+        s.kare([])
+        for x2, y2 in ((207, 503), (235, 490), (254, 473), (275, 451), (291, 440), (303, 432),
+                       (317, 422), (327, 415), (332, 410)):
+            s.kare([A(0, 1, x2, y2, 0.85)], dt_sn=0.3)
+        s.bekle(8.0, [A(0, 1, 334, 410, 0.8)])
+        assert s.turler() == ["GIRDI"], s.turler()
+        for i in range(24):                              # kapısı açılıp kapanıyor
+            s.kare([A(*((150, 1, 342, 279), (1, 1, 341, 419), (3, 0, 339, 401))[i % 3], 0.2)],
+                   doku={0: 40 + 50 * (i % 3)})
+        s.kare([A(*son, 0.6)], doku={0: 160})
+        s.bekle(8.0, [])
+        return s.turler()[1:]
+    assert "CIKTI" not in sahne((4, 1, 602, 447)), sahne((4, 1, 602, 447))
+    assert "CIKTI" in sahne((0, 60, 402, 480)), sahne((0, 60, 402, 480))
+
+
+def test_arkadaki_park_aracinin_puani_sayilmaz():
+    # 1.4.11 (18.12 13:24 ve 22.12 17:15 bira kasası taşıyanlar): park aracının
+    # önünden geçerken bulucu ikisini tek kutu buldu, "otomobil 0.81". O puan
+    # arkadaki aracındır; geçenin kendi puanı en çok 0.51'di.
+    def sahne(son):
+        s = _kenar_saha()
+        c = A(0, 10, 420, 267, 0.96)
+        s.bekle(8.0, [c])
+        for k, p in (((0, 438, 117, 629), 0.31), ((0, 350, 179, 625), 0.42),
+                     ((0, 217, 283, 570), 0.51), ((0, 102, 440, 470), 0.5)):
+            s.kare([c, A(*k, p)])
+        s.kare([son])
+        return max((z for z in s.t.izler), key=lambda z: z.id).gecis.arac_max
+    assert sahne(A(0, 7, 578, 391, 0.81)) == 0.51
+    # Yeri örtmeyen kutu kendi puanıdır.
+    assert sahne(A(30, 60, 520, 440, 0.81)) == 0.81
+    # Küçücük bir park aracının önünden geçen büyük araç da.
+    s = _kenar_saha()
+    k = A(441, 0, 664, 84, 0.8)
+    s.bekle(8.0, [k])
+    s.kare([k, A(0, 300, 200, 700, 0.6)]).kare([A(0, 100, 420, 700, 0.7)]).kare([A(0, 0, 900, 600, 0.9)])
+    assert max((z for z in s.t.izler), key=lambda z: z.id).gecis.arac_max == 0.9
+
+
+def test_onu_acilan_park_araci_girdi_sayilmaz():
+    # 1.4.11 (22.12 18:16): çıkan aracın arkasındaki park aracı yarım
+    # bulundu, sonraki karede tam: kutusu "kapıdan uzaklaştı", girdi sayıldı.
+    # Doğduğu karede başka bir aracın kapladığı yerdeki araç gelmedi, göründü.
+    def sahne(onundeki):
+        s = _kenar_saha()
+        c = [A(0, 10, 420, 795, 0.9)] if onundeki else [A(900, 10, 1400, 300, 0.9)]
+        s.bekle(1.2, c)
+        s.kare(c + [A(141, 5, 386, 410, 0.5)]).kare(c + [A(122, 7, 377, 232, 0.64)])
+        return s.bekle(8.0, c + [A(0, 7, 381, 245, 0.9)])
+    assert "GIRDI" not in sahne(True).turler(), sahne(True).turler()
+    assert "GIRDI" in sahne(False).turler(), "önü açık, kapıdan uzaklaşan araç girdi"
+
+
+def test_girip_cikti_sayilmayanlar():
+    # Yalnız önü girdi, kenardan hiç ayrılmadı (25.12 10:36 belediye kamyonu).
+    s = _girip_donen(donus=(-40, 480))
+    assert s.turler() == ["KAPIDA_KAYBOLDU"], s.turler()
+    assert s.olaylar[0].iz.girip_cikti_zaman is None
+    # Kapıda beklerken izi yenilenen, sonra ÇIKAN araç: kenarda BÜYÜK doğdu —
+    # içeriden geliyor olabilir (girdi denirse eski bileti yanlış kapanırdı).
+    s = _girip_donen(bas=(-150, 520))
+    assert s.turler() == ["KAPIDA_KAYBOLDU"], s.turler()
+    assert s.olaylar[0].iz.girip_cikti_zaman is None
+    # Köprü açılırken kapıda olan araç: nereden geldiği bilinmez.
+    s = Sahne(_takipci(cikis_kenari=("sol",)))
+    for donus in ((160, 420),):
+        _kirpik_yol(s, (-420, 520), donus)
+        _kirpik_yol(s, donus, (-520, 520))
+    s.bekle(6.0, [])
+    assert all(o.iz.girip_cikti_zaman is None for o in s.olaylar), s.turler()
+    # Çıkış kenarı tanımsız: kural kapalı.
+    s = _girip_donen(cikis_kenari=())
+    assert s.olaylar and s.olaylar[0].iz.girip_cikti_zaman is None
+
+
+def _kutulu(kutular, **ek):
+    s = _isin(Sahne(_takipci(**{"kapi": SAHA_KAPI, "cikis_kenari": ("sol",), **ek})))
+    s.kare([])
+    for x1, x2 in kutular:
+        s.kare([A(x1, 5, x2, 799, 0.8)])
+    s.bekle(6.0, [])
+    return s
+
+
+def test_goruntuyu_kaplayan_kamyon_girdi():
+    # 1.4.11 (25.12 12:49, 16:43 Tuborg): kamyon sol kenarda dar doğdu,
+    # görüntünün tümünü kapladı ve kameranın önünden geçip gitti. Kutusunun alt
+    # ortası hep kapıda kaldı: "dönüp gitti" sayıldı, hiçbir kayıt oluşmadı.
+    giren = [(0, 210), (2, 510), (1, 700), (1, 940), (20, 1560)]
+    s = _kutulu(giren)
+    assert s.turler() == ["GIRDI"], s.turler()
+    assert s.olaylar[0].zaman == s.olaylar[0].iz.son_zaman
+    # Son karede yalnızca bir parçası bulundu (23.12 11:17): yine girdi.
+    s = _kutulu(giren + [(2, 755)])
+    assert s.turler() == ["GIRDI"], s.turler()
+    # Geri geri çıktı (23.12 15:41): girmedi.
+    s = _kutulu(giren + [(1, 940), (1, 600), (0, 300), (0, 150)])
+    assert "GIRDI" not in s.turler(), s.turler()
+    # Kaplamadan kayboldu, büyük doğdu, çıkış kenarı tanımsız: eskisi gibi.
+    for s in (_kutulu(giren[:-1]), _kutulu([(0, 900), (1, 1100), (20, 1560)]),
+              _kutulu(giren, cikis_kenari=())):
+        assert s.turler() == ["KAPIDA_KAYBOLDU"], s.turler()
+
+
+def test_ortada_dogup_cikis_kenarindan_giden_cikti():
+    # 1.4.11 (25.12 18:34 Tuborg): görüntünün ortasında bulunan kamyon sol
+    # kenardan gitti — içerideydi, çıktı. Kart yönsüz açılıyordu.
+    cikan = [(525, 1275), (373, 1105), (165, 1068), (7, 965), (1, 720), (1, 485), (0, 172)]
+    s = _kutulu(cikan)
+    assert s.turler() == ["CIKTI"], s.turler()
+    # Kenarda doğan, kenara varmadan kaybolan, kenarı tanımsız: yönü bilinmez.
+    for s in (_kutulu([(0, 700), (1, 720), (1, 485), (0, 172)]), _kutulu(cikan[:3]),
+              _kutulu(cikan, cikis_kenari=())):
+        assert s.turler() == ["KAPIDA_KAYBOLDU"], s.turler()
+
+
+def test_kapida_bekleyip_kenardan_giden_cikti():
+    # 1.4.11 (22.12 15:37, 25.12 16:04): kapıda bekleyen
+    # aracın izi orada yenilendi (kenarda BÜYÜK doğdu, durdu), sonra kenardan
+    # gitti. "Dönüp gitti" sayıldı, hiçbir kayıt oluşmadı.
+    bekle = [(0, 440)] * 12
+    cikan = [(0, 360), (0, 270), (0, 180), (0, 80)]
+    s = _kutulu(bekle + cikan)
+    assert s.turler() == ["CIKTI"], s.turler()
+    assert s.olaylar[0].iz.kenarda_dondu is False
+    # Sokaktan gelip kapıda bekleyen ve dönen (dar doğdu), kapıda hiç durmayan,
+    # çıkan aracın kenarda kalan kuyruğu (araç boyunda değil): eskisi gibi.
+    for k in ([(0, 60), (0, 130), (0, 210), (0, 300)] + bekle + cikan, [(0, 440)] + cikan,
+              [(0, 160)] * 12 + [(0, 120), (0, 60)],
+              [(0, 250), (0, 420), (0, 600)] + [(0, 600)] * 12 + [(0, 480), (0, 330), (0, 180), (0, 60)]):
+        s = _kutulu(k)
+        assert s.turler() == ["KAPIDA_KAYBOLDU"], (k[0], s.turler())
+
+
+def _kenar_saha(**ek):
+    return _isin(Sahne(_takipci(**{"kapi": SAHA_KAPI, "cikis_kenari": ("sol",), **ek})))
+
+
+def test_onu_kapanan_park_araci_kenardan_cikmadi():
+    # 1.4.11 (22.12 15:58 ve 18:44): sol sırada park etmiş aracın
+    # önüne kamyon geldi, aracın kutusu kenara doğru daralıp kayboldu —
+    # "kenardan çıktı" kartı açıldı. Araç yerinde: kamyon çekilince aynı iz.
+    park = A(0, 5, 390, 330, 0.9)
+    def kamyon(x):
+        return A(x, 0, x + 700, 799, 0.8)
+    s = _kenar_saha().bekle(4.0, [park])
+    z = s.t.izler[0]
+    for x, sag in ((450, 390), (300, 290), (150, 140), (20, 25)):
+        s.kare([kamyon(x), A(0, 25, sag, 260, 0.6)])
+    s.bekle(8.0, [kamyon(10)])
+    assert "KENARDAN_CIKTI" not in s.turler() and z.durum == "bitti", (s.turler(), z)
+    s.bekle(3.0, [park])
+    assert [y for y in s.t.izler if y.gecis is z.gecis], "yerinde yeniden bulunan aynı araç"
+    assert "KENARDAN_CIKTI" not in s.turler() and "GIRDI" not in s.turler(), s.turler()
+    # Yerinden kalkıp kenardan giden araç — eski yerinde kamyon dursa da —
+    # ve önü kapanmadan kenarda kaybolan araç: olası çıkış, eskisi gibi.
+    for kamyonlu in (True, False):
+        s = _kenar_saha().bekle(4.0, [A(500, 5, 890, 330, 0.9)])
+        for x in (400, 280, 140, 0, 0):
+            s.kare([A(x, 5, x + (390 if x else 200), 330, 0.9)]
+                   + ([A(500, 0, 1200, 500, 0.8)] if kamyonlu and x < 280 else []))
+        s.bekle(6.0, [A(500, 0, 1200, 500, 0.8)] if kamyonlu else [])
+        assert "KENARDAN_CIKTI" in s.turler(), (kamyonlu, s.turler())
+    # Yerinden kenara doğru çıkan, önünde kimse olmayan araç (başkası uzakta).
+    s = _kenar_saha()
+    for x in (300, 200, 100):
+        s.kare([A(x, 5, x + 390, 330, 0.9)])
+    s.bekle(4.0, [park])
+    for sag, alt in ((240, 300), (130, 220), (60, 150), (40, 110)):
+        s.kare([A(0, 5, sag, alt, 0.9), A(900, 0, 1300, 300, 0.8)])
+    s.bekle(6.0, [A(900, 0, 1300, 300, 0.8)])
+    assert s.turler()[-1:] == ["KENARDAN_CIKTI"], s.turler()
+
+
+def test_goruntuyu_kaplayan_kamyon_kapida_beklerken_cikmadi():
+    # 1.4.11 (22.12 15:59): kamyon kapıda beş dakika bekledi. Bu
+    # kadar büyükken bulucu onu ara ara görmez (32 sn'ye dek): çıkışı ilk
+    # kayboluşunda, beş dakika erken yazıldı. Görüntüyü boydan boya kaplayan
+    # araç daralmadan gitmez: yerinde yeniden görülürse aynı izdir.
+    def gelen():
+        s = _kenar_saha().bekle(0.9, [A(1000, 0, 1500, 180, 0.8)])
+        for x1, x2, y2 in ((800, 1400, 300), (600, 1300, 500), (300, 1150, 700)):
+            s.kare([A(x1, 0, x2, y2, 0.8)])
+        return s.kare([A(6, 6, 930, 790, 0.8)]).bekle(1.8, [A(6, 6, 930, 790, 0.8)])
+    s = gelen()
+    z = s.t.izler[0]
+    s.bekle(32.0, [])
+    assert s.turler() == [], s.turler()
+    s.kare([A(2, 3, 880, 799, 0.4)]).kare([A(2, 3, 880, 799, 0.4)])
+    assert z.durum == "izleniyor", (z, s.t.izler)
+    # Öteki ucu bir an tek başına bulundu: kamyon oraya sıçramadı (duruyor
+    # sayılmazken de — ışığı değişti).
+    s.kare([A(2, 3, 880, 799, 0.4)], doku={0: 150}).bekle(1.0, [])
+    assert not z.duruyor
+    s.kare([A(925, 3, 1597, 799, 0.4)]).kare([A(925, 3, 1597, 799, 0.4)])
+    assert z.kutu.x1 == 2, z.kutu
+    s.kare([A(2, 3, 800, 799, 0.4)])
+    assert z.kutu.x1 == 2 and z.durum == "izleniyor", z.kutu
+    for x2 in (600, 380, 150):
+        s.kare([A(0, 3, x2, 799, 0.8)])
+    son = z.son_zaman
+    s.bekle(6.0, [])
+    assert [(o.tur, o.zaman, o.iz is z) for o in s.olaylar if o.iz is z] == [("CIKTI", son, True)], s.turler()
+    # Hiç yeniden görülmezse çıkmıştır (saati son görüldüğü an).
+    s = gelen()
+    z = s.t.izler[0]
+    son = z.son_zaman
+    s.bekle(takip.KOCA_BEKLE_SN + 6.0, [])
+    assert [(o.tur, o.zaman) for o in s.olaylar] == [("CIKTI", son)], s.turler()
+    # Ardındaki park aracı yeniden göründüyse kamyon gitmiştir: beklenmez.
+    # Önünden geçen kişi / el arabası kamyonun gittiğini göstermez.
+    for sinif, tur in ((2, ["CIKTI"]), (arac.MOTOSIKLET, [])):
+        s = gelen()
+        s.bekle(6.0, [A(450, 5, 700, 160, 0.8, sinif)])
+        assert s.turler() == tur, (sinif, s.turler())
+    # Boydan boya kaplamayan araç beklemez; kapıdan girmekte olan kamyon da.
+    s = _kenar_saha().bekle(0.9, [A(1000, 0, 1500, 180, 0.8)])
+    for x1, x2, y1, y2 in ((800, 1400, 0, 300), (600, 1300, 0, 500), (300, 1050, 50, 700), (0, 780, 200, 799)):
+        s.kare([A(x1, y1, x2, y2, 0.8)])
+    s.bekle(6.0, [])
+    assert s.turler() == ["CIKTI"], s.turler()
+    s = _kutulu([(0, 210), (2, 510), (1, 700), (1, 940), (20, 1560)])
+    assert s.turler() == ["GIRDI"], s.turler()
+
+
+def test_onunden_cikan_arac_kapida_durana_karismaz():
+    # 1.4.11 (23.12 20:35): kapıda duran polis aracının önünden geçip
+    # çıkan araç onu iki saniye örttü. Araç uzaklaşırken yeri yeniden görünen
+    # polis aracının kutusu çıkanın izine, çıkanın kutusu polis aracının izine
+    # geçti: çıkış hiç yazılmadı, dört dakika sonra polis aracı onun plakasıyla
+    # "çıktı". Durduğu yerde yeniden görünen kutu duran aracındır.
+    duran = A(0, 41, 393, 560, 0.9)
+    s = _kenar_saha().bekle(6.0, [duran])
+    p = s.t.izler[0]
+    # Farları duranın piksellerini değiştirir: "duruyor" işareti düşer, ama
+    # araç yerinden kıpırdamamıştır.
+    for i, k in enumerate(((1000, 0, 1500, 300), (800, 20, 1400, 450), (640, 20, 1240, 650),
+                           *[(640, 20, 1240, 650)] * 9, (540, 40, 1250, 700),
+                           (440, 60, 1270, 790), (250, 90, 1200, 790), (110, 107, 1142, 790))):
+        s.kare([A(*k, 0.9), duran], doku={1: 80 + 60 * (i % 2)})
+    assert not p.duruyor and p.son_mono - p.durus_mono >= takip.DIKIS_SN
+    c = next(z for z in s.t.izler if z is not p)
+    for x2 in (1080, 1000, 935, 890, 850, 800, 730, 630, 522):
+        s.kare([A(1, 40, x2, 790, 0.9)])
+    s.kare([A(0, 41, 392, 460, 0.9), A(1, 410, 414, 790, 0.85)])
+    assert p.kutu.y1 == 41 and p.kutu.x2 == 392 and c.kutu.y1 == 410, (p.kutu, c.kutu)
+    s.kare([duran, A(0, 500, 300, 790, 0.6)])
+    s.bekle(6.0, [duran])
+    assert [(o.tur, o.iz) for o in s.olaylar if o.iz in (p, c)] == [("CIKTI", c)], s.olaylar
+    assert p.kutu == duran and p.durum == "izleniyor", (p, p.kutu)
+
+
+def test_farla_aydinlanan_duran_arac_ortulunce_cikmadi():
+    # 1.4.11 (23.12 20:35, aynı olay): yaklaşan aracın farı altı saniye boyunca
+    # duranın piksellerini değiştirdi ("duruyor" düştü), sonra araç onu altı
+    # saniye örttü. Kutusu hep yerindeydi: beklenir, çıkmış sayılmaz.
+    duran = A(0, 41, 393, 560, 0.9)
+    s = _kenar_saha().bekle(6.0, [duran])
+    p = s.t.izler[0]
+    for i in range(20):
+        s.kare([A(900 - 13 * i, 0, 1500 - 13 * i, 600, 0.9), duran], doku={1: 80 + 60 * (i % 2)})
+    assert not p.duruyor and p.son_mono - p.durus_mono >= takip.DIKIS_SN
+    for x1 in (440, 250, 110, 1):
+        s.kare([A(x1, 60, x1 + 1000, 790, 0.9)])
+    for i in range(20):
+        s.kare([A(1, 60 + i % 2, 1000, 790, 0.9)], doku={0: 40 + 50 * (i % 3)})
+    assert [o.tur for o in s.olaylar if o.iz is p] == [] and p.durum == "kayip", (p, s.turler())
+    s.kare([duran, A(700, 60, 1500, 700, 0.9)])
+    assert p.durum == "izleniyor" and p.kutu == duran, p
+
+
+def test_motosiklet_gorunen_kareler_sayilir():
+    # 1.4.11: el arabası karelerin çoğunda motosiklet, birkaçında araç diye
+    # bulunur; izin sınıfı yalnız en iyi karesinden gelir. Pay köprüde sorulur.
+    s = _isin(Sahne(_takipci()))
+    for i in range(8):
+        s.kare([A(300 + 20 * i, 200, 500 + 20 * i, 420, 0.5 + 0.03 * i, 3 if i % 2 else 2)])
+    g = s.t.izler[0].gecis
+    assert (g.moto_kare, g.arac_kare) == (4, 8), vars(g)
+    # İz devrinde ikisi de taşınır.
+    y = _Gecis()
+    y.arac_max, y.moto_kare, y.arac_kare = 0.1, 1, 2
+    takip._arac_karesini_tasi(g, y)
+    assert (y.moto_kare, y.arac_kare) == (5, 10)
+
+
+def test_arac_izi_yanindaki_el_arabasina_gecmez():
+    # 1.4.11 (25.12 17:39): kapıda bekleyen aracın kutusu bir karede
+    # bulunmadı, iz yanındaki el arabasının (bulucuya göre motosiklet) kutusuna
+    # geçti; aracın kendisi el arabasının izine kaldı: girişi "içeride" oldu,
+    # yanına plakasız bir kart açıldı.
+    def m(x):
+        return A(x, 420, x + 330, 798, 0.6, arac.MOTOSIKLET)
+    s = _kenar_saha()
+    for x2 in (150, 230, 290):
+        s.kare([A(0, 270, x2, 799, 0.9, 2)])
+    z = s.t.izler[0]
+    s.kare([m(200)]).kare([A(0, 270, 290, 799, 0.9, 2), m(200)])
+    assert z.kutu.x2 == 290 and len(s.t.izler) == 2, (z.kutu, s.t.izler)
+    # Dikişte de; motosikletin kendi izi ise sürer.
+    s = _kenar_saha()
+    for x in (300, 320, 340):
+        s.kare([m(x)])
+    z = s.t.izler[0]
+    s.bekle(2.1, [])
+    s.kare([A(400, 420, 730, 798, 0.9, 2)]).kare([m(560), A(400, 420, 730, 798, 0.9, 2)])
+    assert z.kutu.x1 == 560, (z.kutu, s.t.izler)
+
+
+def _kenardan_giren(s, bas=(-470, 80), son=(700, 120), w=500):
+    """Kapının ÜSTÜNDEN (çizginin dışından) sol kenardan giren araç, içeride durur."""
+    _kirpik_yol(s, bas, son, adim=36, w=w)
+    s.bekle(3.0, [A(son[0], son[1], son[0] + w, son[1] + 250, 0.8)])
+
+
+def test_kapinin_ustunden_kenardan_giren_girdi():
+    # 1.4.11 (24.12 10:13): aracın ilk görünen dar şeridi sol
+    # kenarda, kapı çizgisinin 73 px üstündeydi — "zaten içerideydi" sayıldı,
+    # giriş yerine "içeride" gitti. Sol kenar sokaktır (CIKIS_KENARI).
+    s = _isin(Sahne(_takipci(cikis_kenari=("sol",))))
+    s.kare([])
+    _kenardan_giren(s)
+    assert s.turler() == ["GIRDI"], s.turler()
+    assert s.olaylar[0].iz.kapida_gorulmedi is True          # kayda yazılır
+    # Çıkış kenarı tanımsızsa eskisi gibi.
+    s = _isin(Sahne(_takipci()))
+    s.kare([])
+    _kenardan_giren(s)
+    assert "GIRDI" not in s.turler(), s.turler()
+
+
+def test_park_etmis_aracin_onunden_giren_girdi():
+    # 1.4.11 (22.12 15:38): ilk şeridi, sol sırada park etmiş (ve
+    # görülen) aracın kutusunun içindeydi. O araç görünüyor: giren başkasıdır.
+    s = _isin(Sahne(_takipci(cikis_kenari=("sol",))))
+    park = A(0, 20, 420, 300, 0.9)
+    s.bekle(3.0, [park])
+    for i in range(37):
+        x = -470 + 1170 * i / 36
+        if x + 500 > 20:
+            s.kare([park, A(max(0.0, x), 80 + min(i, 12) * 14, x + 500, 330 + min(i, 12) * 6, 0.8)])
+    s.bekle(3.0, [park, A(700, 248, 1200, 402, 0.8)])
+    assert s.turler() == ["GIRDI"], s.turler()
+
+
+def test_aracla_yuruyen_parcanin_izi_kopmaz():
+    # 1.4.11 (test_kopru takip_ikiz_parca): parça kutu aracın kutusunun içinde,
+    # onunla hızlı yürüyor; plaka parçanın içinde okunuyor. Gölge kuralı onu her
+    # karede yeni ize bölüyordu: plaka tek görünümlük izlere dağılıp kayboldu.
+    s = _kenar_saha()
+    for i in range(10):
+        x, y = 10 + 70 * i, 590 - 58 * i
+        s.kare([A(x, y, x + 320, y + 200, 0.73), A(x + 128, y + 120, x + 448, y + 200, 0.58)], dt_sn=0.2)
+    assert len(s.t.izler) == 2 and all(z.gorulme >= 9 for z in s.t.izler), s.t.izler
+
+
+def test_park_aracinin_icindeki_golge_giren_araca_dikilmez():
+    # 1.4.11 (23.12 12:03): park etmiş aracın kutusunun İÇİNDE ikinci
+    # bir kutu (aynı aracın parçası) ayrı iz oldu, düştü; 1.8 sn sonra kapıdan
+    # giren aracın ilk kutusu ona dikildi: "zaten içerideydi", girişi düştü.
+    s = _isin(Sahne(_takipci(cikis_kenari=("sol",))))
+    park = A(0, 20, 480, 300, 0.9)
+    s.bekle(2.0, [park])
+    for g in (A(5, 25, 300, 150, 0.4), A(5, 25, 310, 145, 0.4), A(90, 25, 215, 400, 0.4)):
+        s.kare([park, g])
+    golge = [z for z in s.t.izler if z.kutu[2] < 400][0]
+    s.bekle(1.8, [park])
+    for i in range(11):
+        son = _arac(50 * i, 440 - 32 * i, 270, 350)
+        s.kare([park, son])
+    s.bekle(3.0, [park, son])
+    assert "GIRDI" in s.turler(), s.turler()
+    assert all(o.iz is not golge for o in s.olaylar if o.tur == "GIRDI")
+
+
+def test_kenar_girisi_sayilmayanlar():
+    # Kenarda BÜYÜK doğan (sol sırada park etmiş, izi yenilenen) araç yola çıktı.
+    s = _isin(Sahne(_takipci(cikis_kenari=("sol",))))
+    s.kare([])
+    _kenardan_giren(s, bas=(-150, 80))
+    assert "GIRDI" not in s.turler(), s.turler()
+    # Park etmiş aracın önü açılırken dar doğan iz: yerinde kalır, kenardan ayrılmaz.
+    s = _isin(Sahne(_takipci(cikis_kenari=("sol",))))
+    s.kare([])
+    for w in (60, 150, 300, 450, 450, 450):
+        s.kare([A(0, 80, w, 330, 0.8)])
+    s.bekle(3.0, [A(0, 80, 450, 330, 0.8)])
+    assert "GIRDI" not in s.turler(), s.turler()
+    # Başka bir aracın (park etmiş, az önce örtülen) yerinde dar doğan, sonra
+    # yola çıkan: o araçtır, sokaktan gelmedi.
+    s = _isin(Sahne(_takipci(cikis_kenari=("sol",))))
+    park = A(0, 80, 480, 330, 0.8)
+    s.bekle(3.0, [park])
+    s.bekle(12.0, [])                                        # önünde görünmez
+    _kenardan_giren(s, bas=(-440, 80))
+    assert "GIRDI" not in s.turler(), s.turler()
+
+
+def test_yuruyen_plaka():
+    """
+    1.4.11: aynı plaka kısa sürede bir buçuk genişlikten uzak iki yerde okunduysa
+    aracı yürüyor (25.12 18:23) — hangi izde okunduğu fark etmez. Park
+    etmiş aracın plakası (22.12 10:07) dakikalarca aynı yerdedir.
+    """
+    def oku(yerler, metin="35HA1234", emin=True, adim=0.6):
+        t = _takipci()
+        for i, (x, y) in enumerate(yerler):
+            m = 100.0 + adim * i
+            s = (([(metin, 0.99)] * 2, (metin, 0.99) if emin else None))
+            t.guncelle(takip.Olcum(i, m, T0, np.zeros((4, 4, 3), np.uint8),
+                                   np.zeros((120, 160), np.uint8), [],
+                                   [(plaka.Kutu(x, y, x + 74, y + 24, 0.9), s)]))
+        return t, m
+    t, m = oku([(652, 78), (459, 111)])
+    assert t.yuruyen_plakalar(m) == {"35HA1234"}
+    assert t.yuruyen_plakalar(m + 4) == {"35HA1234"}
+    assert t.yuruyen_plakalar(m + takip.YURUYEN_SN + 1) == set()      # eskidi
+    for t, m in (oku([(355, 126)] * 30), oku([(355, 126), (455, 126)]),       # duran, az yürüyen
+                 oku([(652, 78), (459, 111)], emin=False),                     # emin değil
+                 oku([(652, 78), (459, 111)], adim=takip.YURUYEN_SN + 1)):     # dakikalar arayla
+        assert t.yuruyen_plakalar(m) == set(), t.yuruyen_plakalar(m)
+
+
+def _bantli(i: int, genlik: float = 25.0, taban: int = 80) -> np.ndarray:
+    """25.12 17:52: satırlar boyunca kayan koyu bantlar (kare başına yer değiştirir)."""
+    y = np.arange(120)
+    satir = taban + genlik * np.sin(2 * np.pi * (y / 60.0 + 0.37 * i))
+    return np.repeat(satir[:, None], 160, axis=1).astype(np.uint8)
+
+
+def test_isik_bandi_olcusu():
+    """
+    1.4.11 (25.12 17:52-18:00): lamba titremesi görüntüyü yatay bantlarla
+    doldurdu, boş avluda on yanlış kart. Beş günün 22 klibinde olağan sahnenin
+    en büyüğü 0,17; bantta 7,8 (ISIK_BANT_ESIK 1).
+    """
+    def olc(gri, n=60, adim=0.2, b=None):
+        b = b or takip.IsikBandi()
+        for i in range(n):
+            b.kare(gri(i), 100.0 + adim * i)
+        return b
+    b = olc(_bantli)
+    assert b.bozuk(112.0) and b.bozuk(112.0 + takip.ISIK_HATIR_SN - 1)
+    assert not b.bozuk(112.0 + takip.ISIK_HATIR_SN + 1)
+    # Duran sahne, karenin tümünün aydınlanıp kararması, önünden geçen araç.
+    assert not olc(lambda i: np.full((120, 160), 80, np.uint8)).bozuk(112.0)
+    assert not olc(lambda i: np.full((120, 160), 60 + 30 * (i % 2), np.uint8)).bozuk(112.0)
+
+    def arac(i):
+        g = np.full((120, 160), 80, np.uint8)
+        if i % 2:                       # karşı uçta: bir karede görünüp ötekinde yok
+            g[30:90, 60:130] = 200
+        return g
+    assert not olc(arac).bozuk(112.0)
+
+    # Görüntünün üçte ikisini kaplayan kamyon (25.12 16:43): satırın ortancasını
+    # da oynatır ama bir ucunu oynatmaz.
+    def kamyon(i):
+        g = np.full((120, 160), 80, np.uint8)
+        g[10 + i % 7:90 + i % 11, 0:110] = 90 + 40 * (i % 3)
+        return g
+    assert not olc(kamyon).bozuk(112.0)
+
+    # Satırın sol yarısı aydınlanırken sağ yarısı kararıyor (iki araç): bant değil.
+    def capraz(i):
+        g = np.full((120, 160), 80, np.uint8)
+        g[30:90, 0:80] += 40 * (i % 2)
+        g[30:90, 80:] -= 40 * (i % 2)
+        return g
+    assert not olc(capraz).bozuk(112.0)
+    # Tek tük bant (birkaç kare) yetmez; az ölçümle karar verilmez.
+    assert not olc(lambda i: _bantli(i if i % 5 == 0 else 0)).bozuk(112.0)
+    assert not olc(_bantli, n=takip.ISIK_EN_AZ_OLCUM - 1).bozuk(104.0)
+
+    # Göze görünmeyen titreme: iki satır bir gri düzey.
+    def titreme(i):
+        g = np.full((120, 160), 80, np.uint8)
+        g[40:42] += i % 2
+        return g
+    assert not olc(titreme).bozuk(112.0)
+
+
+def test_isik_bozukken_olayin_izi_isaretli():
+    # Olay bantlar varken (ya da hemen sonra) verildiyse izi işaretlidir.
+    for bant in (True, False):
+        t = _takipci()
+        s = _isin(Sahne(t))
+        if bant:
+            for i in range(60):
+                t.isik.kare(_bantli(i), s.mono - 12 + 0.2 * i)
+        _yol(s, (60, 600), (900, 150), adim=10)
+        s.bekle(4.0, [_arac(900, 150)])
+        olay = [o for o in s.olaylar if o.tur == "GIRDI"]
+        assert olay and olay[0].iz.isik_bozuk is bant, (bant, s.turler())
+
+
+def test_sokaktan_girip_kapida_kalan_arac_girdi():
+    # 1.4.11 (25.12 15:10): sokaktan geldi, kapı alanında 110 sn
+    # bekledi; girdi ancak çizgiyi geçince verildi. 23.12 20:27 polis aracı:
+    # girdi, döndü, kapı alanına park etti; "geri döndü" diye hiç verilmedi.
+    # Sokaktan bütünüyle giren araç GIRIS_TAVAN_SN sonra girdiği anla girdidir.
+    for yol in ([(160, 420)], [(500, 100), (160, 420)]):
+        s = _isin(Sahne(_takipci(cikis_kenari=("sol",))))
+        s.kare([])
+        bas = (-420, 520)
+        for son in yol:
+            _kirpik_yol(s, bas, son)
+            bas = son
+        s.t.izler[0].plaka_yazildi = True
+        s.bekle(40.0, [A(160, 420, 660, 670, 0.8)])
+        assert s.turler() == ["GIRDI"], s.turler()
+        assert (s.olaylar[0].zaman - T0).total_seconds() < 5, "giriş, resme girdiği an"
+        # Sonra çıkarsa çıkışı olağan ÇIKTI'dır.
+        _kirpik_yol(s, (160, 420), (-520, 520))
+        s.bekle(6.0, [])
+        assert s.turler() == ["GIRDI", "CIKTI"], s.turler()
+
+
+def test_kapida_bekleyen_plakasiz_arac_acele_edilmez():
+    # 1.4.11 (24.12 12:34): kapıda iki dakika bekledi, plakası ancak
+    # yürüyünce okundu. 30 sn'de girdi denirse boş yere plakasız kart açılır.
+    s = _isin(Sahne(_takipci(cikis_kenari=("sol",))))
+    s.kare([])
+    _kirpik_yol(s, (-420, 520), (160, 420))
+    a = [A(160, 420, 660, 670, 0.8)]
+    s.bekle(120.0, a)
+    assert s.turler() == ["KAPIDA_BEKLIYOR"], s.turler()
+    s.bekle(300.0, a)                                         # hiç okunmadı: kart
+    assert s.turler() == ["KAPIDA_BEKLIYOR", "GIRDI"], s.turler()
+    # Beklerken içeri yürürse girdi olağan yoldan gelir.
+    s = _isin(Sahne(_takipci(cikis_kenari=("sol",))))
+    s.kare([])
+    _kirpik_yol(s, (-420, 520), (160, 420))
+    s.bekle(50.0, a)
+    son = _yol(s, (160, 420), (700, 100), adim=10, w=500, h=250)
+    s.bekle(4.0, [son])
+    assert s.turler() == ["GIRDI"], s.turler()
+
+
+def test_kapida_gorulmedi_isareti_giristen_cikisa_kalmaz():
+    # 1.4.11 (22.12 15:38): kapıda görülmeden giren aracın işareti
+    # kapıda görülerek yapılan çıkışında da duruyordu: emin plaka karta döndü.
+    s = _isin(Sahne(_takipci(cikis_kenari=("sol",))))
+    s.kare([])
+    _kenardan_giren(s)
+    iz = s.olaylar[0].iz
+    assert iz.kapida_gorulmedi is True
+    _kirpik_yol(s, (700, 120), (-300, 520), adim=20)
+    s.bekle(6.0, [])
+    assert s.turler() == ["GIRDI", "CIKTI"] and s.olaylar[1].iz is iz, s.turler()
+    assert iz.kapida_gorulmedi is False
+
+
+def test_kapi_cizgisinde_duran_giren_arac_geri_donmus_sayilmaz():
+    # 1.4.11 (23.12 20:27, polis aracı): içeri girdi, tam kapı çizgisinde
+    # durdu; kutusu 2 px içeri oynayınca "geri döndü" sayıldı, giriş düştü.
+    s = _isin(Sahne(_takipci()))
+    s.kare([])
+    _yol(s, (30, 560), (450, 190), adim=6)
+    son = _yol(s, (450, 190), (300, 255), adim=3)            # alt kenar 455: çizginin 5 px içi
+    s.bekle(4.0, [son])
+    assert s.turler() == ["GIRDI"], s.turler()
+
+
 def test_kapi_payinda_dogup_kapida_kaybolan_arac_personele():
     # test_kapi_sinirinda_dogan_arac_kapida_kaybolunca_cikis_sayilmaz'ın yolu:
     # ÇIKTI hâlâ sayılmaz (nereden geldiği bilinmez) ama sessizce de düşmez.
@@ -1578,6 +2469,18 @@ def test_kapi_yaninda_duran_dogum_kapi_kipirtisi_yoksa_girdi_degil():
         s.kare([])
     a = _arac(*DURAN)
     s.kare([a]).bekle(3.0, [a])
+    assert "GIRDI" not in s.turler(), s.turler()
+
+
+def test_ayni_karede_beliren_park_araclari_girdi_degil():
+    # 1.4.11: yeniden bağlanınca ilk iki kare gri gelirse otoparkın bütün
+    # araçları üçüncü karede birden "doğar"; kapı da kıpırdamış görünür. Kapıya
+    # en yakın duranı girdi sayılırsa sunucu açık biletini kapatır (137).
+    s = _isin(Sahne(_takipci()))
+    s.kare([])
+    _kapidan_gorulmeden_gecer(s)
+    a, b = _arac(*DURAN), _arac(1300, 100)
+    s.kare([a, b]).bekle(3.0, [a, b])
     assert "GIRDI" not in s.turler(), s.turler()
 
 
@@ -2153,6 +3056,18 @@ def test_ayni_gecis_karsilasan_araclar_degil():
     b = _tarihli_iz(2, [(10.0, (360, 300, 660, 500)), (10.3, (340, 300, 640, 500)),
                         (10.6, (320, 300, 620, 500))])
     assert not takip.ayni_gecis(a, b, "KAPIDA_KAYBOLDU", "TEK_KARE")
+
+
+def test_ayni_gecis_ters_yurume_tek_kareye_bakmaz():
+    # 1.4.11 (25.12 18:17): aracın iki izi yalnızca iki karede birlikte
+    # görüldü; o karelerin birinde kutunun biri bir an sıçramıştı — "ters
+    # yürüyorlar" sayıldı, plakalı çıkışın yanına plakasız kart açıldı.
+    b = _tarihli_iz(1, [(9.0, (0, 0, 750, 500)), (10.0, (0, 2, 755, 498)), (10.3, (0, 0, 753, 502)),
+                        (10.6, (0, 4, 777, 502)), (14.0, (0, 0, 760, 493)), (14.4, (0, 4, 766, 490)),
+                        (15.0, (116, 0, 763, 331)), (15.2, (0, 1, 760, 487))])
+    k = _tarihli_iz(2, [(9.6, (0, 149, 226, 499)), (10.0, (0, 180, 306, 499)), (10.2, (0, 157, 314, 503)),
+                        (11.0, (0, 166, 263, 501)), (13.8, (0, 218, 317, 498)), (15.0, (0, 154, 218, 485))])
+    assert takip.ayni_gecis(b, k, "CIKTI", None) and takip.ayni_gecis(k, b, "CIKTI", "CIKTI")
 
 
 def test_ayni_gecis_ayni_karelerde_icinde_degilse_degil():

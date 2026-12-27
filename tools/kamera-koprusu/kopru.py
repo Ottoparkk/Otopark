@@ -52,7 +52,7 @@ import sys
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import cv2
 import numpy as np
@@ -62,6 +62,7 @@ import arac
 import giden
 import gunluk
 import hizlandirici
+import kamera_saat
 import kesif
 import klip
 import okuma
@@ -800,6 +801,12 @@ def son_saat_reddedilen(simdi: float) -> int:
         return len(_reddedilenler)
 
 
+# 1.4.11: bizim işlevin HİÇ vermediği 4xx'ler; Supabase geçidinden gelir ve
+# düzelir: 402 kota aşıldı, 404 işlev yok (yanlış yayım), 408 / 425 zaman
+# aşımı. 1.4.10'a dek kesin ret sayılır, bekleyen araç kutudan silinirdi.
+_GECIT_GECICI = (402, 404, 408, 425)
+
+
 def gonder_olay(govde: dict) -> str:
     """
     TEK bir POST: giden.TAMAM / RED / TEKRAR. Yeniden deneme kutunun işi
@@ -845,7 +852,7 @@ def gonder_olay(govde: dict) -> str:
         # Kapalılığı `durum` kalbin 403'ünden bilir (ret_kaydet).
         print(f"[!] {gunluk.KAMERA_KAPALI_ATILDI_ISARETI} ({kimlik})", flush=True)
         return giden.RED
-    if 400 <= r.status_code < 500:
+    if 400 <= r.status_code < 500 and r.status_code not in _GECIT_GECICI:
         print(f"[!] reddedildi {r.status_code} ({kimlik}): {_plakasiz(metin)[:120]}", flush=True)
         _reddedildi_say()
         return giden.RED
@@ -1367,6 +1374,23 @@ AYNI_IZ_SN = 120.0
 # içindeki GİRDİ'sinden sonra da "aynı iz döndü" sayılır. Daha kısa parça
 # (girişin kopan kuyruğu) eskisi gibi düşer.
 BOLUNMUS_DONUS_GORUNUM = 10
+# 1.4.11: çıkıp hemen geri gelen araç (geri_geldi). Sunucu çıkıştan sonraki 60 sn
+# içindeki girişi aynı çıkışın tekrarı sayar (137): saati bu kadar sonrası olur.
+GERI_GELME_SN = 61.0
+
+
+def geri_geldi(olay, cikislar: dict) -> dict:
+    """
+    1.4.11 (18.12 12:00 ve 13:26): çıktı, sokakta dönüp 11-16 sn sonra
+    yeniden girdi. 60 sn belleği girişi düşürdü; araç içeride, bileti yok.
+    `cikislar`: plaka → (çıkan izin son görülmesi, olay saati). Yalnızca çıkan iz
+    kaybolduktan SONRA çıkış kenarında dar doğup giren iz (takip `sokaktan`)
+    geri gelmiştir; çıkan aracın kopan parçası değil. Döner: plaka → en erken saat.
+    """
+    if olay.tur != "GIRDI" or not getattr(olay.iz, "sokaktan", False):
+        return {}
+    return {p: zaman + timedelta(seconds=GERI_GELME_SN)
+            for p, (son_mono, zaman) in cikislar.items() if olay.iz.dogum_mono > son_mono}
 # 1.4.8 F4 (28.11 19:18 insanlar: 2 görünüm, 2 plaka kutusu, okunmadı → kart;
 # o pencerede gönderilen her gerçek giriş 9+ görünümdü): plakasız GİRDİ en
 # çok bu kadar görünümse kart olmaz (kayıt satırı ve klip kalır).
@@ -1392,6 +1416,10 @@ PLAKA_OLAY_ADLARI = {
     "KENARDAN_CIKTI": "ARAÇ KENARDAN ÇIKTI (olası çıkış, yönü bilinmez)"}
 
 
+# 1.4.11: el arabaları 0.28-0.69, gerçek araçlar en çok 0.02 (beş günün klipleri).
+MOTO_PAY = 0.25
+
+
 def olay_arac_esigi(olay: takip.Olay, bulucu, kart_gorunum: int = 0) -> float:
     """
     Plakası görülmeyen izin personele gitmesi için gereken araç puanı —
@@ -1407,9 +1435,13 @@ def olay_arac_esigi(olay: takip.Olay, bulucu, kart_gorunum: int = 0) -> float:
     1.4.9 A (sahibin kararı 02.12; 35BJG676 minibüs, 6 görünüm 0.63): kapıda
     en az `kart_gorunum` (KART_GORUNUM) görünümle kaybolan iz kart_esik'e
     bakmaz, kapı eşiği yeter. 0 = kapalı.
+    1.4.11 (22.12 ve 25.12 el arabaları): karelerinin MOTO_PAY'ında motosiklet
+    görünen iz de motosiklettir — en iyi karesi "otomobil 0.76" olsa da.
     """
     iz = olay.iz
     if (getattr(iz.gecis, "arac_sinif", None) == arac.MOTOSIKLET
+            or getattr(iz.gecis, "moto_kare", 0)
+            >= max(2, MOTO_PAY * getattr(iz.gecis, "arac_kare", 0))
             or (olay.tur in ("KAPIDA_KAYBOLDU", "KENARDAN_CIKTI") and iz.gorunum_no < 2)
             or (olay.tur == "GIRDI" and iz.gorunum_no <= KISA_GIRIS_GORUNUM)
             or (olay.tur == "CIKTI" and iz.kapida_gorulmedi)):
@@ -1445,6 +1477,48 @@ def olasi_cikis_karti(gonderimler: list) -> list:
                        tahmin=g.plaka if g.tur == "PLAKA" else g.tahmin,
                        hareket=None, yon_bilinmiyor=False, tek_kare_emin=False)
             for g in gonderimler]
+
+
+def olasi_cikis_suz(olay, gonderimler: list) -> list:
+    """
+    Çıkış olduğu kesin olmayan olay yönsüz kart olur (olasi_cikis_karti):
+    kenarda kaybolan araç (1.4.9 B) ve 1.4.11 (18.12 17:24) kapıda
+    görülmeden çıkan, ama plakası en son park yerinde okunan iz — iz park
+    etmiş araçtan yanından geçene sıçramıştır.
+    """
+    if olay.tur == "KENARDAN_CIKTI":
+        return olasi_cikis_karti(gonderimler)
+    if olay.tur == "CIKTI" and olay.iz.kapida_gorulmedi:
+        g = olay.iz.gecis
+        with g.kilit:
+            duran = any(x.plaka and g.oylama.yerinde_kaldi(x.plaka) for x in gonderimler)
+        if duran:
+            return olasi_cikis_karti(gonderimler)
+    return gonderimler
+
+
+def girip_cikti_suz(olay, gonderimler: list) -> list:
+    """
+    1.4.11 (24.12 19:57, 25.12 10:25): sokaktan bütünüyle
+    girip aynı kenardan çıkan araç (takip `girip_cikti_zaman`), plakası emin
+    okunduysa GİRDİ + ÇIKTI diye gider; çıkış `ayni_iz_dondu` işaretlidir,
+    sunucu (077 K) biletini hemen kapatır (ücretsiz süre içinde 0). Yönsüz tek
+    gönderim sunucuda bilet AÇIYOR, bilet açık kalıyordu. Emin plaka yoksa
+    hiçbir şey gitmez. İşaretsiz kapıdan dönen eskisi gibi yalnızca kayıttır.
+    """
+    if olay.tur not in ("KAPIDA_KAYBOLDU", "GERI_DONDU"):
+        return gonderimler
+    giris = getattr(olay.iz, "girip_cikti_zaman", None)
+    if giris is None:
+        return [] if olay.tur == "GERI_DONDU" else gonderimler
+    if len(gonderimler) != 1 or gonderimler[0].tur != "PLAKA":
+        # Kartı iz_gonder düşürür ve kayda "dönüp gitti" yazar (kapida_dondu).
+        kart = olay.tur == "KAPIDA_KAYBOLDU" and any(g.tur != "PLAKA" for g in gonderimler)
+        return gonderimler if kart else []
+    g = gonderimler[0]._replace(yon_bilinmiyor=False)
+    return [g._replace(hareket="GIRDI", zaman=giris),
+            g._replace(hareket="CIKTI", ayni_iz_dondu=True, kirpik=olay.iz.gecis.son_kirpik,
+                       yakin=None)]
 
 
 def oylama_kur(p_ayar: dict, izleme: bool) -> plaka.Oylama:
@@ -1683,8 +1757,10 @@ def plaka_testi(ayar_yolu: str, sure_sn: float = PLAKA_TEST_SN, *, ara_sn: float
                                  arac_gecis_esik=olay_arac_esigi(olay, bulucu, p_ayar["kart_gorunum"]),
                                  personele=okuma.iz_personele(olay.tur),
                                  tek_kapi=tek_kapi,
-                                 plaka_sart=p_ayar["iz_onay"] and olay.tur == "TEK_KARE")
-        return olasi_cikis_karti(gon) if olay.tur == "KENARDAN_CIKTI" else gon   # 1.4.9 B
+                                 plaka_sart=p_ayar["iz_onay"] and olay.tur == "TEK_KARE",
+                                 isik_bozuk=olay.iz.isik_bozuk, yuruyen=olay.iz.yuruyen,
+                                 cikis=olay.tur in ("CIKTI", "KAPIDA_KAYBOLDU"))
+        return olasi_cikis_suz(olay, gon)                         # 1.4.9 B, 1.4.11
 
     def olay_kart_mi(olay: takip.Olay, simdi: float) -> bool:
         """1.4.5 A: olay şimdi gönderilse personele kart mı olurdu."""
@@ -1925,6 +2001,12 @@ def plaka_testi(ayar_yolu: str, sure_sn: float = PLAKA_TEST_SN, *, ara_sn: float
 # --------------------------------------------------------------------- ana ---
 
 
+def kamera_saati_baslat() -> None:
+    """1.4.11: kameranın gündüz / gece saatleri (kamera_saat.py) kendi ipliğinde."""
+    threading.Thread(target=kamera_saat.dongu, args=(RTSP_URL,), daemon=True,
+                     name="kamera-saati").start()
+
+
 def main() -> None:
     # Kurulan hâlinde bu süreci Görev Zamanlayıcı SYSTEM olarak başlatıyor ve
     # o sürecin konsolu YOK — buradaki her print hiçbir yere gitmiyordu.
@@ -2081,6 +2163,9 @@ def main() -> None:
     print(f"[i] kamera açılıyor ({YON})", flush=True)
     cap = kamera_ac(bekle=True)
     print(f"[i] {gunluk.KAMERA_VAR_ISARETI}", flush=True)
+    # Görüntü geldikten SONRA: şifre kesin doğru, hesap kilitlenmez.
+    if p_ayar["kamera_saat"]:
+        kamera_saati_baslat()
 
     onceki: np.ndarray | None = None
     son_hareket = 0.0        # monotonic, last time the scene moved
@@ -2120,6 +2205,8 @@ def main() -> None:
     son_gonderilen: list[tuple[str | None, float, bool, str | None]] = []
     # 1.4.6 K: iz kimliği → (GİRDİ diye gönderilen emin plaka, monotonic).
     giris_izleri: dict[int, tuple[str, float]] = {}
+    # 1.4.11: ÇIKTI diye gönderilen emin plaka → (izin son görülmesi, olay saati).
+    cikis_izleri: dict[str, tuple[float, datetime]] = {}
     # 1.4.6 E2: ertelenen içeride soruları — (olay, ilk soruluş anı).
     ertelenen_iceride: list[tuple[takip.Olay, float]] = []
     # 1.4.6 L: plaka kırpığı klasörünün son temizlendiği an (monotonic).
@@ -2211,12 +2298,12 @@ def main() -> None:
             arac_gecis_esik=olay_arac_esigi(olay, bulucu, p_ayar["kart_gorunum"]),
             personele=okuma.iz_personele(olay.tur), tek_kapi=YON == "ORTAK",
             plaka_sart=p_ayar["iz_onay"] and olay.tur == "TEK_KARE",
+            isik_bozuk=olay.iz.isik_bozuk, yuruyen=olay.iz.yuruyen,       # 1.4.11
             kapi_olayi=kapi_olayi_mi(olay),                       # 1.4.6 A
             giris=olay.tur == "GIRDI",                            # 1.4.8 F3c
-            baska_izde=baska_izin_plakalari(olay))                # 1.4.8 N4
-        if olay.tur == "KENARDAN_CIKTI":                          # 1.4.9 B: yalnızca kart
-            gon = olasi_cikis_karti(gon)
-        return gon, satirlar
+            baska_izde=baska_izin_plakalari(olay) | olay.iz.yerlesik,   # 1.4.8 N4, 1.4.11
+            cikis=olay.tur in ("CIKTI", "KAPIDA_KAYBOLDU"))       # 1.4.11
+        return girip_cikti_suz(olay, olasi_cikis_suz(olay, gon)), satirlar   # 1.4.9 B, 1.4.11
 
     def donus_girisi(olay: takip.Olay, simdi: float) -> set[str]:
         """
@@ -2239,10 +2326,10 @@ def main() -> None:
         1.4.6 K: aynı izin az önceki GİRDİ kaydı kendi ÇIKTI'sını 60 sn
         kuralıyla düşürmesin — araç gerçekten döndü. Başka kayıtlar aynen.
         """
-        p = donus_girisi(olay, simdi)
-        if not p:
-            return son_gonderilen
-        return [k for k in son_gonderilen if not (k[0] in p and len(k) > 3 and k[3] == "GIRDI")]
+        p, geri = donus_girisi(olay, simdi), geri_geldi(olay, cikis_izleri)      # 1.4.11
+        return [k for k in son_gonderilen
+                if not (len(k) > 3 and (k[3] == "GIRDI" and k[0] in p
+                                        or k[3] == "CIKTI" and k[0] in geri))]
 
     def kapida_dondu(olay: takip.Olay, gonderimler: list) -> bool:
         """
@@ -2270,12 +2357,13 @@ def main() -> None:
         alınmış kararı aynı geçişin bekleyen kartlarına karşı hatırlar.
         """
         nonlocal son_gonderilen
-        if olay.tur in yalniz_kayit:
+        if olay.tur in yalniz_kayit and not (
+                olay.tur == "GERI_DONDU" and iz_karari(olay, simdi)[0]):      # 1.4.11
             print(f"[i] {yalniz_kayit[olay.tur]} (iz {olay.iz.id})", flush=True)
             if olay.tur == "ICERIDE" and YON == "ORTAK":
                 iceride_sor(olay, simdi)
             return False
-        adi = olay_adlari[olay.tur]
+        adi = olay_adlari.get(olay.tur) or yalniz_kayit[olay.tur]
         if yonune_ters(olay):
             print(f"[i] {adi} — {gunluk.YON_DISI_ISARETI} (iz {olay.iz.id})", flush=True)
             return True
@@ -2304,6 +2392,7 @@ def main() -> None:
         print(teshis, flush=True)
         ipucu = HAREKET_IPUCU.get(olay.tur)              # 1.4.2 (B5); 1.4.6 D: kart da
         donen = donus_girisi(olay, simdi)                # 1.4.6 K
+        geri = geri_geldi(olay, cikis_izleri)            # 1.4.11
         kimlikler = []
         for g in gonderimler:
             if ipucu:
@@ -2311,8 +2400,13 @@ def main() -> None:
             if g.tur == "PLAKA" and g.plaka in donen:
                 g = g._replace(ayni_iz_dondu=True)
                 print(f"[i] {gunluk.AYNI_IZ_DONDU_ISARETI} (iz {olay.iz.id})", flush=True)
+            if g.tur == "PLAKA" and g.plaka in geri and g.zaman < geri[g.plaka]:
+                g = g._replace(zaman=geri[g.plaka])
+                print(f"[i] {gunluk.GERI_GELDI_ISARETI} (iz {olay.iz.id})", flush=True)
             if g.tur == "PLAKA" and olay.tur == "GIRDI":
                 giris_izleri[olay.iz.id] = (g.plaka, simdi)
+            if g.tur == "PLAKA" and olay.tur == "CIKTI":
+                cikis_izleri[g.plaka] = (olay.iz.son_mono, g.zaman)
             if olay.iz.giris_karti:                          # 1.4.7 F4
                 g = g._replace(giris_islem_id=olay.iz.giris_karti)
             tek = olay.iz.tek_giris                          # 1.4.9 (55TA530)
@@ -2335,6 +2429,8 @@ def main() -> None:
         son_gonderilen = [k for k in son_gonderilen if simdi - k[1] <= okuma.YAKIN_SN]
         for eski in [i for i, k in giris_izleri.items() if simdi - k[1] > AYNI_IZ_SN]:
             giris_izleri.pop(eski)
+        for eski in [p for p, k in cikis_izleri.items() if simdi - k[0] > AYNI_IZ_SN]:
+            cikis_izleri.pop(eski)
         # 1.4.3 (1d): yönü bilinmeyen olay; 1.4.4 (sahibin kararı 21.11): HER
         # personel kartı — kapıdan girdiği / çıktığı izlenen plakasız araç da
         # (bir olay en çok bir gönderim: iz_karari) — ve HER çıkış, plakası

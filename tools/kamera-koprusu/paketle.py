@@ -41,7 +41,13 @@ BURASI = os.path.dirname(os.path.abspath(__file__))
 YAPI = os.path.join(BURASI, "yapi")
 DAGITIM = os.path.join(BURASI, "dagitim")
 AD = "OtoparkKamera"
-SURUM = "1.4.10"  # 1.4.10 (sahibin isteği 20.12, 18.12 tam sınavı; sunucu değişmez):
+SURUM = "1.4.11"  # 1.4.11 (sahibin isteği 27.12, "bulunan her durumu düzelt"; sunucu 137
+                  #        ile): beş günün 101 klibi. Kaçan / geç giriş ve çıkışlar
+                  #        (örtülen, kamyon, kenar, bölünen iz), park aracının
+                  #        plakası, yansıma, el arabası, kasa, koyu bant; kartta
+                  #        plakanın en net karesi; kameranın gündüz / gece
+                  #        saatleri her gece güneşten (KAMERA_SAAT) (README)
+                  # 1.4.10 (sahibin isteği 20.12, 18.12 tam sınavı; sunucu değişmez):
                   #        köprünün kararları 1.4.9'la aynı; yalnız --sinav
                   #        puanı: video başı kayması çıkışlardan düzeltilir,
                   #        giriş penceresi +35 sn, görünüm oranı satırı
@@ -137,7 +143,7 @@ SURUM = "1.4.10"  # 1.4.10 (sahibin isteği 20.12, 18.12 tam sınavı; sunucu de
 # ortasında patlayan bir .exe olur. Açıkça saymak ucuz sigorta.
 MODULLER = ["kopru", "kurulum", "durum", "kaldir", "kesif", "kirpma_sunucu", "gunluk",
             "plaka", "okuma", "giden", "arac", "takip", "esles", "hizlandirici", "video",
-            "klip", "sinav"]
+            "klip", "sinav", "kamera_saat"]
 
 # Paketi küçültür ve ilgisiz bağımlılıkların içeri sızmasını engeller.
 # 1.4.2: openvino_telemetry de — OpenVINO onsuz çalışır, köprü bir şey göndermez.

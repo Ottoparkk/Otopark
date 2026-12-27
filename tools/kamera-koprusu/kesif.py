@@ -190,15 +190,14 @@ def _rtsp_cevabi(soket: socket.socket) -> tuple[int, dict[str, list[str]]] | Non
 
 
 def _yetki_basligi(meydanlar: list[str], kullanici: str, sifre: str,
-                   uri: str) -> str | None:
+                   uri: str, yontem: str = "DESCRIBE",
+                   algoritmalar: tuple[str, ...] = ("MD5",)) -> str | None:
     """
     WWW-Authenticate meydan okumasına cevap: Digest (MD5, qop'lu ya da
     qopsuz) öncelikli, yoksa Basic. Anlaşılmayan biçim None — o zaman hüküm
-    verilmez, tarama eskisi gibi sürer.
+    verilmez, tarama eskisi gibi sürer. 1.4.11: kamera_saat aynı cevabı HTTP
+    (yontem="GET") ve SHA-256 ile ister.
     """
-    def md5(s: str) -> str:
-        return hashlib.md5(s.encode("utf-8")).hexdigest()
-
     for m in meydanlar:
         if not m.lower().startswith("digest "):
             continue
@@ -209,23 +208,28 @@ def _yetki_basligi(meydanlar: list[str], kullanici: str, sifre: str,
             p[e.group(1).lower()] = e.group(2) if e.group(2) is not None else e.group(3)
         realm, nonce = p.get("realm"), p.get("nonce")
         algoritma = (p.get("algorithm") or "MD5").upper()
-        if realm is None or not nonce or algoritma != "MD5":
+        if realm is None or not nonce or algoritma not in algoritmalar:
             return None
-        ha1 = md5(f"{kullanici}:{realm}:{sifre}")
-        ha2 = md5(f"DESCRIBE:{uri}")
+
+        def ozet(s: str, h=hashlib.sha256 if algoritma == "SHA-256" else hashlib.md5) -> str:
+            return h(s.encode("utf-8")).hexdigest()
+        ha1 = ozet(f"{kullanici}:{realm}:{sifre}")
+        ha2 = ozet(f"{yontem}:{uri}")
         alanlar = [f'username="{kullanici}"', f'realm="{realm}"', f'nonce="{nonce}"',
                    f'uri="{uri}"']
         qoplar = [q.strip().lower() for q in (p.get("qop") or "").split(",") if q.strip()]
         if "auth" in qoplar:
             nc, cnonce = "00000001", uuid.uuid4().hex[:16]
-            cevap = md5(f"{ha1}:{nonce}:{nc}:{cnonce}:auth:{ha2}")
+            cevap = ozet(f"{ha1}:{nonce}:{nc}:{cnonce}:auth:{ha2}")
             alanlar += [f'response="{cevap}"', "qop=auth", f"nc={nc}", f'cnonce="{cnonce}"']
         elif qoplar:
             return None
         else:
-            alanlar.append(f'response="{md5(f"{ha1}:{nonce}:{ha2}")}"')
+            alanlar.append(f'response="{ozet(f"{ha1}:{nonce}:{ha2}")}"')
         if p.get("opaque") is not None:
             alanlar.append(f'opaque="{p["opaque"]}"')
+        if algoritma != "MD5":
+            alanlar.append(f"algorithm={algoritma}")
         return "Digest " + ", ".join(alanlar)
     for m in meydanlar:
         if m.lower().startswith("basic"):
