@@ -28,7 +28,7 @@ export const BOLUMLER: { key: BildirimBolum; etiket: string }[] = [
  */
 export const FILTRELER: Record<BildirimBolum, BildirimFiltre[]> = {
   KAMERA: [
-    { key: 'GIRIS_CIKIS', etiket: 'Giriş / çıkış', turler: ['KAMERA_HAREKET'] },
+    { key: 'GIRIS_CIKIS', etiket: 'Giriş / çıkış', turler: ['KAMERA_HAREKET', 'ARAC_GIRISI'] },
     { key: 'ODEME', etiket: 'Ödeme bekliyor', turler: ['ODEME_BEKLIYOR'] },
     { key: 'COZULMEMIS', etiket: 'Çözülmemiş', turler: ['ISTISNA', 'PLAKA_SUPHE'] },
     { key: 'ARIZA', etiket: 'Arıza', turler: ['KAMERA'] },

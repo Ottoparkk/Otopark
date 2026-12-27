@@ -6,7 +6,8 @@ import { formatTL, kurusToInput, parseTLToKurus } from '../../lib/money'
 import { rpcErrorText } from '../../lib/errors'
 import { Button, LoadError, ScreenHeader } from '../../components/ui/primitives'
 import { Spinner } from '../../components/ui/Spinner'
-import { raporGunu } from './gun'
+import { formatSaat } from '../../lib/dates'
+import { raporGunu, sayimSaati } from './gun'
 import { gunBasligi } from './takvim'
 import { useKasaSayimDuzelt, useRaporGunu } from './api'
 import { duzeltmeGirdisi } from './sayimForm'
@@ -39,7 +40,7 @@ export default function SayimDuzelt() {
     <div>
       <ScreenHeader
         title="Sayımı düzelt"
-        subtitle={v ? gunMetni(gun) : undefined}
+        subtitle={v ? gunMetni(gun, sayim) : undefined}
         back={geri}
       />
       <div className="px-5">
@@ -59,11 +60,11 @@ export default function SayimDuzelt() {
   )
 }
 
-/** "5 Aralık Cumartesi, 21:00" for today / yesterday, "26 Kasım, Perşembe, 21:00" before. */
-function gunMetni(gun: string): string {
+/** "5 Aralık Cumartesi, 21:00" for today / yesterday, "26 Kasım, Perşembe, 21:00" before; counted earlier: that time. */
+function gunMetni(gun: string, sayim: RaporSayim | null): string {
   const b = gunBasligi(gun, raporGunu(new Date()))
   const ad = b.baslik === 'Bugün' || b.baslik === 'Dün' ? b.alt : `${b.baslik}, ${b.alt}`
-  return `${ad}, 21:00`
+  return `${ad}, ${sayimSaati(sayim ? formatSaat(sayim.sayim_at) : undefined)}`
 }
 
 function Form({ sayim, geri }: { sayim: RaporSayim; geri: string }) {

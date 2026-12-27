@@ -434,13 +434,40 @@ export function Ikili({ a, b }: { a: { k: string; v: string }; b: { k: string; v
   )
 }
 
-/** The main app's floating bar: fixed above the tabs, with a spacer so nothing hides behind it. */
-export function AltBar({ children }: { children: ComponentChildren }) {
+/**
+ * The main app's floating bar: fixed above the tabs, with a spacer so nothing hides behind it.
+ * `uclu` is given on Tahsilat only (owner 26.12, "A"): the white bar, and whether it has
+ * the row of boxes — the spacer follows its height.
+ */
+export function AltBar({ uclu, children }: { uclu?: boolean; children: ComponentChildren }) {
+  const tahsil = uclu !== undefined
   return (
     <>
-      <div class="alt-bar-bosluk" />
-      <div class="alt-bar">{children}</div>
+      <div class={'alt-bar-bosluk' + (tahsil ? (uclu ? ' bosluk-uclu' : ' bosluk-tek') : '')} />
+      <div class={tahsil ? 'alt-bar alt-bar-tahsil' : 'alt-bar'}>{children}</div>
     </>
+  )
+}
+
+export interface Eylem {
+  ad: string
+  simge: ComponentChildren
+  kapali: boolean
+  onBas: () => void
+}
+
+/** Tahsilat's second row: up to three separate boxes, icon above the word (owner 26.12, "A"). */
+export function EylemSirasi({ eylemler }: { eylemler: Eylem[] }) {
+  if (eylemler.length === 0) return null
+  return (
+    <div class="eylem-sirasi">
+      {eylemler.map((e) => (
+        <button key={e.ad} type="button" class="eylem-kutu" disabled={e.kapali} onClick={e.onBas}>
+          <span class="eylem-simge">{e.simge}</span>
+          {e.ad}
+        </button>
+      ))}
+    </div>
   )
 }
 

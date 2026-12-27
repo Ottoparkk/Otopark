@@ -10,7 +10,7 @@ import type { Sunucu } from '../sunucu'
  * Kasayı say as a sheet over Rapor's day page (owner 16.12, "A"; the main
  * app's KasaSayimPenceresi, Personel side: blind, no expected amount, no
  * difference). Saved: the sheet closes and Rapor shows the count at the
- * bottom of that day. The server refuses outside 20:30–23:59.
+ * bottom of that day. The server refuses before the set start (135) and after 23:59.
  */
 export function KasaSayimPenceresi({
   s,
@@ -66,7 +66,7 @@ export function KasaSayimPenceresi({
         <div class="alt-sayfa-ust">
           <div>
             <p class="onay-baslik">Kasa sayımı</p>
-            <p class="sayim-pencere-gun">{gunBasligi(gun, gun).alt}, 21:00</p>
+            <p class="sayim-pencere-gun">{gunBasligi(gun, gun).alt}</p>
           </div>
           <button type="button" class="sayim-pencere-kapat" aria-label="Kapat" disabled={mesgul} onClick={kapat}>
             ✕

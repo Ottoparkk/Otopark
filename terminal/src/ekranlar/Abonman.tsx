@@ -3,7 +3,7 @@ import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plak
 import { formatTL, kurusToInput, parseTLToKurus } from '../../../src/lib/money'
 import { formatTam, formatTarih, istanbulGun } from '../../../src/lib/dates'
 import { normalizeTel } from '../../../src/lib/telefon'
-import { ayinGunu, sonrakiYenileme } from '../../../src/lib/abonman'
+import { ayinGunu, sonrakiYenileme, yenilemeDonemi } from '../../../src/lib/abonman'
 import {
   abonmanAra,
   abonmanGruplari,
@@ -45,7 +45,7 @@ import {
   type AbonmanFormu,
   type AbonmanGirdi,
 } from '../abonmanIslem'
-import { onayAcik as onayAcikOku } from '../giseIslem'
+import { abonmanTamAy, onayAcik as onayAcikOku } from '../giseIslem'
 import type { EkranOzellik } from '../main'
 
 const SEKMELER: { value: AbonmanDurum; label: string; bos: string }[] = [
@@ -313,6 +313,7 @@ export function Abonman({ s, git }: EkranOzellik) {
 export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
   const y = useYukle(() => Promise.all([abonmanAl(s, id), abonmanTahsilatlari(s, id)]), [id], 60000, 'abonman:' + id)
   const onayAcik = useYukle(() => onayAcikOku(s), [], 600000, 'onayAcik').veri === true // 127
+  const tamAy = useYukle(() => abonmanTamAy(s), [], 60000, 'abonmanTamAy').veri === true // 136
   const [acik, setAcik] = useState(false)
   const [tutar, setTutar] = useState('')
   const [yontem, setYontem] = useState<OdemeYontemi | null>(null)
@@ -332,6 +333,9 @@ export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
   const [a, tahsilatlar] = y.veri
   const rozet = kalanRozeti(a, istanbulGun())
   const kurus = parseTLToKurus(tutar)
+  // The main app's rule and words: running → longer, over → a new period.
+  const suresiVar = a.durum === 'AKTIF' && a.bitis >= istanbulGun()
+  const donem = yenilemeDonemi(a, istanbulGun(), tamAy)
   return (
     <Ekran baslik={formatPlaka(a.plaka)} ust={geri}>
       <Kart>
@@ -372,9 +376,24 @@ export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
             <Alan etiket="Tutar (₺)" inputMode="decimal" value={tutar} onInput={(e) => setTutar(e.currentTarget.value)} />
             <p class="alan-etiket">Ödeme yöntemi</p>
             <YontemSecici deger={yontem} sec={setYontem} />
-            <button type="button" class={yenile ? 'anahtar acik' : 'anahtar'} onClick={() => setYenile(!yenile)}>
-              <span>Süreyi bir ay uzat</span>
-              <strong>{yenile ? 'Evet' : 'Hayır'}</strong>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={yenile}
+              class={yenile ? 'hizmet-anahtar donem-anahtar acik' : 'hizmet-anahtar donem-anahtar'}
+              onClick={() => setYenile(!yenile)}
+            >
+              <span class="ad">
+                <b>{suresiVar ? 'Dönemi uzat' : 'Yeni dönem başlat'}</b>
+                <span class="donem-tarih">
+                  {!yenile
+                    ? 'Dönem değişmez'
+                    : donem.bit
+                      ? `${formatTarih(donem.bas)} — ${formatTarih(donem.bit)}`
+                      : ayinGunu(a.yenileme_gunu || Number(a.bitis.slice(8, 10)))}
+                </span>
+              </span>
+              <span class="dugmecik" aria-hidden="true" />
             </button>
             <p class="bilgi">
               {onayAcik ? 'Tahsilat Yönetici onayına gider. Tahsilat otomatik tekrarlanmaz.' : 'Tahsilat otomatik tekrarlanmaz.'}

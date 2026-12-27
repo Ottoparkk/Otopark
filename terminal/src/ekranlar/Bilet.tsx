@@ -63,6 +63,8 @@ import {
   Cip,
   Dugme,
   Ekran,
+  type Eylem,
+  EylemSirasi,
   Foto,
   Geri,
   Hata,
@@ -1094,6 +1096,26 @@ export function Bilet({
     // 110 (owner 02.12): no over-time decision — the fee is the full tariff.
     ac(sadece ? 'sadece' : 'tahsil')
   }
+  // The bar's second row (owner 26.12, "A"), as in the main app.
+  const altEylemler: Eylem[] = []
+  // 122 (owner 05.12): the customer pays now, the car stays inside.
+  if (!kart && override === null && onTahsilOlur(b)) {
+    altEylemler.push({ ad: 'Tahsilat al', simge: <SimgeKasa boyut={20} />, kapali: mesgul, onBas: onTahsilAc })
+  }
+  if (odemeGerekli) {
+    // 027 (back, owner 30.11): the car leaves, the fee stays owed.
+    altEylemler.push({ ad: 'Sadece çıkış', simge: <SimgeAraba boyut={20} />, kapali: kartGecersiz, onBas: () => cikisSor(true) })
+    // 065. 094: a prepaid fee cannot be waived (bilet_kapat / the guard refuse it).
+    if (!pesin) {
+      altEylemler.push({
+        ad: 'Ücretsiz',
+        simge: <SimgeEtiket boyut={20} />,
+        kapali: kartGecersiz,
+        onBas: () => (b.indirim_kurus > 0 ? setHata('Önce kullanılan puanı geri alın.') : ac('ucretsiz')),
+      })
+    }
+  }
+
   return kabuk(
     'Tahsilat',
     <>
@@ -1371,7 +1393,7 @@ export function Bilet({
             </div>
           )}
           {acik === null && <Hata metin={hata} />}
-          <AltBar>
+          <AltBar uclu={altEylemler.length > 0}>
             <Dugme
               metin={odemeGerekli ? `${formatTL(net)} Tahsil Et ve Çıkış Ver` : pesin ? 'Çıkış Ver' : 'Çıkışı Kaydet'}
               buyuk
@@ -1379,26 +1401,7 @@ export function Bilet({
               devreDisi={kartGecersiz}
               onBas={() => cikisSor(false)}
             />
-            {/* 122 (owner 05.12): right under it, as in the main app. */}
-            {!kart && override === null && onTahsilOlur(b) && (
-              <Dugme metin="Tahsilat al" ikincil simge={<SimgeKasa boyut={20} />} devreDisi={mesgul} onBas={onTahsilAc} />
-            )}
-            {/* "Sadece çıkış ver" (027; back, owner 30.11) and "Ücretsiz" (065), side by side. */}
-            {/* 094: a prepaid fee cannot be waived (bilet_kapat / the guard refuse it). */}
-            {odemeGerekli && (
-              <div class="dugme-cifti">
-                <Dugme metin="Sadece çıkış ver" ikincil simge={<SimgeAraba boyut={18} />} devreDisi={kartGecersiz} onBas={() => cikisSor(true)} />
-                {!pesin && (
-                  <Dugme
-                    metin="Ücretsiz"
-                    ikincil
-                    simge={<SimgeEtiket boyut={18} />}
-                    devreDisi={kartGecersiz}
-                    onBas={() => (b.indirim_kurus > 0 ? setHata('Önce kullanılan puanı geri alın.') : ac('ucretsiz'))}
-                  />
-                )}
-              </div>
-            )}
+            <EylemSirasi eylemler={altEylemler} />
           </AltBar>
         </>
       )}

@@ -1,4 +1,6 @@
 @import 'tailwindcss';
+/* The camera clips there end in .ts: scanned as source, a build read 19 GB. */
+@source not '../../reports';
 
 /* Dark mode is a CLASS, not a media query: an operator needs to force it at a
    sunlit gate regardless of what the phone thinks the time of day is. */

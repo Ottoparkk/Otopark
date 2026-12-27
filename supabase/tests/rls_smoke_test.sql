@@ -133,7 +133,7 @@ insert into public.park_yerleri (kod, tip, rezerve)
 values ('TEST-' || substr(gen_random_uuid()::text, 1, 8), 'NORMAL', true)
 returning id into v_yer;
 
-update public.otopark_ayarlari set onay_acik = true where id = 1;
+update public.otopark_ayarlari set onay_acik = true, sayim_baslangic = '20:30', abonman_tam_ay = false where id = 1;
 
 --  02–04  PENDING / NULL-role and DISABLED see nothing
 
@@ -17984,6 +17984,140 @@ if not has_function_privilege('authenticated', 'public.gunluk_ozet()', 'execute'
 end if;
 
 raise notice 'PASS 248: gunluk_ozet giriş ve çıkışı 21:00''den beri sayar (önceki günün giriş / çıkışı yok), Günlük rapor ile aynı; eski alanlar ve yetkiler duruyor (134)';
+
+--  PASS 249  Kasa sayımının başlangıç saati ayardan; yalnızca Yönetici değiştirir, en geç 21:00 (135)
+perform pg_temp.login(u_personel);
+update public.otopark_ayarlari set sayim_baslangic = '10:00' where id = 1;
+perform pg_temp.logout();
+if (select o.sayim_baslangic from public.otopark_ayarlari o where o.id = 1) is distinct from time '20:30' then
+  raise exception 'FAIL 249a: Personel sayım saatini değiştirdi';
+end if;
+perform pg_temp.login(u_yonetici);
+update public.otopark_ayarlari set sayim_baslangic = '19:00' where id = 1;
+perform pg_temp.logout();
+if public.kasa_sayimi_gunu('2025-06-20 18:59+03') is not null
+   or public.kasa_sayimi_gunu('2025-06-20 19:00+03') is distinct from date '2025-06-20'
+   or public.kasa_sayimi_gunu('2025-06-20 23:59+03') is distinct from date '2025-06-20'
+   or public.kasa_sayimi_gunu('2025-06-21 00:00+03') is not null then
+  raise exception 'FAIL 249b: pencere ayarı izlemiyor';
+end if;
+perform pg_temp.kimlik(u_personel);
+begin
+  perform public.kasa_say_an('2025-06-20 18:59+03', 1000, null);
+  raise exception 'FAIL 249c: ayardan önce sayım yazıldı';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  if sqlerrm not like '%19:00 ile 23:59%' then raise exception 'FAIL 249c: beklenmeyen hata: %', sqlerrm; end if;
+end;
+v_id := public.kasa_say_an('2025-06-20 19:42+03', 1000, null);
+perform pg_temp.logout();
+if not exists (select 1 from public.kasa_sayimlari s
+                where s.id = v_id and s.gun = date '2025-06-20' and s.durum = 'BEKLIYOR'
+                  and s.sayim_at = '2025-06-20 19:42+03'::timestamptz) then
+  raise exception 'FAIL 249d: 19:42 sayımı kendi günü ve saatiyle yazılmadı';
+end if;
+begin
+  update public.otopark_ayarlari set sayim_baslangic = '21:01' where id = 1;
+  raise exception 'FAIL 249e: 21:00 sonrası başlangıç kabul edildi';
+exception when check_violation then null;
+end;
+update public.otopark_ayarlari set sayim_baslangic = '20:30' where id = 1;
+
+raise notice 'PASS 249: Personel''in kasa sayımı otopark_ayarlari.sayim_baslangic''tan 23:59''a kadar; ayarı yalnızca Yönetici değiştirir, en geç 21:00; erken sayım kendi gününe ve saatine yazılır (135)';
+
+--  PASS 250  Kamera girişi etkin her Personel'e ARAC_GIRISI olarak gider; anahtar, elle giriş, işi yapan (135)
+update public.profiles set notif_prefs = coalesce(notif_prefs, '{}'::jsonb) - 'ARAC_GIRISI'
+ where id in (u_personel, u_personel2);
+insert into public.biletler (islem_id, plaka, giris_at, tarife_id, durum, giris_kaynak)
+values (gen_random_uuid(), 'ZZ250A', now(), v_tarife_eski, 'ACIK', 'KAMERA') returning id into v_id;
+if (select count(*) from public.notifications where tur::text = 'ARAC_GIRISI' and link = '/gise/bilet/' || v_id
+      and baslik = 'Araç girdi' and govde like 'ZZ250A —%' and profile_id in (u_personel, u_personel2)) <> 2 then
+  raise exception 'FAIL 250a: kamera girişi iki Personel''e bildirilmedi';
+end if;
+if exists (select 1 from public.notifications n join public.profiles p on p.id = n.profile_id
+            where n.tur::text = 'ARAC_GIRISI' and n.link = '/gise/bilet/' || v_id
+              and (p.rol is distinct from 'PERSONEL' or p.durum <> 'ACTIVE'))
+   or (select count(*) from public.notifications where tur::text = 'KAMERA_HAREKET'
+        and profile_id = u_yonetici and link = '/gise/bilet/' || v_id) <> 1 then
+  raise exception 'FAIL 250b: ARAC_GIRISI Personel dışına gitti ya da Yönetici''nin satırı bozuldu';
+end if;
+perform pg_temp.login(u_personel);
+select count(*) into v_n from public.notifications where tur::text = 'ARAC_GIRISI' and link = '/gise/bilet/' || v_id;
+perform pg_temp.logout();
+if v_n <> 1 or public.bildirim_yonetici_turu('ARAC_GIRISI') then
+  raise exception 'FAIL 250c: Personel kendi bildirimini göremiyor ya da tür Yönetici''ye özel (%)', v_n;
+end if;
+update public.profiles set notif_prefs = coalesce(notif_prefs, '{}'::jsonb) || '{"ARAC_GIRISI": false}'::jsonb
+ where id = u_personel;
+insert into public.biletler (islem_id, plaka, giris_at, tarife_id, durum, giris_kaynak)
+values (gen_random_uuid(), 'ZZ250B', now(), v_tarife_eski, 'ACIK', 'KAMERA') returning id into v_id;
+insert into public.biletler (islem_id, plaka, giris_at, tarife_id, durum, giris_kaynak)
+values (gen_random_uuid(), 'ZZ250C', now(), v_tarife_eski, 'ACIK', 'MOBIL') returning id into v_id2;
+if exists (select 1 from public.notifications where tur::text = 'ARAC_GIRISI' and profile_id = u_personel and link = '/gise/bilet/' || v_id)
+   or not exists (select 1 from public.notifications where tur::text = 'ARAC_GIRISI' and profile_id = u_personel2 and link = '/gise/bilet/' || v_id) then
+  raise exception 'FAIL 250d: Profil anahtarı izlenmiyor';
+end if;
+if exists (select 1 from public.notifications where tur::text = 'ARAC_GIRISI' and link = '/gise/bilet/' || v_id2) then
+  raise exception 'FAIL 250e: elle açılan bilet bildirildi';
+end if;
+update public.profiles set notif_prefs = notif_prefs - 'ARAC_GIRISI' where id = u_personel;
+perform pg_temp.kimlik(u_personel);
+insert into public.biletler (islem_id, plaka, giris_at, tarife_id, durum, giris_kaynak)
+values (gen_random_uuid(), 'ZZ250D', now(), v_tarife_eski, 'ACIK', 'KAMERA') returning id into v_id;
+perform pg_temp.logout();
+if exists (select 1 from public.notifications where tur::text = 'ARAC_GIRISI' and profile_id = u_personel and link = '/gise/bilet/' || v_id)
+   or not exists (select 1 from public.notifications where tur::text = 'ARAC_GIRISI' and profile_id = u_personel2 and link = '/gise/bilet/' || v_id) then
+  raise exception 'FAIL 250f: işi yapan Personel kendine bildirim aldı ya da diğeri almadı';
+end if;
+
+raise notice 'PASS 250: kameranın açtığı bilet etkin her Personel''e ARAC_GIRISI olarak gider (Yönetici''de KAMERA_HAREKET aynı); kapalı anahtar, elle giriş ve işi yapanın kendisi hariç (135)';
+
+--  PASS 251  Süresi dolan abonman: ayar kapalıyken ödeme gününe, açıkken ödediği günden bir ay (136)
+v_gun := (now() at time zone 'Europe/Istanbul')::date;
+v_n := case when extract(day from v_gun) = 1 then 15 else 1 end;
+insert into public.abonmanlar (plaka, musteri_ad, baslangic, bitis, ucret_kurus, yenileme_gunu, durum)
+values ('ZZ251AB', 'Test 251', v_gun - 60, v_gun - 20, 100000, v_n, 'DOLDU') returning id into v_id;
+perform pg_temp.login(u_personel);
+update public.otopark_ayarlari set abonman_tam_ay = true where id = 1;
+perform public.abonman_tahsil(v_id, 'NAKIT', 100000, true);
+perform pg_temp.logout();
+if (select o.abonman_tam_ay from public.otopark_ayarlari o where o.id = 1) then
+  raise exception 'FAIL 251a: Personel tam ay ayarını açtı';
+end if;
+if not exists (select 1 from public.abonmanlar where id = v_id and durum = 'AKTIF' and baslangic = v_gun
+                and yenileme_gunu = v_n and bitis = public.abonman_sonraki_yenileme(v_n, v_gun)) then
+  raise exception 'FAIL 251b: ayar kapalıyken dolan abonman ödeme gününe uzamadı';
+end if;
+perform pg_temp.login(u_yonetici);
+update public.otopark_ayarlari set abonman_tam_ay = true where id = 1;
+perform pg_temp.logout();
+update public.abonmanlar set baslangic = v_gun - 60, bitis = v_gun - 20, durum = 'DOLDU', yenileme_gunu = v_n where id = v_id;
+perform pg_temp.login(u_personel);
+perform public.abonman_tahsil(v_id, 'NAKIT', 100000, false);
+perform pg_temp.logout();
+if not exists (select 1 from public.abonmanlar where id = v_id and durum = 'DOLDU' and bitis = v_gun - 20 and yenileme_gunu = v_n) then
+  raise exception 'FAIL 251c: uzatmasız tahsilat dönemi ya da ödeme gününü değiştirdi';
+end if;
+perform pg_temp.login(u_personel);
+perform public.abonman_tahsil(v_id, 'NAKIT', 100000, true);
+perform pg_temp.logout();
+if not exists (select 1 from public.abonmanlar where id = v_id and durum = 'AKTIF' and baslangic = v_gun
+                and yenileme_gunu = extract(day from v_gun)
+                and bitis = public.abonman_sonraki_yenileme(extract(day from v_gun)::integer, v_gun)
+                and bitis - v_gun between 28 and 31) then
+  raise exception 'FAIL 251d: ayar açıkken dolan abonman ödediği günden bir ay sürmedi ya da ödeme günü taşınmadı';
+end if;
+update public.abonmanlar set baslangic = v_gun - 20, bitis = v_gun + 3, durum = 'AKTIF', yenileme_gunu = v_n where id = v_id;
+perform pg_temp.login(u_personel);
+perform public.abonman_tahsil(v_id, 'NAKIT', 100000, true);
+perform pg_temp.logout();
+if not exists (select 1 from public.abonmanlar where id = v_id and baslangic = v_gun - 20 and yenileme_gunu = v_n
+                and bitis = public.abonman_sonraki_yenileme(v_n, v_gun + 3)) then
+  raise exception 'FAIL 251e: ayar süren abonmanın uzatmasını değiştirdi';
+end if;
+update public.otopark_ayarlari set abonman_tam_ay = false where id = 1;
+
+raise notice 'PASS 251: süresi dolan abonman abonman_tam_ay kapalıyken bir sonraki ödeme gününe, açıkken ödediği günden bir ay sürer ve ödeme günü o güne taşınır; süren abonman ve uzatmasız tahsilat değişmez; ayarı yalnızca Yönetici değiştirir (136)';
 
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';

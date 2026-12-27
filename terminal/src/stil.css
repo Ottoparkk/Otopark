@@ -1247,6 +1247,57 @@ textarea.alan-girdi {
 .alt-bar-bosluk {
   height: 136px;
 }
+/* Tahsilat (owner 26.12, "A"): white like the tabs; the main button, then one
+   row of boxes with the icon above the word. The spacers follow its height. */
+.alt-bar-tahsil {
+  background: var(--surface);
+}
+.alt-bar-tahsil .dugme-ana {
+  min-height: 56px;
+}
+.bosluk-tek {
+  height: 48px;
+}
+.bosluk-uclu {
+  height: 108px;
+}
+.eylem-sirasi {
+  display: -webkit-flex;
+  display: flex;
+}
+.eylem-kutu {
+  -webkit-flex: 1 1 0%;
+  flex: 1 1 0%;
+  min-width: 0;
+  height: 54px;
+  margin: 0 8px 8px 0;
+  padding: 0 2px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.eylem-kutu:last-child {
+  margin-right: 0;
+}
+.eylem-kutu:disabled {
+  opacity: 0.5;
+}
+.eylem-simge {
+  display: block;
+  height: 20px;
+  margin: 0 auto 3px;
+  color: var(--accent);
+}
+.eylem-simge svg {
+  display: block;
+  margin: 0 auto;
+}
 
 /* The paper: the layout the P2 printed correctly from Chrome on 25.11. */
 /* ---- Gişe, as the main app (owner 28.11 "Build all of them") ----------- */
@@ -1354,6 +1405,19 @@ textarea.alan-girdi {
 }
 .qr-perde .okut-donen {
   margin: 0;
+}
+.qr-vizor-metin {
+  position: absolute;
+  top: 50%;
+  left: 20px;
+  right: 20px;
+  margin: 0;
+  -webkit-transform: translateY(-50%);
+  transform: translateY(-50%);
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
 }
 .qr-not {
   position: absolute;
@@ -2091,6 +2155,26 @@ textarea.alan-girdi {
   flex-shrink: 0;
   margin-left: 12px;
   font-weight: 600;
+}
+/* Abonman tahsilatı: the period switch, laid out as the main app's Toggle. */
+.donem-anahtar {
+  margin: 0 0 8px;
+  padding: 4px 0;
+  background: transparent;
+}
+.donem-anahtar .dugmecik {
+  margin: 0 0 0 12px;
+}
+.donem-anahtar .ad b {
+  display: block;
+  margin: 0;
+  font-weight: 600;
+}
+.donem-tarih {
+  display: block;
+  margin-top: 2px;
+  color: var(--soft);
+  font-size: 15px;
 }
 .hizmet-not {
   margin: 6px 0 0;
@@ -2838,6 +2922,7 @@ textarea.alan-girdi {
   transition: transform 0.08s ease-out;
 }
 .dugme:active:not(:disabled),
+.eylem-kutu:active:not(:disabled),
 .arac:active,
 .cip:active,
 .secenek:active:not(:disabled),

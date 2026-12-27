@@ -719,10 +719,18 @@ export function ListeDurumu({
  * (Çıkış Ver / Ücretsiz on Tahsilat). The nav already clears the home
  * indicator, so the phone padding is plain. From `md` there is no bottom nav.
  * If the nav's height changes, change 65px here and in Gise.tsx's "+ Giriş".
+ *
+ * `yuzey` (owner 26.12, Tahsilat only): solid, the nav's own white. The 7 px
+ * is AppShell's page padding (72) less the nav (65): without it a grey strip
+ * shows between the two at the end of the page.
  */
-export function FloatingBar({ children }: { children: ReactNode }) {
+export function FloatingBar({ yuzey = false, children }: { yuzey?: boolean; children: ReactNode }) {
   return (
-    <div className="sticky bottom-[calc(65px+env(safe-area-inset-bottom))] z-10 mt-6 bg-bg/85 px-5 pt-3 pb-3 backdrop-blur md:bottom-0 md:safe-bottom">
+    <div
+      className={`sticky bottom-[calc(65px+env(safe-area-inset-bottom))] z-10 mt-6 px-5 pt-3 pb-3 md:bottom-0 md:safe-bottom ${
+        yuzey ? '-mb-[7px] border-t border-border bg-surface md:mb-0' : 'bg-bg/85 backdrop-blur'
+      }`}
+    >
       {children}
     </div>
   )

@@ -14,6 +14,8 @@ import {
   gunIlerlemesi,
   takvimGunu,
   kapanisRaporu,
+  sayimSaati,
+  sayimKimMetni,
   vardiyaRaporGunu,
 } from '../src/features/rapor/gun.ts'
 
@@ -52,6 +54,18 @@ function denetle(zon) {
   esit('sayım 23:59', sayimGunu(d('2026-12-05T23:59:00+03:00')), '2026-12-05')
   esit('sayım 00:00', sayimGunu(d('2026-12-06T00:00:00+03:00')), null)
 
+  // 135 (owner 27.12): the start is a setting; without one, 20:30.
+  esit('ayar 19:00, 18:59', sayimGunu(d('2026-12-05T18:59:00+03:00'), '19:00:00'), null)
+  esit('ayar 19:00, 19:00', sayimGunu(d('2026-12-05T19:00:00+03:00'), '19:00:00'), '2026-12-05')
+  esit('ayar 21:00, 20:59', sayimGunu(d('2026-12-05T20:59:00+03:00'), '21:00'), null)
+  esit('ayar yok = 20:30', [sayimGunu(d('2026-12-05T20:29:00+03:00'), null), sayimGunu(d('2026-12-05T20:30:00+03:00'), undefined)], [null, '2026-12-05'])
+  esit('ayar bozuk = 20:30', sayimGunu(d('2026-12-05T20:29:00+03:00'), 'x'), null)
+  esit('ayar 19:00, gece yarısı kapalı', sayimGunu(d('2026-12-06T00:00:00+03:00'), '19:00'), null)
+  esit('kart ayardan 15 dk sonra', [giseKartiGorunur(d('2026-12-05T19:14:00+03:00'), false, '19:00:00'), giseKartiGorunur(d('2026-12-05T19:15:00+03:00'), false, '19:00:00')], [false, true])
+  esit('kart ayar 21:00', [giseKartiGorunur(d('2026-12-05T21:14:00+03:00'), false, '21:00'), giseKartiGorunur(d('2026-12-05T21:15:00+03:00'), false, '21:00')], [false, true])
+  // The row's name says when the till was really counted, if before 21:00.
+  esit('başlık saati', [sayimSaati('19:42'), sayimSaati('20:59'), sayimSaati('21:00'), sayimSaati('23:10'), sayimSaati()], ['19:42', '20:59', '21:00', '21:00', '21:00'])
+  esit('saat iki kez yazılmaz', [sayimKimMetni('Ali', '19:42'), sayimKimMetni('Ali', '21:10')], ['Ali saydı', 'Ali saydı, 21:10'])
   esit('kart 20:44', giseKartiGorunur(d('2026-12-05T20:44:00+03:00'), false), false)
   esit('kart 20:45', giseKartiGorunur(d('2026-12-05T20:45:00+03:00'), false), true)
   esit('kart 20:45 sayım var', giseKartiGorunur(d('2026-12-05T20:45:00+03:00'), true), false)

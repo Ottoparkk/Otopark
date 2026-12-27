@@ -9,8 +9,8 @@ import { Chip, LoadError } from '../../components/ui/primitives'
 import { Spinner } from '../../components/ui/Spinner'
 import { IconKalem } from '../../components/ui/icons'
 import { useGunRaporu } from '../finans/api'
-import { useOnayAcik } from '../gise/api'
-import { gunIlerlemesi, personelEnEskiGun, raporGunu, sayimGunu, takvimGunu } from './gun'
+import { useOnayAcik, useSayimBaslangici } from '../gise/api'
+import { gunIlerlemesi, personelEnEskiGun, raporGunu, sayimGunu, sayimKimMetni, sayimSaati, takvimGunu } from './gun'
 import { raporGorunumu } from './gorunum'
 import { gecenMetni, gunAdi, gunBasligi, gunKaydir, gunSecilir, izKonumu } from './takvim'
 import { useRaporGunu } from './api'
@@ -80,7 +80,8 @@ export default function Rapor() {
   // 21:00–23:59 a count lands on Dün. The Yönetici's Bugün keeps "Kasayı
   // say" only while Dün has no live count, so Dün's answer is read too
   // (the same query Dün's page uses; a close refreshes it).
-  const sg = sayimGunu(now)
+  const sayimBas = useSayimBaslangici() // 135
+  const sg = sayimGunu(now, sayimBas)
   const dunGerekli = yonetici && acikGun && sg !== null && sg !== gun
   const { data: dun } = useRaporGunu(dunGerekli ? (sg ?? undefined) : undefined)
   const sayimGunuSayildi = dunGerekli && dun ? dun.sayim !== null : undefined
@@ -91,11 +92,11 @@ export default function Rapor() {
   const sinir = { bugun, enEski }
 
   const g = v
-    ? raporGorunumu(v, rol, now, { raporGunu, sayimGunu, takvimGunu, formatSaat }, sayimGunuSayildi, onayAcik)
+    ? raporGorunumu(v, rol, now, { raporGunu, sayimGunu: (d) => sayimGunu(d, sayimBas), takvimGunu, formatSaat }, sayimGunuSayildi, onayAcik)
     : null
   // Kasayı say (owner 16.12, "A"): a pop-up over this page, never another
-  // screen. The count lands on the Istanbul calendar day (20:30–23:59 the
-  // count day; a Yönetici's close at another hour, the calendar day). Saved:
+  // screen. The count lands on the Istanbul calendar day (from the set
+  // start, 135, to 23:59 the count day; a Yönetici's close at another hour, the calendar day). Saved:
   // the day it landed on is shown, its count row outlined for a moment.
   const sayimGun = sg ?? takvimGunu(now)
   const [pencere, setPencere] = useState(false)
@@ -459,7 +460,7 @@ function KasaBolumu({
     <div className="flex flex-wrap items-center gap-2 text-label text-faint tnum">
       {cipler}
       <span>
-        {kasa.kim} saydı, {kasa.saat}
+        {sayimKimMetni(kasa.kim, kasa.saat)}
       </span>
     </div>
   )
@@ -468,7 +469,7 @@ function KasaBolumu({
     return (
       <div className="flex flex-col gap-2 border-t border-divider pt-2.5 pb-3 text-[0.875rem]">
         <div className="-mr-2.5 flex items-center gap-2">
-          <span className="flex-1 font-semibold text-ink">Kasa sayımı, 21:00</span>
+          <span className="flex-1 font-semibold text-ink tnum">Kasa sayımı, {sayimSaati(kasa.saat)}</span>
           <span
             className={`font-bold tnum ${farkRengi(kasa.fark)}`}
           >
@@ -489,7 +490,7 @@ function KasaBolumu({
   return (
     <div className="flex flex-col gap-2 border-t border-divider pt-2.5 pb-3 text-[0.875rem]">
       <div className="-mr-2.5 flex items-center gap-2">
-        <span className="flex-1 font-semibold text-ink">Kasa sayımı, 21:00</span>
+        <span className="flex-1 font-semibold text-ink tnum">Kasa sayımı, {sayimSaati(kasa.saat)}</span>
         <span className="font-bold text-ink tnum">{sayilan}</span>
         {kalem}
       </div>

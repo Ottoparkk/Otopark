@@ -48,16 +48,20 @@ export function sonrakiYenileme(gun: number, tarih: string): string | null {
  * end date, the start is kept; otherwise a fresh period from today — days
  * already in the past are never sold. A missing payment day falls back to
  * the end date's day, like the server.
+ *
+ * `tamAy` (136, `otopark_ayarlari.abonman_tam_ay`): a lapsed abonman gets a
+ * whole month from today, and today becomes its payment day.
  */
 export function yenilemeDonemi(
   a: Pick<Abonman, 'durum' | 'baslangic' | 'bitis' | 'yenileme_gunu'>,
   bugun: string,
+  tamAy = false,
 ): { bas: string; bit: string | null } {
   const gun = a.yenileme_gunu ?? Number(a.bitis.slice(8, 10))
   if (a.durum === 'AKTIF' && a.bitis >= bugun) {
     return { bas: a.baslangic, bit: sonrakiYenileme(gun, a.bitis) }
   }
-  return { bas: bugun, bit: sonrakiYenileme(gun, bugun) }
+  return { bas: bugun, bit: sonrakiYenileme(tamAy ? Number(bugun.slice(8, 10)) : gun, bugun) }
 }
 
 // Turkish possessive after a number follows how it is READ: the last

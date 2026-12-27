@@ -80,6 +80,7 @@ const PERSONEL: AyarBolumu[] = [
     satirlar: [
       { tur: 'ODEME_BEKLIYOR', isBekler: IS },
       { tur: 'ISTISNA', isBekler: IS },
+      { tur: 'ARAC_GIRISI' },
     ],
   },
   {

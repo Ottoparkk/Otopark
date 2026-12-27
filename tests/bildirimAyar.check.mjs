@@ -33,9 +33,11 @@ esit('her satır Bildirimler ekranındaki sekmesinde',
   [...yon, ...per].flatMap((b) => b.satirlar.filter((s) => bildirimBolumu(s.tur) !== b.key).map((s) => s.tur)), [])
 esit('satırda açıklama yok, yalnız ad', hepsi.length > 0 && [...yon, ...yonOnay, ...per].every((b) => b.satirlar.every((s) => !('aciklama' in s))), true)
 
+// 135 (owner 27.12): camera entries reach Personel; the Yönetici keeps KAMERA_HAREKET.
+esit('Araç girişi yalnız Personel\'de', [turler(per).includes('ARAC_GIRISI'), turler(yon).includes('ARAC_GIRISI')], [true, false])
 esit('Personel: kendine gidenler',
   turler(per).sort(),
-  ['ABONMAN_BITIYOR', 'BILET_IPTAL_KARAR', 'HAREKET_GERI', 'ISTISNA', 'KASA_SAYIM_KARAR', 'MISAFIR_KARAR', 'ODEME_BEKLIYOR', 'VARDIYA_DEGISIM'])
+  ['ABONMAN_BITIYOR', 'ARAC_GIRISI', 'BILET_IPTAL_KARAR', 'HAREKET_GERI', 'ISTISNA', 'KASA_SAYIM_KARAR', 'MISAFIR_KARAR', 'ODEME_BEKLIYOR', 'VARDIYA_DEGISIM'])
 
 // İş bekleyenler bölümün başında.
 for (const b of [...yon, ...per]) {

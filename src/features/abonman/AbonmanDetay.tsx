@@ -14,6 +14,7 @@ import {
 import { FormModal } from '../../components/ui/FormModal'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog'
 import { Spinner } from '../../components/ui/Spinner'
+import { Toggle } from '../../components/ui/Toggle'
 import { YontemSecici } from '../../components/ui/YontemSecici'
 import { PlakaInput } from '../../components/ui/PlakaInput'
 import {
@@ -25,7 +26,7 @@ import {
   type AbonmanYama,
 } from './api'
 import { useAbonmanSil } from '../cop/api'
-import { useOnayAcik } from '../gise/api'
+import { useAbonmanTamAy, useOnayAcik } from '../gise/api'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
@@ -52,6 +53,7 @@ export default function AbonmanDetay() {
   const navigate = useNavigate()
   const { profile } = useAuth()
   const onayAcik = useOnayAcik() // 127
+  const tamAy = useAbonmanTamAy() // 136
   const yonetici = isYonetici(profile)
   const adlar = useAdlar()
   const { data: a, isPending, error, refetch } = useAbonman(id)
@@ -135,7 +137,7 @@ export default function AbonmanDetay() {
    * - still valid  → from the end date to the next payment day; the original
    *   start is kept, so "customer since" survives the renewal.
    * - already lapsed → a fresh period from today. Extending the old end would
-   *   sell days already in the past.
+   *   sell days already in the past. With 136's setting on it is a whole month.
    */
   const odemeGunu = a.yenileme_gunu ?? Number(a.bitis.slice(8, 10))
   // Owner 2026-11-15: who added it. `abonman_ekle` (062) records it; null on
@@ -145,7 +147,7 @@ export default function AbonmanDetay() {
   // 115: a Personel's new abonman, until the Yönetici decides in Onay.
   const bekliyor = a.durum === 'BEKLIYOR'
   // 062's rule, previewed: the server computes the same dates.
-  const { bas: yeniBas, bit: yeniBit } = yenilemeDonemi(a, istanbulGun())
+  const { bas: yeniBas, bit: yeniBit } = yenilemeDonemi(a, istanbulGun(), tamAy)
 
   function tahsilAc() {
     if (!a) return
@@ -394,24 +396,19 @@ export default function AbonmanDetay() {
         />
         <YontemSecici value={yontem} onChange={setYontem} />
 
-        <button
-          type="button"
-          onClick={() => setYenile((v) => !v)}
-          aria-pressed={yenile}
-          className={[
-            'w-full rounded-field px-4 py-3.5 text-left transition-colors',
-            yenile ? 'bg-accent-soft' : 'bg-field',
-          ].join(' ')}
-        >
-          <span className={`block text-body font-medium ${yenile ? 'text-accent' : 'text-soft'}`}>
-            {suresiVar ? 'Dönemi uzat' : 'Yeni dönem başlat'}
-          </span>
-          <span className="mt-0.5 block text-label text-faint tnum">
-            {yeniBit
-              ? `${formatTarih(yeniBas)} — ${formatTarih(yeniBit)} tarihine kadar`
-              : ayinGunu(odemeGunu)}
-          </span>
-        </button>
+        {/* Owner 27.12: a switch, not a tinted button. */}
+        <Toggle
+          checked={yenile}
+          onChange={setYenile}
+          label={suresiVar ? 'Dönemi uzat' : 'Yeni dönem başlat'}
+          hint={
+            !yenile
+              ? 'Dönem değişmez'
+              : yeniBit
+                ? `${formatTarih(yeniBas)} — ${formatTarih(yeniBit)}`
+                : ayinGunu(odemeGunu)
+          }
+        />
       </FormModal>
 
       {/* The read-back (owner, 2026-11-14). Stays open on a refusal (no open

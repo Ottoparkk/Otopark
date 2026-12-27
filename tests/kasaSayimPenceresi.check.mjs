@@ -69,5 +69,22 @@ const tSayim = oku('terminal/src/ekranlar/KasaSayimi.tsx')
 var_('terminal pencerede tahsilat kartı', /tahsilatKarti\(/.test(tSayim) && /export function KasaSayimPenceresi/.test(tSayim))
 var_('terminal pencere alttan açılır', /onay-ortu/.test(tSayim))
 
+// ---- 135 (owner 27.12): the start time is a setting; counted before 21:00
+// the row, the pop-up and the correction say the real time.
+var_('ayar: sayım başlangıcı', /label="Kasa sayımı başlangıcı"/.test(ayar) && /sayim_baslangic/.test(ayar))
+var_('ayar: sütun yoksa gönderilmez', /ayar\.sayim_baslangic !== undefined &&/.test(ayar))
+var_('ana Rapor ayarı kullanır', /sayimGunu\(now, sayimBas\)/.test(rapor))
+var_('ana Gişe kartı ayarı kullanır', /giseKartiGorunur\(now, [^)]*, sayimBas\)/.test(oku('src/features/rapor/SayimKarti.tsx')))
+var_('terminal Rapor ayarı kullanır', /sayimGunu\(now, sayimBas\)/.test(tRapor))
+var_('terminal Gişe kartı ayarı kullanır', /giseKartiGorunur\(simdi, [^)]*\), sayimBas\)|giseKartiGorunur\(simdi, false, sayimBas\)/.test(oku('terminal/src/ekranlar/SayimKarti.tsx')))
+for (const [ad, k] of [['ana', rapor], ['terminal', tRapor]]) {
+  var_(`${ad}: sayılınca başlık gerçek saat`, /Kasa sayımı, \{sayimSaati\(kasa\.saat\)\}/.test(k))
+  var_(`${ad}: kim satırı`, /sayimKimMetni\(kasa\.kim, kasa\.saat\)/.test(k))
+}
+// Before 21:00 the count day is the day already on screen: moving the route
+// loads nothing, so the page must be read again (seen in the browser 27.12).
+var_('terminal: 21:00 öncesi sayım kaydedilince gün yeniden okunur', /if \(!sg \|\| sg === gun\) rapor\.yenile\(\)/.test(tRapor))
+var_('pencereler sabit 21:00 yazmaz', !/, 21:00</.test(pencere) && !/, 21:00</.test(tSayim))
+
 console.log(`${gecen} passed, ${kalan} failed`)
 if (kalan) process.exit(1)

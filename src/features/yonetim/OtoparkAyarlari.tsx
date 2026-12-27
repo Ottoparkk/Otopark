@@ -16,6 +16,7 @@ import { useAyarlar } from '../gise/api'
 import { useAyarGuncelle } from './api'
 import { digitsOnly, formatTL, kurusToInput, parseTLToKurus } from '../../lib/money'
 import {
+  SAAT_SECENEKLERI,
   vardiyaAyarBaslangic,
   vardiyaAyarHatasi,
   vardiyaAyarYamasi,
@@ -33,6 +34,9 @@ const gunMetni = (g: number) => (g > 0 ? `${g} gün` : 'kapalı')
 const acikKapali = (v: boolean) => (v ? 'açık' : 'kapalı')
 /** The real money helpers, handed to the pure kasa settings module. */
 const PARA = { parseTLToKurus, kurusToInput }
+
+/** 135's CHECK: 21:00 at the latest, when the report day turns. */
+const SAYIM_SAATLERI = SAAT_SECENEKLERI.filter((s) => s <= '21:00')
 
 export default function OtoparkAyarlari() {
   const { data: ayar, isPending, error, refetch } = useAyarlar()
@@ -55,6 +59,10 @@ export default function OtoparkAyarlari() {
   // Owner 16.12: the two kasa (shift) settings, moved here from the Kasa
   // screen, which is gone.
   const [kasa, setKasa] = useState<VardiyaAyarTaslak>({ acilisNakit: '', esik: '' })
+  // 135 (owner 27.12): from when Personel may count the till.
+  const [sayimBas, setSayimBas] = useState('20:30')
+  // 136 (owner 27.12): a lapsed abonman renews for a month, not to its payment day.
+  const [abonmanTamAy, setAbonmanTamAy] = useState(false)
   const [hata, setHata] = useState<string | null>(null)
   const [kaydedildi, setKaydedildi] = useState(false)
 
@@ -76,6 +84,8 @@ export default function OtoparkAyarlari() {
     setTkCikis(String(ayar.tek_kapi_cikis_yoksay_dk ?? 5))
     setTahsilatOnayi(ayar.onay_acik === true)
     setKasa(vardiyaAyarBaslangic(ayar, PARA))
+    setSayimBas((ayar.sayim_baslangic ?? '20:30').slice(0, 5))
+    setAbonmanTamAy(ayar.abonman_tam_ay === true)
   }, [ayar])
 
 
@@ -138,6 +148,9 @@ export default function OtoparkAyarlari() {
     // 127. Sent only once the column exists, so a build that reaches the
     // phone before the migration cannot break Kaydet.
     ...(ayar.onay_acik !== undefined && { onay_acik: tahsilatOnayi }),
+    // 135 and 136, the same way.
+    ...(ayar.sayim_baslangic !== undefined && { sayim_baslangic: sayimBas }),
+    ...(ayar.abonman_tam_ay !== undefined && { abonman_tam_ay: abonmanTamAy }),
   }
 
   /**
@@ -189,6 +202,8 @@ export default function OtoparkAyarlari() {
     const k = vardiyaAyarYamasi(kasa, PARA)
     fark('Açılış nakdi', formatTL(ayar.vardiya_acilis_nakit_kurus ?? 0), formatTL(k.vardiya_acilis_nakit_kurus))
   }
+  fark('Kasa sayımı başlangıcı', (ayar.sayim_baslangic ?? '20:30').slice(0, 5), sayimBas)
+  fark('Süresi dolan abonmana tam ay', acikKapali(ayar.abonman_tam_ay === true), acikKapali(abonmanTamAy))
   if (ayar.onay_acik === true && !tahsilatOnayi) {
     degisimListesi.push('Onay bekleyen tahsilat ve abonmanlar kasaya geçer')
   }
@@ -290,8 +305,29 @@ export default function OtoparkAyarlari() {
             onChange={(e) => setKasa({ ...kasa, acilisNakit: e.target.value })}
             inputMode="decimal"
           />
+          {ayar.sayim_baslangic !== undefined && (
+            <Select label="Kasa sayımı başlangıcı" value={sayimBas} onChange={(e) => setSayimBas(e.target.value)}>
+              {SAYIM_SAATLERI.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+              {!SAYIM_SAATLERI.includes(sayimBas) && <option value={sayimBas}>{sayimBas}</option>}
+            </Select>
+          )}
         </Card>
 
+        {ayar.abonman_tam_ay !== undefined && (
+          <Card className="space-y-4">
+            <p className="text-label font-medium tracking-wide text-faint uppercase">Abonman</p>
+            <Toggle
+              checked={abonmanTamAy}
+              onChange={setAbonmanTamAy}
+              label="Süresi dolana tam ay"
+              hint={abonmanTamAy ? 'Ödediği günden bir ay sürer.' : 'Ödeme gününe kadar sürer.'}
+            />
+          </Card>
+        )}
 
         {/* 127 (owner 10.12): Finans › Onay, kept behind a switch. Off: every
             collection and a Personel's new abonman count at once. Only once

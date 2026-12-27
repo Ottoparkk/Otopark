@@ -50,6 +50,14 @@ esit('gün boş: bitişin günü', yenilemeDonemi(ab({ bitis: '2026-12-20', yeni
 esit('31, Ocak sonu → Şubat sonu', yenilemeDonemi(ab({ bitis: '2027-01-31', yenileme_gunu: 31 }), BUGUN),
   { bas: '2026-10-13', bit: '2027-02-28' })
 
+// 136 (owner 27.12): "Süresi dolan abonmana tam ay" on → a lapsed one gets a
+// month from today; a running one keeps its payment day either way.
+esit('tam ay kapalı: ödeme gününe', yenilemeDonemi(ab({ durum: 'DOLDU', yenileme_gunu: 1 }), '2026-12-27', false), { bas: '2026-12-27', bit: '2027-01-01' })
+esit('tam ay açık: bugünden bir ay', yenilemeDonemi(ab({ durum: 'DOLDU', yenileme_gunu: 1 }), '2026-12-27', true), { bas: '2026-12-27', bit: '2027-01-27' })
+esit('tam ay açık, dünden doldu (AKTIF)', yenilemeDonemi(ab({ bitis: '2026-11-14', yenileme_gunu: 14 }), BUGUN, true), { bas: BUGUN, bit: '2026-12-15' })
+esit('tam ay açık, 31 Ocak', yenilemeDonemi(ab({ durum: 'DOLDU', yenileme_gunu: 1 }), '2027-01-31', true), { bas: '2027-01-31', bit: '2027-02-28' })
+esit('tam ay açık, süren değişmez', yenilemeDonemi(ab({ bitis: '2026-12-13' }), BUGUN, true), { bas: '2026-10-13', bit: '2027-01-13' })
+
 // 3. "Ayın N'i" — okunuşa göre ek; 31 günün hepsi.
 const EK = ['i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u', 'u',
             'i', 'si', 'ü', 'ü', 'i', 'sı', 'si', 'i', 'u', 'si',

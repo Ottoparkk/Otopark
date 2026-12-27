@@ -1016,6 +1016,48 @@ export function Tahsilat({
       })
     : null
 
+  // The bar's second row (owner 26.12, "A"): what is not the usual "collect and
+  // let out". Each opens its own box, so a stray tap changes nothing.
+  const altEylemler: Eylem[] = []
+  // 122 (owner 05.12): the customer pays the final fee now and the car stays
+  // inside. A plain, unpaid ticket only.
+  if (tam && !kart && !kapandi && override === null && onTahsilOlur(tam)) {
+    altEylemler.push({
+      ad: 'Tahsilat al',
+      simge: <IconKasa size={20} />,
+      kapali: cikisBekliyor,
+      onBas: () => {
+        setHata(null)
+        setOnTahsilAcik(true)
+      },
+    })
+  }
+  // Only when there is money owed (078: an abonman's wash too).
+  if (odemeGerekli) {
+    const kapali = cikisBekliyor || ucretsiz.isPending || kapandi || (kart !== null && !kartSatir)
+    // The car goes with the fee owed (027; removed 2026-11-23, back by the owner 30.11).
+    altEylemler.push({ ad: 'Sadece çıkış', simge: <IconAraba size={20} />, kapali, onBas: () => tahsilSor(true) })
+    // Waived with a reason (065). 094: a prepaid fee cannot be waived
+    // (bilet_kapat / the guard refuse it).
+    if (!pesinKurus) {
+      altEylemler.push({
+        ad: 'Ücretsiz',
+        simge: <IconEtiket size={20} />,
+        kapali,
+        onBas: () => {
+          setHata(null)
+          // Points first: a fee lowered by points is not "free",
+          // and the customer gets the points back (server says so too).
+          if (bilet.indirim_kurus > 0) {
+            setHata('Önce kullanılan puanı geri alın.')
+            return
+          }
+          setUcretsizAcik(true)
+        },
+      })
+    }
+  }
+
   return (
     <div className={kart ? 'flex flex-col' : 'flex min-h-dvh flex-col md:min-h-0'}>
       {/* onBack, not `back`: this is a sub-view of the same route, so
@@ -1278,61 +1320,7 @@ export function Tahsilat({
                 ? 'Çıkış Ver'
                 : 'Çıkışı Kaydet'}
           </Button>
-          {/* 122 (owner 05.12): right under it — the customer pays the final
-              fee now and the car stays inside. A plain, unpaid ticket only. */}
-          {tam && !kart && !kapandi && override === null && onTahsilOlur(tam) && (
-            <Button
-              variant="secondary"
-              block
-              disabled={cikisBekliyor}
-              onClick={() => {
-                setHata(null)
-                setOnTahsilAcik(true)
-              }}
-            >
-              <IconKasa size={20} />
-              Tahsilat al
-            </Button>
-          )}
-          {/* Secondary, and only when there is money owed: "Sadece çıkış ver"
-              lets the car go with the fee owed (027; removed 2026-11-23, back
-              by the owner 30.11), "Ücretsiz" waives it with a reason (065). */}
-          {/* 078: an abonman with a wash owes the wash, and may waive it too. */}
-          {/* 094: a prepaid fee cannot be waived (bilet_kapat / the guard refuse it). */}
-          {odemeGerekli && (
-            // md, one line each: two lg buttons wrap "Sadece çıkış ver" at 360 px.
-            <div className="flex gap-2">
-              <Button
-                variant="secondary"
-                className="flex-1 gap-1.5 whitespace-nowrap px-3"
-                disabled={cikisBekliyor || ucretsiz.isPending || kapandi || (kart !== null && !kartSatir)}
-                onClick={() => tahsilSor(true)}
-              >
-                <IconAraba size={18} />
-                Sadece çıkış ver
-              </Button>
-              {!pesinKurus && (
-                <Button
-                  variant="secondary"
-                  className="flex-1 gap-1.5 whitespace-nowrap px-3"
-                  disabled={cikisBekliyor || ucretsiz.isPending || kapandi || (kart !== null && !kartSatir)}
-                  onClick={() => {
-                    setHata(null)
-                    // Points first: a fee lowered by points is not "free",
-                    // and the customer gets the points back (server says so too).
-                    if (bilet.indirim_kurus > 0) {
-                      setHata('Önce kullanılan puanı geri alın.')
-                      return
-                    }
-                    setUcretsizAcik(true)
-                  }}
-                >
-                  <IconEtiket size={18} />
-                  Ücretsiz
-                </Button>
-              )}
-            </div>
-          )}
+          <EylemSirasi eylemler={altEylemler} />
         </div>
       </AltCubuk>
 
@@ -1508,12 +1496,40 @@ export function Tahsilat({
  * above the tab bar, which the sheet covers).
  */
 function AltCubuk({ gomulu, children }: { gomulu: boolean; children: ReactNode }) {
-  if (!gomulu) return <FloatingBar>{children}</FloatingBar>
+  if (!gomulu) return <FloatingBar yuzey>{children}</FloatingBar>
   // The sheet's scroll box has a bottom padding (AltSayfa); the bar reaches
   // past it to the sheet's edge, solid, so nothing shows beneath it.
   return (
     <div className="sticky -bottom-[calc(20px+env(safe-area-inset-bottom))] z-10 -mx-5 mt-6 -mb-[calc(20px+env(safe-area-inset-bottom))] border-t border-divider bg-surface px-5 pt-3 pb-[calc(20px+env(safe-area-inset-bottom))]">
       {children}
+    </div>
+  )
+}
+
+interface Eylem {
+  ad: string
+  simge: ReactNode
+  kapali: boolean
+  onBas: () => void
+}
+
+/** Up to three separate boxes, icon above the word (owner 26.12, "A"); the terminal has the same. */
+function EylemSirasi({ eylemler }: { eylemler: Eylem[] }) {
+  if (eylemler.length === 0) return null
+  return (
+    <div className="flex gap-2">
+      {eylemler.map((e) => (
+        <button
+          key={e.ad}
+          type="button"
+          disabled={e.kapali}
+          onClick={e.onBas}
+          className="flex min-h-[54px] min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-field border border-border bg-surface text-[14px] leading-[18px] font-semibold whitespace-nowrap text-ink transition-[filter,opacity,transform] duration-100 active:scale-[0.98] active:brightness-95 disabled:opacity-45 disabled:active:scale-100"
+        >
+          <span className="text-accent">{e.simge}</span>
+          {e.ad}
+        </button>
+      ))}
     </div>
   )
 }

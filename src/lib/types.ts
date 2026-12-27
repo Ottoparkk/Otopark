@@ -55,6 +55,9 @@ export type BildirimTur =
   | 'PUAN_KULLANIM'
   | 'KAMERA'
   | 'KAMERA_HAREKET'
+  // 135 (owner 27.12): the camera opened a ticket, to every Personel (the
+  // Yönetici gets KAMERA_HAREKET, which also carries exits).
+  | 'ARAC_GIRISI'
   | 'ISTISNA'
   | 'PLAKA_SUPHE'
   | 'VARDIYA_ACIK'
@@ -233,6 +236,7 @@ export const BILDIRIM_ETIKET: Record<BildirimTur, string> = {
   PUAN_KULLANIM: 'Puan kullanımı',
   KAMERA: 'Kamera arızası',
   KAMERA_HAREKET: 'Kameradan giriş/çıkış',
+  ARAC_GIRISI: 'Araç girişi',
   ISTISNA: 'Çözülmemiş kayıt',
   VARDIYA_ACIK: 'Kasa kendiliğinden kapandı',
   ONAY_BEKLIYOR: 'Onay bekleyen tahsilat',
@@ -346,6 +350,11 @@ export interface OtoparkAyarlari {
    *  and a Personel's new abonman count at once; Finans › Onay is hidden.
    *  true = 017 / 115 as before. Undefined until 127 has run: read as off. */
   onay_acik?: boolean
+  /** 135 (owner 27.12): 'HH:MM:SS', from when Personel may count the till (to
+   *  23:59). Undefined until 135 has run: read as 20:30. */
+  sayim_baslangic?: string
+  /** 136: a lapsed abonman renews for a whole month from the day it is paid. */
+  abonman_tam_ay?: boolean
   guncelleyen: string | null
   updated_at: string
 }

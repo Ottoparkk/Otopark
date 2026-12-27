@@ -198,6 +198,26 @@ export async function onayAcik(s: Sunucu): Promise<boolean> {
   }
 }
 
+/** 135 (owner 27.12): from when Personel may count the till; null = 20:30. */
+export async function sayimBaslangici(s: Sunucu): Promise<string | null> {
+  try {
+    const r = await s.sec<{ sayim_baslangic?: string }>('otopark_ayarlari', 'select=sayim_baslangic&limit=1')
+    return (r[0] && r[0].sayim_baslangic) || null
+  } catch (e) {
+    return null
+  }
+}
+
+/** 136 (owner 27.12): a lapsed abonman renews for a month from the day it pays. */
+export async function abonmanTamAy(s: Sunucu): Promise<boolean> {
+  try {
+    const r = await s.sec<{ abonman_tam_ay?: boolean }>('otopark_ayarlari', 'select=abonman_tam_ay&limit=1')
+    return !!(r[0] && r[0].abonman_tam_ay === true)
+  } catch (e) {
+    return false
+  }
+}
+
 /** `elle`: Değiştir's fee, applied at exit with its reason (as the main app). */
 export async function biletKapat(
   s: Sunucu,

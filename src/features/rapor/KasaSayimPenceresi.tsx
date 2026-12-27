@@ -95,7 +95,7 @@ export function KasaSayimPenceresi({
       loading={say.isPending || kapat.isPending}
       error={hata}
     >
-      <p className="text-label text-faint">{gunBasligi(gun, gun).alt}, 21:00</p>
+      <p className="text-label text-faint">{gunBasligi(gun, gun).alt}</p>
       {v && <TahsilatKarti v={v} kucuk />}
       {yonetici && beklenen !== null && (
         <div className="flex items-baseline justify-between gap-3 rounded-field bg-field px-3.5 py-2.5">

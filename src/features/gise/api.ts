@@ -103,6 +103,18 @@ export function useOnayAcik(): boolean {
   return data?.onay_acik === true
 }
 
+/** 135 (owner 27.12): from when Personel may count the till; undefined = 20:30. */
+export function useSayimBaslangici(): string | undefined {
+  const { data } = useAyarlar()
+  return data?.sayim_baslangic
+}
+
+/** 136 (owner 27.12): a lapsed abonman renews for a month from the day it pays. */
+export function useAbonmanTamAy(): boolean {
+  const { data } = useAyarlar()
+  return data?.abonman_tam_ay === true
+}
+
 export function useAktifTarifeler() {
   return useQuery({
     queryKey: ['tarifeler', 'aktif'],

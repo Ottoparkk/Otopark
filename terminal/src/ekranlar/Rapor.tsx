@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { formatTL, formatTutar, kurusToInput } from '../../../src/lib/money'
 import { formatSaat } from '../../../src/lib/dates'
 import type { OdemeYontemi } from '../../../src/lib/types'
-import { gunIlerlemesi, personelEnEskiGun, raporGunu, sayimGunu, takvimGunu } from '../../../src/features/rapor/gun'
+import { gunIlerlemesi, personelEnEskiGun, raporGunu, sayimGunu, sayimKimMetni, sayimSaati, takvimGunu } from '../../../src/features/rapor/gun'
 import { raporGorunumu } from '../../../src/features/rapor/gorunum'
 import {
   ayBasligi,
@@ -15,12 +15,12 @@ import {
   gunSecilir,
   izKonumu,
 } from '../../../src/features/rapor/takvim'
-import type { KasaGorunumu, RaporGorunumu, RaporGunu } from '../../../src/features/rapor/types'
+import type { KasaGorunumu, RaporGorunumu, RaporGunu, RaporSayim } from '../../../src/features/rapor/types'
 import { Dugme, Ekran, Geri, Hata, Iskelet, useTekSefer, useYukle } from '../parcalar'
 import { SimgeGeri, SimgeIleri, SimgeKalem } from '../simgeler'
 import { duzeltmeGirdisi, kasaSayimDuzelt } from '../sayimIslem'
 import { KasaSayimPenceresi } from './KasaSayimi'
-import { useSimdi } from './SayimKarti'
+import { useSayimBaslangici, useSimdi } from './SayimKarti'
 import type { EkranOzellik } from '../main'
 
 /** The mockups say "Kart" here, not "Kredi Kartı" (the main app's YONTEM). */
@@ -51,7 +51,10 @@ export function Rapor({ s, git, gun: istenen, say = false }: EkranOzellik & { gu
   // useYukle keeps the last day's answer while the next one loads.
   const v = rapor.veri && rapor.veri.gun === gun ? rapor.veri : null
   const hata = v ? null : rapor.hata
-  const g = v ? raporGorunumu(v, 'PERSONEL', now, { raporGunu, sayimGunu, takvimGunu, formatSaat }) : null
+  const sayimBas = useSayimBaslangici(s) // 135
+  const g = v
+    ? raporGorunumu(v, 'PERSONEL', now, { raporGunu, sayimGunu: (d) => sayimGunu(d, sayimBas), takvimGunu, formatSaat })
+    : null
 
   const baslik = gunBasligi(gun, bugun)
   const onceki = gunKaydir(gun, -1)
@@ -60,7 +63,7 @@ export function Rapor({ s, git, gun: istenen, say = false }: EkranOzellik & { gu
   // Kasayı say (owner 16.12, "A"): a sheet over this page, never another
   // screen. #/kasaSayimi (Gişe's card) opens this page on the count day with
   // the sheet up. Saved: the count day is shown, its count row outlined.
-  const sg = sayimGunu(now)
+  const sg = sayimGunu(now, sayimBas)
   const [pencere, setPencere] = useState(say && sg !== null)
   const [vurgu, setVurgu] = useState<string | null>(null)
   const kasayiSay = () => setPencere(true)
@@ -71,12 +74,14 @@ export function Rapor({ s, git, gun: istenen, say = false }: EkranOzellik & { gu
   const kaydedildi = () => {
     setPencere(false)
     if (sg && (say || sg !== gun)) sec(sg)
-    else rapor.yenile()
+    // The count day is already on screen (before 21:00): read it again.
+    if (!sg || sg === gun) rapor.yenile()
     setVurgu(sg)
   }
   useEffect(() => {
     if (say && sg) setPencere(true)
-  }, [say])
+    // sg: the setting may arrive after the page (135).
+  }, [say, sg])
   useEffect(() => {
     if (!vurgu) return
     const t = window.setTimeout(() => setVurgu(null), 3000)
@@ -316,7 +321,7 @@ function KasaBolumu({
   return (
     <div class="rapor-kasa">
       <div class="rapor-kasa-ust">
-        <span class="rapor-kasa-ad">Kasa sayımı, 21:00</span>
+        <span class="rapor-kasa-ad">Kasa sayımı, {sayimSaati(kasa.saat)}</span>
         <span class="rapor-kasa-tutar">
           {kasa.duzeltme ? (
             <span>
@@ -342,7 +347,7 @@ function KasaBolumu({
         {kasa.onayBekliyor && <span class="cip-durum ton-uyari">Onay bekliyor</span>}
         {kasa.duzeltme && <span class="cip-durum ton-uyari">Düzeltme onay bekliyor</span>}
         <span class="rapor-kasa-kisi">
-          {kasa.kim} saydı, {kasa.saat}
+          {sayimKimMetni(kasa.kim, kasa.saat)}
         </span>
       </div>
     </div>
@@ -447,11 +452,11 @@ function GunSecici({
   )
 }
 
-/** "5 Aralık Cumartesi, 21:00" for today / yesterday, "26 Kasım, Perşembe, 21:00" before (main app). */
-function gunMetni(gun: string): string {
+/** "5 Aralık Cumartesi, 21:00" for today / yesterday, "26 Kasım, Perşembe, 21:00" before; counted earlier: that time (main app). */
+function gunMetni(gun: string, sayim: RaporSayim | null): string {
   const b = gunBasligi(gun, raporGunu(new Date()))
   const ad = b.baslik === 'Bugün' || b.baslik === 'Dün' ? b.alt : `${b.baslik}, ${b.alt}`
-  return `${ad}, 21:00`
+  return `${ad}, ${sayimSaati(sayim ? formatSaat(sayim.sayim_at) : undefined)}`
 }
 
 /**
@@ -467,7 +472,7 @@ export function SayimDuzelt({ s, git, id, gun }: EkranOzellik & { id: string; gu
 
   return (
     <Ekran baslik="Sayımı düzelt" ust={<Geri metin="Rapor" onBas={geri} />}>
-      {v && <p class="sayim-gun">{gunMetni(gun)}</p>}
+      {v && <p class="sayim-gun">{gunMetni(gun, sayim)}</p>}
       {rapor.hata && !v ? (
         <div>
           <Hata metin={rapor.hata} />

@@ -34,15 +34,33 @@ export function gunAraligi(gun: string): { bas: string; bit: string } {
   }
 }
 
-/** 20:30 <= saat < 24:00 ise İstanbul tarihi, yoksa null. */
-export function sayimGunu(now: Date): string | null {
-  const dk = dakika(now)
-  return dk >= 20 * 60 + 30 ? tarih(ist(now).getTime()) : null
+/**
+ * Sayım başlangıcı dakika olarak: ayar 'HH:MM' ya da 'HH:MM:SS' (135,
+ * otopark_ayarlari.sayim_baslangic). Ayar yoksa (yükleniyor, 135'ten önce) 20:30.
+ */
+function sayimBasDk(bas?: string | null): number {
+  const m = /^(\d{2}):(\d{2})/.exec(bas || '')
+  return m ? Number(m[1]) * 60 + Number(m[2]) : 20 * 60 + 30
+}
+
+/** Başlangıç (ayar) <= saat < 24:00 ise İstanbul tarihi, yoksa null. */
+export function sayimGunu(now: Date, bas?: string | null): string | null {
+  return dakika(now) >= sayimBasDk(bas) ? tarih(ist(now).getTime()) : null
+}
+
+/** Sayım satırının saati: 21:00'den önce sayıldıysa gerçek saat, yoksa 21:00. */
+export function sayimSaati(saat?: string): string {
+  return saat && saat < '21:00' ? saat : '21:00'
+}
+
+/** "Ali saydı, 21:10"; erken sayımın saati zaten satırın adında. */
+export function sayimKimMetni(kim: string, saat: string): string {
+  return saat < '21:00' ? `${kim} saydı` : `${kim} saydı, ${saat}`
 }
 
 /**
  * İstanbul takvim günü (gece yarısı döner, 21:00'de değil). Şimdi yapılan
- * kasa sayımı bu güne yazılır (Yönetici'nin kapanışı 20:30–23:59'da).
+ * kasa sayımı bu güne yazılır (Yönetici'nin kapanışı başlangıç–23:59'da).
  */
 export function takvimGunu(now: Date): string {
   return tarih(ist(now).getTime())
@@ -67,9 +85,9 @@ export function vardiyaRaporGunu(kapanisAt: string | null, now: Date): string {
   return kapanisAt ? raporGunu(new Date(Date.parse(kapanisAt) - 1)) : raporGunu(now)
 }
 
-/** Gişe kartı: 20:45 <= saat < 24:00 ve sayım yok. */
-export function giseKartiGorunur(now: Date, sayimVar: boolean): boolean {
-  return dakika(now) >= 20 * 60 + 45 && !sayimVar
+/** Gişe kartı: başlangıçtan 15 dk sonra (20:45), gece yarısına kadar ve sayım yok. */
+export function giseKartiGorunur(now: Date, sayimVar: boolean, bas?: string | null): boolean {
+  return dakika(now) >= sayimBasDk(bas) + 15 && !sayimVar
 }
 
 /** Personelin görebildiği en eski gün: bugünün raporu - 6 gün. */

@@ -33,7 +33,7 @@ const oku = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 const turKaynak = oku('src/lib/types.ts')
 const blok = turKaynak.slice(turKaynak.indexOf('export type BildirimTur ='))
 const turler = [...blok.slice(0, blok.indexOf('\n\n')).matchAll(/\| '([A-Z_]+)'/g)].map((m) => m[1])
-esit('türler okundu (43)', turler.length, 43)
+esit('türler okundu (44)', turler.length, 44)
 
 esit('sekmeler', BOLUMLER.map((b) => [b.key, b.etiket]), [
   ['KAMERA', 'Kamera'],
@@ -69,6 +69,7 @@ esit('eski kamera özeti okunmamış sayısına girmez (133)', M.bolumSayilari([
 esit('eski kamera özeti açılış sekmesini seçmez (133)', M.ilkBolum([{ tur: 'KAMERA_GUNLUK' }, { tur: 'ANLASMA_TALEBI' }]), 'PERSONEL')
 
 esit('KAMERA_HAREKET → Kamera', bildirimBolumu('KAMERA_HAREKET'), 'KAMERA')
+esit('ARAC_GIRISI → Kamera', bildirimBolumu('ARAC_GIRISI'), 'KAMERA')
 esit('ODEME_BEKLIYOR → Kamera', bildirimBolumu('ODEME_BEKLIYOR'), 'KAMERA')
 esit('ISTISNA → Kamera', bildirimBolumu('ISTISNA'), 'KAMERA')
 esit('ANLASMA_TALEBI → Personel', bildirimBolumu('ANLASMA_TALEBI'), 'PERSONEL')
@@ -87,7 +88,7 @@ esit('Tümü = bölümün bütün türleri', filtreTurleri('DIGER', null).sort()
   'YENI_UYELIK',
 ])
 esit('Çözülmemiş filtresi', filtreTurleri('KAMERA', 'COZULMEMIS'), ['ISTISNA', 'PLAKA_SUPHE'])
-esit('bilinmeyen filtre = Tümü', filtreTurleri('KAMERA', 'YOK').length, 5)
+esit('bilinmeyen filtre = Tümü', filtreTurleri('KAMERA', 'YOK').length, 6)
 
 // ---- unread counts per tab, and which tab opens first
 const okunmamis = [

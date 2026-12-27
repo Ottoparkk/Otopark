@@ -79,7 +79,7 @@ export function raporGorunumu(
   let kasa: RaporGorunumu['kasa']
   if (!s) {
     // "Kasayı say" on the day a count made now lands on: the Istanbul
-    // calendar date (Yönetici's close, any hour; Personel only 20:30–23:59).
+    // calendar date (Yönetici's close, any hour; Personel only from the set start to 23:59).
     // 21:00–23:59 that is Dün. The Yönetici also keeps it on Bugün then
     // (owner 06.12, board Aplus-2105), but only while Dün has no live count:
     // a second close would overwrite that count (review I4).

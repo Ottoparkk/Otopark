@@ -169,6 +169,14 @@ bridge is Python, in `tools/kamera-koprusu/`.
   never a Peşin, discounted or collected ticket). Gişe Çıkanlar opens on
   "3 gün" in both apps. Every typed plate uses `PlakaInput` (main app) or
   `PlakaNotu` (terminal): soft warning only.
+- Abonman tahsilatı's "Yeni dönem başlat" / "Dönemi uzat" is a switch with
+  the new dates under it (owner 27.12, both apps), on by default
+  (`tests/abonmanAnahtar.check.mjs`).
+- A lapsed abonman that pays runs to its next payment day (062, owner kept it
+  27.12). `otopark_ayarlari.abonman_tam_ay` (136, default off, Otopark ayarları
+  › Abonman, "Süresi dolana tam ay") gives it a month from the day it pays
+  and moves its payment day there; a running one never changes. Server
+  `abonman_tahsil`, client `yenilemeDonemi(a, bugun, tamAy)` (PASS 251).
 - An abonman ticket pays only its car wash (`bilet_ucreti`, 078; 112 lost
   it, 116 put it back — PASS 102c, 208).
 - Tahsilat al (122, owner 05.12): on every open ticket except Abonman and
@@ -278,12 +286,18 @@ bridge is Python, in `tools/kamera-koprusu/`.
   goes into `terminal/src/` too.
 - Kasa sayımı (123, owner 05.12): one live count a day (`kasa_sayimlari`),
   "Kasa sayımı, 21:00". It records, never moves money or closes a shift.
-  - Personel counts (`kasa_say`) only 20:30–23:59 Istanbul, for that calendar
-    date; the Gişe card "Kasa sayımı zamanı" shows 20:45–23:59 until it is
-    saved (main app and terminal). The count waits (BEKLIYOR) for the
+  - Personel counts (`kasa_say`) only from the set start to 23:59 Istanbul,
+    for that calendar date. The start is a setting (135, owner 27.12):
+    `otopark_ayarlari.sayim_baslangic`, default 20:30, 21:00 at the latest,
+    Otopark ayarları › Kasa; the client reads it with `useSayimBaslangici`
+    and passes it to `sayimGunu` / `giseKartiGorunur` (missing = 20:30). The
+    Gişe card "Kasa sayımı zamanı" shows from 15 minutes after the start
+    until it is saved (main app and terminal). Counted before 21:00, the
+    Rapor row and Sayımı düzelt say the real time ("Kasa sayımı, 19:42",
+    `sayimSaati`), else 21:00. The count waits (BEKLIYOR) for the
     Yönetici in Sorunlu olaylar › Onaylar › Kasa sayımı.
   - The Yönetici's Kasayı say stays `vardiya_kapat` (close + count); between
-    20:30 and 23:59 it also writes the day's count, approved. The shift is
+    the set start and 23:59 it also writes the day's count, approved. The shift is
     plumbing only (owner 16.12): no Kasa / Vardiya screen, no "Kasada
     bırakılan" (the next shift opens with Açılış nakdi); Açılış nakdi
     lives in Otopark ayarları › Kasa. Kasa kapanma süresi left the screen
@@ -351,6 +365,9 @@ bridge is Python, in `tools/kamera-koprusu/`.
 **UI.**
 - Follow *Refactoring UI*. Every colour is a token from `src/styles/index.css`
   (light and dark); no raw hex in components.
+- Tailwind scans the whole project for class names. `reports/` is left out
+  (`@source not` in `index.css`, `tests/tailwindKaynak.check.mjs`): its camera
+  clips end in `.ts`, and reading 19 GB of them made a build take 7 minutes.
 - Mobile first; tap targets ≥ 44 px; no horizontal scroll at 360 px.
 - Times are shown and entered in Istanbul time (fixed UTC+3), whatever the
   device's zone.
@@ -380,6 +397,11 @@ bridge is Python, in `tools/kamera-koprusu/`.
   QR says "Bu kod otopark fişi değil.", no camera falls back to Fotoğraf
   çek, and Plakayı yaz goes back to Gişe (`terminal/src/qrIslem.ts`,
   `tests/terminalQr.check.mjs`). Both apps print the QR.
+  Owner 27.12: Fiş okut must never land on the photo app by surprise.
+  `kameraAc` (`terminal/src/kameraIslem.ts`) opens the stream itself, asks
+  again for ~4 s while the camera is busy, and names the reason; Fotoğraf çek
+  shows only after a real failure, under "Kamerayı yeniden aç"
+  (`tests/terminalKamera.check.mjs`).
   Terminal size budget (`tests/terminalDerleme.check.mjs`): only the two
   start files in `index.html` count (≤ 100 KB gzip); each lazy chunk
   ≤ 20 KB and all lazy chunks together ≤ 35 KB. New heavy code goes behind
@@ -400,6 +422,12 @@ bridge is Python, in `tools/kamera-koprusu/`.
   tinted pill; Çözülmemiş kayıtlar is the main app's card (camera tile,
   orange while open, no count badge); while Gişe loads it shows no
   "Vardiya", no "olay yok" and no "İçeride 0"; Rapor's ‹ › are chevrons.
+- Tahsilat's button bar (owner 26.12, design "A", both apps): the main
+  button, then one row of up to three separate boxes, icon above the word:
+  Tahsilat al, Sadece çıkış, Ücretsiz (`altEylemler` → `EylemSirasi`). The
+  bar is white like the tabs, not page grey (`AltBar uclu`, `FloatingBar
+  yuzey`), and the terminal's spacer follows its height so İptal İste is never
+  under it (`tests/tahsilatCubugu.check.mjs`).
 - Bildirimler (owner 15.12, design "A, three tabs"): no Doluluk chip in
   Gişe's header. A bell with the unread count sits top right on the main
   screens only, the bottom tabs (owner 17.12, `src/app/anaEkranlar.ts`,
@@ -430,6 +458,8 @@ bridge is Python, in `tools/kamera-koprusu/`.
   and switch, no description or count under it (owner 17.12: "too much
   text"); rows that wait for someone come first; the Doluluk limit is a
   "%90 ›" chip on its row.
+  `ARAC_GIRISI` (135, owner 27.12): every ticket the camera opens also goes
+  to each active Personel ("Araç girdi"); the Yönetici keeps KAMERA_HAREKET.
   A switch off means the row is never written. One list,
   `src/features/settings/bildirimAyar.ts` (no SURE_ASIMI; Personel also
   gets Bilet iptali / Misafir kararı and Değişiklik geri alındı);
