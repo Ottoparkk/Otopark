@@ -182,16 +182,8 @@ export const PLAKA_SEMASI = {
   additionalProperties: false,
 } as const
 
-// Claude refuses to identify people, and a gate photo often catches the
-// driver. Asking only for the plate keeps the request inside what the model
-// will answer, and the schema has no field that could carry a person.
-export const ISTEM = [
-  // "usually", not "there is": a fixed camera also photographs the empty gate
-  // after a car leaves, and an opening line that promises a plate pushes the
-  // model to find one in an empty road.
-  'Bu görselde genellikle bir TÜRK araç plakası olur.',
-  'SADECE plaka karakterlerini oku ve şemaya uygun JSON döndür.',
-
+/** How to read a Turkish plate: shared by the plate read and the card read (138). */
+const OKUMA_KURALLARI = [
   // The grammar. Without it the model reads the plate as free text and has no
   // way to resolve the confusions below, which are most of the error rate.
   'Türk plakası şu yapıdadır: önce 2 rakamlı il kodu (01-81),',
@@ -235,6 +227,19 @@ export const ISTEM = [
   'gruplar arasındaki yuvarlak ya da süs amaçlı nesneleri O ya da 0 diye okuma.',
   'Plaka iki satırlıysa (motosiklet/kare plaka) önce üst satırı,',
   'sonra alt satırı oku ve birleştir.',
+]
+
+// Claude refuses to identify people, and a gate photo often catches the
+// driver. Asking only for the plate keeps the request inside what the model
+// will answer, and the schema has no field that could carry a person.
+export const ISTEM = [
+  // "usually", not "there is": a fixed camera also photographs the empty gate
+  // after a car leaves, and an opening line that promises a plate pushes the
+  // model to find one in an empty road.
+  'Bu görselde genellikle bir TÜRK araç plakası olur.',
+  'SADECE plaka karakterlerini oku ve şemaya uygun JSON döndür.',
+
+  ...OKUMA_KURALLARI,
 
   // A phone photo is a tight crop framed by an operator; a fixed camera sends
   // a whole scene, which routinely contains other parked cars and sometimes an
@@ -266,6 +271,59 @@ export const ISTEM = [
 const DUZ_JSON_ORNEGI =
   '{"plaka":"...","guven":0.0,"okunamadi":false,"arac_yok":false,"il":"..","harfler":"...","rakamlar":"..."}'
 
+/* ------------------------------------------------ second read of a card (138)
+ *
+ * The bridge could not read the plate and a card was written. The picture is
+ * the tracker's close-up, so it may be a car, but also a person or a crate at
+ * the gate: the first question is what the main object is, and only a vehicle
+ * is asked for a plate.
+ */
+
+/** Owner, 2026-12-27: Haiku 5.5 only. No second opinion, no fallback model. */
+export const KART_MODELI = 'claude-haiku-5-5'
+
+export const KART_SEMASI = {
+  type: 'object',
+  properties: {
+    nesne: {
+      type: 'string',
+      enum: ['arac', 'insan', 'esya', 'bos'],
+      description:
+        'Karenin ortasındaki ana nesne. arac: otomobil, kamyonet, kamyon, minibüs, motosiklet. ' +
+        'esya: el arabası, kasa, koli, bisiklet. bos: yalnızca yol ya da gölge.',
+    },
+    plaka: PLAKA_SEMASI.properties.plaka,
+    guven: PLAKA_SEMASI.properties.guven,
+    okunamadi: PLAKA_SEMASI.properties.okunamadi,
+    il: PLAKA_SEMASI.properties.il,
+    harfler: PLAKA_SEMASI.properties.harfler,
+    rakamlar: PLAKA_SEMASI.properties.rakamlar,
+  },
+  required: ['nesne', 'plaka', 'guven', 'okunamadi', 'il', 'harfler', 'rakamlar'],
+  additionalProperties: false,
+} as const
+
+export const KART_ISTEMI = [
+  'Bu görsel bir otopark kapısındaki sabit kameradan kesildi; hareket eden bir nesneyi ortalar.',
+  'ÖNCE nesne alanını doldur: karenin ortasındaki, en büyük görünen nesne ne?',
+  'Aracın yalnızca bir bölümü görünse bile arac de. Yayanın arkasında park hâlinde araçlar',
+  'duruyorsa ana nesne insandır. Emin değilsen arac de.',
+  'nesne arac değilse plaka alanlarını boş bırak, okunamadi=true ve guven=0 ver.',
+  'nesne arac ise YALNIZCA o aracın plakasını oku; arkadaki ya da yandaki park hâlindeki',
+  'araçların plakasını ASLA yazma. O aracın plakası görünmüyorsa okunamadi=true ver.',
+  'Kasa, koli ve araç üzerindeki marka ya da reklam yazıları plaka DEĞİLDİR.',
+  ...OKUMA_KURALLARI,
+  'Boşluk, tire ve noktalama koyma; yalnızca harf ve rakam döndür.',
+  'Görseldeki insanları tarif etme, tanımlama veya sayma.',
+  'guven: 1.0 = her karakter net ve tartışmasız; 0.8 = tek bir karakterden şüphelisin;',
+  '0.5 = birden fazla karakterden şüphelisin; 0.3 ve altı = tahmin ediyorsun.',
+  'Karakter uydurma; okuyamadığını okumuş gibi yapma.',
+  'Şemaya uygun JSON döndür.',
+].join(' ')
+
+const KART_JSON_ORNEGI =
+  '{"nesne":"arac","plaka":"...","guven":0.0,"okunamadi":false,"il":"..","harfler":"...","rakamlar":"..."}'
+
 /**
  * The Messages API request body for one read.
  *
@@ -280,9 +338,38 @@ export function istekGovdesi(
   mediaType: string,
   yapisal: boolean,
 ): Record<string, unknown> {
+  return govdeKur(model, image, mediaType, yapisal, {
+    istem: ISTEM,
+    ornek: DUZ_JSON_ORNEGI,
+    sema: PLAKA_SEMASI,
+  })
+}
+
+/** The card read's body (138). The model is a constant: the owner chose Haiku 5.5 only. */
+export function kartIstekGovdesi(
+  image: string,
+  mediaType: string,
+  yapisal: boolean,
+): Record<string, unknown> {
+  return govdeKur(KART_MODELI, image, mediaType, yapisal, {
+    istem: KART_ISTEMI,
+    ornek: KART_JSON_ORNEGI,
+    sema: KART_SEMASI,
+  })
+}
+
+function govdeKur(
+  model: string,
+  image: string,
+  mediaType: string,
+  yapisal: boolean,
+  soru: { istem: string; ornek: string; sema: object },
+): Record<string, unknown> {
   if (!VLM_MODELS.has(model)) throw new Error(`İzin verilmeyen model: ${model}`)
 
-  const metin = yapisal ? ISTEM : `${ISTEM} Yanıtı yalnızca şu JSON olarak ver: ${DUZ_JSON_ORNEGI}`
+  const metin = yapisal
+    ? soru.istem
+    : `${soru.istem} Yanıtı yalnızca şu JSON olarak ver: ${soru.ornek}`
   const dusunen = DUSUNEN.has(model)
 
   const govde: Record<string, unknown> = {
@@ -306,7 +393,7 @@ export function istekGovdesi(
 
   const outputConfig: Record<string, unknown> = {}
   if (dusunen) outputConfig.effort = 'low'
-  if (yapisal) outputConfig.format = { type: 'json_schema', schema: PLAKA_SEMASI }
+  if (yapisal) outputConfig.format = { type: 'json_schema', schema: soru.sema }
   if (Object.keys(outputConfig).length > 0) govde.output_config = outputConfig
 
   return govde

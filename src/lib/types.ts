@@ -355,6 +355,8 @@ export interface OtoparkAyarlari {
   sayim_baslangic?: string
   /** 136: a lapsed abonman renews for a whole month from the day it is paid. */
   abonman_tam_ay?: boolean
+  /** 138: Haiku reads the cards the bridge could not. DENEME only records. */
+  kamera_ikinci_okuma?: 'KAPALI' | 'DENEME' | 'ACIK'
   guncelleyen: string | null
   updated_at: string
 }

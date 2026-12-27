@@ -435,6 +435,7 @@ supabase functions deploy kamera-webhook --no-verify-jwt
 supabase functions deploy kamera-eslestir --no-verify-jwt
 supabase functions deploy send-push --no-verify-jwt
 supabase functions deploy foto-temizle --no-verify-jwt
+supabase functions deploy kart-oku --no-verify-jwt
 ```
 
 `--no-verify-jwt` is **required** for those four: a camera, the installer

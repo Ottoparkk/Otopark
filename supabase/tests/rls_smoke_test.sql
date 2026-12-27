@@ -1483,6 +1483,7 @@ v_beklenen := array[
   'foto_temizlik_hata', 'foto_temizlik_listesi',
   'handle_new_user', 'kamera_cikis_bildir', 'kamera_eslestir', 'kamera_foto_bagla',
   'kamera_kalp', 'kamera_kalp_bilgi', 'kamera_kalp_cihaz', 'kamera_okuma_bagla', 'kamera_okuma_hatasi',
+  'ikinci_okuma_sirasi', 'ikinci_okuma_yaz',
   'kamera_okuma_siniri', 'kamera_okunamadi', 'kamera_reddedildi', 'kamera_tahmin_cikis',
   'kamera_tek_kapi',
   'personel_pin_olustur', 'terminal_personel_listesi', 'terminal_pin_dogrula'];
@@ -13145,7 +13146,7 @@ perform pg_temp.logout();
 
 raise notice 'PASS 181: kartın çıkış önizlemesi kartın saatindeki tam fiyatı verir, aşım beklemez (110)';
 
---  182  Emin girişte eski bilet yalnızca abonman ve misafirde kendiliğinden
+--  182  Emin girişte eski bilet her müşteride kendiliğinden kapanır (137)
 perform pg_temp.logout();
 update public.otopark_ayarlari
    set tek_kapi_giris_yoksay_dk = 2, tek_kapi_cikis_yoksay_dk = 5, kamera_gecikme_limiti_dk = 720
@@ -13160,18 +13161,14 @@ v_bilet := public.bilet_ac('ZZ182NR1', gen_random_uuid(), 'KAMERA', now() - inte
 v_islem := gen_random_uuid();
 select public.kamera_tek_kapi('ZZ182NR1', v_islem, now(), null, null, 'GIRDI') into v_json;
 perform pg_temp.logout();
-select id into v_id from public.istisnalar where islem_id = v_islem;
-if v_json ->> 'karar' is distinct from 'ISTISNA' or v_json ->> 'sebep' is distinct from 'GIRIS_ACIK_BILET'
-   or not exists (select 1 from public.biletler where id = v_bilet and durum = 'ACIK')
-   or (select count(*) from public.biletler where plaka = 'ZZ182NR1') <> 1
-   or not exists (select 1 from public.istisnalar
-                   where id = v_id and tur::text = 'GIRISTE_ACIK_BILET' and cozuldu_at is null
-                     and aday_bilet_ids = array[v_bilet])
-   or exists (select 1 from public.notifications
-               where baslik = 'Çıkışı görülmedi' and link = '/gise/bilet/' || v_bilet)
-   or exists (select 1 from public.audit_log
-               where action = 'kamera_cikis_gorulmedi' and row_id = v_bilet) then
-  raise exception 'FAIL 182a: normal bilet kendiliğinden kapandı ya da kart yazılmadı (%)', v_json;
+if v_json ->> 'karar' is distinct from 'GIRIS' or v_json ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI'
+   or not exists (select 1 from public.biletler where id = v_bilet and durum = 'KAPALI'
+                   and tahsil_kurus = 0 and cikis_kaynak = 'KAMERA')
+   or (select count(*) from public.biletler where plaka = 'ZZ182NR1' and durum = 'ACIK') <> 1
+   or exists (select 1 from public.istisnalar where islem_id = v_islem)
+   or not exists (select 1 from public.notifications
+                   where baslik = 'Çıkışı görülmedi' and link = '/gise/bilet/' || v_bilet) then
+  raise exception 'FAIL 182a: normal eski bilet kapanıp yenisi açılmadı (%)', v_json;
 end if;
 
 perform pg_temp.kamera();
@@ -13197,35 +13194,41 @@ v_id2 := public.kamera_okunamadi('ORTAK', v_islem, now() - interval '1 hour', nu
 select public.kamera_tek_kapi('ZZ182NR2', gen_random_uuid(), now(), null,
                               jsonb_build_object('giris_islem_id', v_islem::text), 'ICERIDE') into v_json;
 perform pg_temp.logout();
-if v_json ->> 'sebep' is not distinct from 'ESKI_BILET_KAPANDI'
-   or not exists (select 1 from public.biletler where id = v_bilet2 and durum = 'ACIK')
-   or (select count(*) from public.biletler where plaka = 'ZZ182NR2') <> 1
-   or not exists (select 1 from public.istisnalar where id = v_id2 and cozuldu_at is null) then
-  raise exception 'FAIL 182c: giriş kartı yolu normal bileti kapattı ya da kartı çözdü (%)', v_json;
+if v_json ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI'
+   or not exists (select 1 from public.biletler where id = v_bilet2 and durum = 'KAPALI')
+   or not exists (select 1 from public.biletler where plaka = 'ZZ182NR2' and durum = 'ACIK' and islem_id = v_islem)
+   or not exists (select 1 from public.istisnalar where id = v_id2 and cozuldu_at is not null) then
+  raise exception 'FAIL 182c: giriş kartı yolu normal bileti kapatıp yenisini açmadı (%)', v_json;
 end if;
 
-raise notice 'PASS 182: emin girişte eski açık bilet yalnızca abonman ve misafirde kendiliğinden kapanır; normal bilet kart olur, bilet açık kalır (104)';
+raise notice 'PASS 182: emin girişte eski açık bilet normal, abonman ve misafirde kendiliğinden kapanır, yenisi açılır (137)';
 
 --  183  "Giren aracın eski bileti açık" kartında Çıkış yeni bileti de açar
+perform pg_temp.logout();
+v_bilet := public.bilet_ac('ZZ183NR1', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+v_islem := gen_random_uuid();
+perform public.istisna_yaz('GIRISTE_ACIK_BILET', 'ORTAK', 'ZZ183NR1', 'KAMERA', v_islem,
+                           null, null, now(), array[v_bilet]);
+select id into v_id from public.istisnalar where islem_id = v_islem;
 perform pg_temp.login(u_personel);
 select c.yeni_bilet_id into v_id2
-  from public.istisna_cikis(v_id, v_bilet, 'ZZ182NR1', null, false) c;
+  from public.istisna_cikis(v_id, v_bilet, 'ZZ183NR1', null, false) c;
 perform pg_temp.logout();
 select i.islem_id, i.kaynak_zaman into v_islem, v_ts from public.istisnalar i where i.id = v_id;
 if v_id2 is null
    or not exists (select 1 from public.biletler
                    where id = v_bilet and durum = 'KAPALI' and cikis_at = v_ts)
    or not exists (select 1 from public.biletler
-                   where id = v_id2 and plaka = 'ZZ182NR1' and durum = 'ACIK'
+                   where id = v_id2 and plaka = 'ZZ183NR1' and durum = 'ACIK'
                      and giris_at = v_ts and islem_id = v_islem
                      and notlar = 'Kamera: eski bileti açıkken girdi (kart)')
-   or (select count(*) from public.biletler where plaka = 'ZZ182NR1' and durum = 'ACIK') <> 1
+   or (select count(*) from public.biletler where plaka = 'ZZ183NR1' and durum = 'ACIK') <> 1
    or not exists (select 1 from public.istisnalar where id = v_id and cozuldu_at is not null) then
   raise exception 'FAIL 183a: kartın Çıkış''ı eski bileti kapatıp yenisini kartın saatinden açmadı (%)', v_id2;
 end if;
 perform pg_temp.login(u_personel);
 begin
-  perform public.istisna_cikis(v_id, v_id2, 'ZZ182NR1', null, false);
+  perform public.istisna_cikis(v_id, v_id2, 'ZZ183NR1', null, false);
   raise exception 'FAIL 183b: aynı kartla ikinci çıkış verildi';
 exception when others then
   if sqlerrm like 'FAIL%' then raise; end if;
@@ -18118,6 +18121,358 @@ end if;
 update public.otopark_ayarlari set abonman_tam_ay = false where id = 1;
 
 raise notice 'PASS 251: süresi dolan abonman abonman_tam_ay kapalıyken bir sonraki ödeme gününe, açıkken ödediği günden bir ay sürer ve ödeme günü o güne taşınır; süren abonman ve uzatmasız tahsilat değişmez; ayarı yalnızca Yönetici değiştirir (136)';
+
+--  252  Emin giriş, içeride benzer plaka varken de bilet açar; çıkış sık karışan tek benzeri kapatır (137)
+perform pg_temp.logout();
+update public.otopark_ayarlari
+   set tek_kapi_giris_yoksay_dk = 3, tek_kapi_cikis_yoksay_dk = 5, kamera_gecikme_limiti_dk = 720
+ where id = 1;
+v_bilet  := public.bilet_ac('34ZYA2521', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+v_bilet2 := public.bilet_ac('34ZKT2524', gen_random_uuid(), 'KAMERA', now() - interval '5 hours');
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('34ZVA2521', gen_random_uuid(), now() - interval '2 hours', null, null, 'GIRDI') into v_json;
+select public.kamera_tek_kapi('34ZVA2521', gen_random_uuid(), now() - interval '1 hour', null, null, 'CIKTI') into v_json2;
+perform pg_temp.logout();
+if v_json ->> 'sebep' is distinct from 'YENI_ARAC' or v_json2 ->> 'sebep' is distinct from 'ACIK_BILET'
+   or exists (select 1 from public.istisnalar where plaka = '34ZVA2521')
+   or (select durum from public.biletler where id = v_bilet) <> 'ACIK' then
+  raise exception 'FAIL 252a: benzeri içerideyken giren araca bilet açılmadı (% / %)', v_json, v_json2;
+end if;
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('34ZVA2521', gen_random_uuid(), now(), null, null, 'CIKTI') into v_json;
+v_islem := gen_random_uuid();
+select public.kamera_tek_kapi('34ZKT2521', v_islem, now(), null, null, 'CIKTI') into v_json2;
+perform pg_temp.logout();
+if v_json ->> 'sebep' is distinct from 'BENZER_HARF'
+   or (select durum from public.biletler where id = v_bilet) <> 'KAPALI' then
+  raise exception 'FAIL 252b: V/Y farkıyla çıkan aracın bileti kapanmadı (%)', v_json;
+end if;
+if v_json2 ->> 'sebep' is distinct from 'BENZER_ACIK'
+   or (select durum from public.biletler where id = v_bilet2) <> 'ACIK' then
+  raise exception 'FAIL 252c: karışmayan rakamla (4 / 1) başka aracın bileti kapandı (%)', v_json2;
+end if;
+v_bilet := public.bilet_ac('34ZQA2526', gen_random_uuid(), 'KAMERA', now() - interval '1 minute');
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('34ZQB2526', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json;
+select public.kamera_tek_kapi('34ZKT2525', gen_random_uuid(), now()) into v_json2;
+perform pg_temp.logout();
+if v_json ->> 'sebep' is distinct from 'YENI_GIRIS_BENZER' then
+  raise exception 'FAIL 252d: az önce giren aracın ikinci okuması yeni bilet açtı (%)', v_json;
+end if;
+if v_json2 ->> 'sebep' is distinct from 'BENZER_ACIK' then
+  raise exception 'FAIL 252e: yönü bilinmeyen benzer okuma insana gitmedi (%)', v_json2;
+end if;
+if not (public.plaka_harf_karisir('35V1', '35Y1') and public.plaka_harf_karisir('CHJ', 'CNJ')
+        and public.plaka_harf_karisir('H1', 'M1') and public.plaka_harf_karisir('M1', 'N1'))
+   or public.plaka_harf_karisir('35KT0484', '35KT0184') or public.plaka_harf_karisir('V1', 'U1') then
+  raise exception 'FAIL 252f: plaka_harf_karisir harf çiftleri yanlış';
+end if;
+raise notice 'PASS 252: emin giriş içeride bir harf uzak plaka varken de bilet açar, çıkış sık karışan (V/Y, H/N, H/M) tek benzeri kapatır; karışmayan fark, yönsüz okuma ve az önceki giriş eskisi gibi (137)';
+
+--  253  Bir dakikadan uzun gerçek giriş-çıkış ve çıkış-giriş sayılır (137)
+v_ts := now() - interval '30 minutes';
+v_bilet := public.bilet_ac('34ZHZ2531', gen_random_uuid(), 'KAMERA', v_ts);
+update public.biletler set created_at = v_ts where id = v_bilet;
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('34ZHZ2531', gen_random_uuid(), v_ts + interval '60 seconds', null, null, 'CIKTI') into v_json;
+select public.kamera_tek_kapi('34ZHZ2531', gen_random_uuid(), v_ts + interval '74 seconds') into v_json2;
+select public.kamera_tek_kapi('34ZHZ2531', gen_random_uuid(), v_ts + interval '74 seconds', null, null, 'GIRDI') into v_json3;
+select public.kamera_tek_kapi('34ZHZ2531', gen_random_uuid(), v_ts + interval '74 seconds', null, null, 'CIKTI') into v_json4;
+perform pg_temp.logout();
+if v_json ->> 'sebep' is distinct from 'YENI_GIRIS' or v_json2 ->> 'sebep' is distinct from 'YENI_GIRIS'
+   or v_json3 ->> 'sebep' is distinct from 'YENI_GIRIS' then
+  raise exception 'FAIL 253a: bir dakika dolmadan ya da çıkış yönü olmadan sayıldı (% / % / %)', v_json, v_json2, v_json3;
+end if;
+if v_json4 ->> 'karar' is distinct from 'CIKIS' or v_json4 ->> 'sebep' is distinct from 'HIZLI_CIKIS'
+   or (select cikis_at from public.biletler where id = v_bilet) is distinct from v_ts + interval '74 seconds' then
+  raise exception 'FAIL 253b: 74 saniyelik ziyaretin çıkışı atıldı (%)', v_json4;
+end if;
+v_ts := v_ts + interval '74 seconds';
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('34ZHZ2531', gen_random_uuid(), v_ts + interval '60 seconds', null, null, 'GIRDI') into v_json;
+select public.kamera_tek_kapi('34ZHZ2531', gen_random_uuid(), v_ts + interval '76 seconds') into v_json2;
+select public.kamera_tek_kapi('34ZHZ2531', gen_random_uuid(), v_ts + interval '76 seconds', null, null, 'CIKTI') into v_json3;
+v_islem := gen_random_uuid();
+select public.kamera_tek_kapi('34ZHZ2531', v_islem, v_ts + interval '76 seconds', null, null, 'GIRDI') into v_json4;
+perform pg_temp.logout();
+if v_json ->> 'sebep' is distinct from 'YENI_CIKIS' or v_json2 ->> 'sebep' is distinct from 'YENI_CIKIS'
+   or v_json3 ->> 'sebep' is distinct from 'YENI_CIKIS' then
+  raise exception 'FAIL 253c: bir dakika dolmadan ya da giriş yönü olmadan sayıldı (% / % / %)', v_json, v_json2, v_json3;
+end if;
+if v_json4 ->> 'sebep' is distinct from 'YENI_ARAC'
+   or not exists (select 1 from public.biletler where islem_id = v_islem and durum = 'ACIK'
+                   and giris_at = v_ts + interval '76 seconds') then
+  raise exception 'FAIL 253d: 76 saniye sonra dönen aracın girişi atıldı (%)', v_json4;
+end if;
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('34ZHZ2532', gen_random_uuid(), v_ts + interval '4 minutes 30 seconds', null, null, 'GIRDI') into v_json;
+select public.kamera_tek_kapi('34ZHZ2531', v_islem, v_ts + interval '76 seconds', null, null, 'GIRDI') into v_json2;
+perform pg_temp.logout();
+if v_json ->> 'sebep' is distinct from 'YENI_ARAC' then
+  raise exception 'FAIL 253e: benzeri az önce çıkan aracın girişi atıldı (%)', v_json;
+end if;
+if v_json2 ->> 'sebep' is distinct from 'TEKRAR' then
+  raise exception 'FAIL 253f: aynı giriş yeniden gelince ikinci kez işlendi (%)', v_json2;
+end if;
+raise notice 'PASS 253: girişten 60 sn sonraki emin çıkış ve çıkıştan 60 sn sonraki emin giriş sayılır; daha kısa aralık, yönsüz okuma ve tekrar eskisi gibi (137)';
+
+--  254  Eski bilet borç olarak kapanır; saniyeler önceki içeride görülme saat sayılmaz (137)
+v_ts := now() - interval '9 hours';
+v_bilet  := public.bilet_ac('34ZBR2541', gen_random_uuid(), 'KAMERA', v_ts);
+v_bilet2 := public.bilet_ac('34ZBR2572', gen_random_uuid(), 'KAMERA', v_ts);
+perform pg_temp.kamera();
+perform public.kamera_tek_kapi('34ZBR2541', gen_random_uuid(), now() - interval '4 hours', null, null, 'ICERIDE');
+perform public.kamera_tek_kapi('34ZBR2572', gen_random_uuid(), now() - interval '20 seconds', null, null, 'ICERIDE');
+select public.kamera_tek_kapi('34ZBR2541', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json;
+select public.kamera_tek_kapi('34ZBR2572', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json2;
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+select * into v_bt2 from public.biletler where id = v_bilet2;
+if v_json ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI' or v_bt.durum <> 'KAPALI'
+   or v_bt.cikis_at is distinct from now() - interval '4 hours'
+   or v_bt.ucret_kurus is distinct from public.bilet_ucreti(v_bt, now() - interval '4 hours')
+   or v_bt.ucret_kurus <= 0 or v_bt.tahsil_kurus <> 0 then
+  raise exception 'FAIL 254a: normal eski bilet son görüldüğü saatte borç olarak kapanmadı (% % %)', v_json, v_bt.cikis_at, v_bt.ucret_kurus;
+end if;
+if v_json2 ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI' or v_bt2.durum <> 'KAPALI'
+   or v_bt2.cikis_at is distinct from v_bt2.giris_at then
+  raise exception 'FAIL 254b: girişten 20 saniye önceki görülme eski biletin çıkışı sayıldı (% %)', v_json2, v_bt2.cikis_at;
+end if;
+select min(x.u) into v_n from generate_series(1, 1500) d,
+       lateral (select public.ucret_hesapla(v_ts, v_ts + make_interval(mins => d), v_bt2.tarife_id) as u) x where x.u > 0;
+if v_n is null or v_bt2.ucret_kurus is distinct from v_n or v_bt2.tahsil_kurus <> 0
+   or v_bt2.notlar not like '%, en düşük tarife%' or v_bt.notlar like '%en düşük%' then
+  raise exception 'FAIL 254e: içeride hiç görülmeyen eski bilet en düşük tarifeyi borçlanmadı (% / %)', v_bt2.ucret_kurus, v_n;
+end if;
+insert into public.misafirler (plaka, ucret_kurus) values ('34ZBR2615', 0);
+v_bilet := public.bilet_ac('34ZBR2615', gen_random_uuid(), 'KAMERA', v_ts);
+perform pg_temp.kamera();
+perform public.kamera_tek_kapi('34ZBR2615', gen_random_uuid(), now(), null, null, 'GIRDI');
+perform pg_temp.logout();
+select * into v_bt2 from public.biletler where id = v_bilet;
+if v_bt2.durum <> 'KAPALI' or v_bt2.ucret_kurus <> 0 or v_bt2.notlar like '%en düşük%' then
+  raise exception 'FAIL 254f: görülmeyen Misafir biletine ücret yazıldı (% %)', v_bt2.durum, v_bt2.ucret_kurus;
+end if;
+select min(d) into v_n from generate_series(11, 500) d, public.tarifeler t
+ where t.id = v_bt.tarife_id
+   and public.ucret_hesapla(v_ts, v_ts + make_interval(mins => d), t.id)
+       < public.ucret_hesapla(v_ts, v_ts + make_interval(mins => d + 1 + t.ucretsiz_dakika), t.id);
+v_n := coalesce(v_n, 60);
+v_bilet  := public.bilet_ac('34ZBR2636', gen_random_uuid(), 'KAMERA', v_ts);
+v_bilet2 := public.bilet_ac('34ZBR2657', gen_random_uuid(), 'KAMERA', v_ts);
+perform pg_temp.kamera();
+perform public.kamera_tek_kapi('34ZBR2636', gen_random_uuid(), v_ts + make_interval(mins => v_n), null, null, 'ICERIDE');
+perform public.kamera_okunamadi('ORTAK', gen_random_uuid(), v_ts + make_interval(mins => v_n), '34ZBR2657', 1.0, '{}'::jsonb);
+perform public.kamera_tek_kapi('34ZBR2636', gen_random_uuid(), now(), null, null, 'GIRDI');
+perform public.kamera_tek_kapi('34ZBR2657', gen_random_uuid(), now(), null, null, 'GIRDI');
+perform pg_temp.logout();
+if (select count(*) from public.biletler b
+     where b.id in (v_bilet, v_bilet2) and b.durum = 'KAPALI'
+       and b.cikis_at = v_ts + make_interval(mins => v_n)
+       and b.ucret_kurus = public.bilet_ucreti(b, b.cikis_at)
+       and b.notlar not like '%en düşük%') <> 2 then
+  raise exception 'FAIL 254g: saati bilinen eski bilete en düşük tarife eklendi (%)',
+    (select jsonb_agg(jsonb_build_object('p', b.plaka, 'd', b.durum, 'c', b.cikis_at, 'u', b.ucret_kurus, 'n', b.notlar))
+       from public.biletler b where b.id in (v_bilet, v_bilet2));
+end if;
+v_bilet := public.bilet_ac('34ZBR2543', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+update public.biletler set indirim_kurus = 1000000 where id = v_bilet;
+v_islem := gen_random_uuid();
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('34ZBR2543', v_islem, now(), null, null, 'GIRDI') into v_json;
+perform pg_temp.logout();
+if v_json ->> 'sebep' is distinct from 'GIRIS_ACIK_BILET'
+   or not exists (select 1 from public.istisnalar where islem_id = v_islem and tur::text = 'GIRISTE_ACIK_BILET'
+                   and aday_bilet_ids = array[v_bilet] and cozuldu_at is null) then
+  raise exception 'FAIL 254c: kapatılamayan eski bilet insana gitmedi (%)', v_json;
+end if;
+v_bilet := public.bilet_ac('34ZBR2594', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+perform pg_temp.login(u_yonetici);
+v_n := public.bilet_on_tahsil(v_bilet, null, 30000, 'NAKIT');
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('34ZBR2594', gen_random_uuid(), now(), null, null, 'GIRDI') into v_json;
+perform pg_temp.logout();
+select * into v_bt from public.biletler where id = v_bilet;
+if v_json ->> 'sebep' is distinct from 'ESKI_BILET_KAPANDI' or v_bt.durum <> 'KAPALI'
+   or v_bt.ucret_kurus is distinct from 30000 or v_bt.tahsil_kurus is distinct from 30000 then
+  raise exception 'FAIL 254d: ödemesi alınmış eski bilet borçlu kapandı (% % %)', v_json, v_bt.ucret_kurus, v_bt.tahsil_kurus;
+end if;
+raise notice 'PASS 254: yeniden giren normal aracın eski bileti içeride son görüldüğü saatte ödenmemiş kapanır; son 2 dakikadaki görülme bu girişindir, sayılmaz; hiç görülmeyen en düşük tarifeyi borçlanır, Misafir borçlanmaz; kapatılamayan bilet kart olur (137)';
+
+--  255  Saniyeler sonra gelen giriş "girişi görülmedi" biletini düzeltir (137)
+v_ts := now() - interval '20 minutes';
+perform pg_temp.kamera();
+select public.kamera_tek_kapi('34ZHG2551', gen_random_uuid(), v_ts, null, null, 'ICERIDE') into v_json;
+select public.kamera_tek_kapi('34ZHG2551', gen_random_uuid(), v_ts - interval '3 seconds', null, null, 'GIRDI') into v_json2;
+select public.kamera_tek_kapi('34ZHG2551', gen_random_uuid(), v_ts + interval '30 seconds', null, null, 'GIRDI') into v_json4;
+perform pg_temp.logout();
+v_bilet := (v_json ->> 'bilet_id')::uuid;
+select * into v_bt from public.biletler where id = v_bilet;
+if v_json ->> 'sebep' is distinct from 'ICERIDE_GORULDU' or v_json2 ->> 'sebep' is distinct from 'GIRIS_DUZELTILDI'
+   or v_bt.durum <> 'ACIK' or v_bt.giris_at is distinct from v_ts - interval '3 seconds' or v_bt.notlar is not null
+   or exists (select 1 from public.notifications where baslik = 'Girişi görülmedi' and link = '/gise/bilet/' || v_bilet)
+   or not exists (select 1 from public.audit_log where action = 'kamera_giris_duzeltildi' and row_id = v_bilet)
+   or (select count(*) from public.biletler where plaka = '34ZHG2551') <> 1 then
+  raise exception 'FAIL 255a: girişi sonradan görülen aracın bileti düzelmedi (% % %)', v_json2, v_bt.giris_at, v_bt.notlar;
+end if;
+if v_json4 ->> 'sebep' is distinct from 'YENI_GIRIS' then
+  raise exception 'FAIL 255b: düzeltilmiş bilet ikinci kez düzeltildi (%)', v_json4;
+end if;
+raise notice 'PASS 255: içeride görülüp bilet açılan aracın giriş kaydı saniyeler sonra gelirse bilet onun saatini alır, "girişi görülmedi" notu ve bildirimi kalkar (137)';
+
+--  256  İkinci okuma: hangi kart, günde kaç, hangi kipte (138)
+perform pg_temp.logout();
+foreach v_txt in array array['public.ikinci_okuma_sirasi(integer)', 'public.ikinci_okuma_yaz(uuid, text, text, numeric, jsonb)'] loop
+  if not has_function_privilege('service_role', v_txt, 'execute')
+     or has_function_privilege('anon', v_txt, 'execute') or has_function_privilege('authenticated', v_txt, 'execute') then
+    raise exception 'FAIL 256a: % yalnızca service_role için olmalı', v_txt;
+  end if;
+end loop;
+if has_function_privilege('service_role', 'public.ikinci_okuma_tetikle()', 'execute')
+   or has_function_privilege('authenticated', 'public.ikinci_okuma_tetikle()', 'execute')
+   or has_function_privilege('authenticated', 'public.ikinci_okuma_adaylari()', 'execute') then
+  raise exception 'FAIL 256a: iç fonksiyon dışarı açık';
+end if;
+update public.istisnalar set ikinci_okuma = null where ikinci_okuma is not null;
+update public.istisnalar set kaynak_zaman = kaynak_zaman - interval '1 day', created_at = created_at - interval '1 day'
+ where tur::text = 'OKUNAMADI';
+update public.otopark_ayarlari set kamera_ikinci_okuma = 'KAPALI' where id = 1;
+v_id  := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '5 minutes', null, null, '{"hareket": "GIRDI"}');
+v_id2 := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '1 minute', null, null, '{"hareket": "GIRDI"}');
+v_bilet := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '20 minutes', null, null, '{"hareket": "GIRDI"}');
+v_bilet2 := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '5 minutes', null, null, '{"hareket": "GIRDI"}');
+update public.istisnalar set foto_path = 'kamera/' || islem_id || '.jpg', yakin_path = 'kamera/' || islem_id || '-yakin.jpg'
+ where id in (v_id, v_id2, v_bilet);
+update public.istisnalar set created_at = now() - interval '2 minutes' where id in (v_id, v_bilet2);
+update public.istisnalar set created_at = now() - interval '20 minutes' where id = v_bilet;
+perform pg_temp.kamera();
+if (select count(*) from public.ikinci_okuma_sirasi(50)) <> 0 then
+  raise exception 'FAIL 256b: kapalıyken okuma istendi';
+end if;
+perform pg_temp.logout();
+update public.otopark_ayarlari set kamera_ikinci_okuma = 'ACIK' where id = 1;
+perform pg_temp.kamera();
+select array_agg(s.kart_id::text || ' ' || s.foto) into v_liste from public.ikinci_okuma_sirasi(50) s;
+select count(*) into v_n from public.ikinci_okuma_sirasi(50) s where s.kart_id = v_id;
+perform pg_temp.logout();
+if v_liste is distinct from array[v_id::text || ' ' || (select yakin_path from public.istisnalar where id = v_id)] or v_n <> 0 then
+  raise exception 'FAIL 256c: açıkken yalnızca 90 sn - 10 dk arası, fotoğraflı kart bir kez istenmeli (% / %)', v_liste, v_n;
+end if;
+update public.otopark_ayarlari set kamera_ikinci_okuma = 'DENEME' where id = 1;
+perform pg_temp.kamera();
+if not exists (select 1 from public.ikinci_okuma_sirasi(50) s where s.kart_id = v_bilet) then
+  raise exception 'FAIL 256d: denemede eski kart okunmadı';
+end if;
+select public.ikinci_okuma_yaz(v_id, null, null, null, '{"hata": "x"}') into v_json;
+select count(*) into v_n from public.ikinci_okuma_sirasi(50) s where s.kart_id = v_id;
+select public.ikinci_okuma_yaz(v_id, null, null, null, '{"hata": "x"}') into v_json;
+select count(*) into v_n2 from public.ikinci_okuma_sirasi(50) s where s.kart_id = v_id;
+perform pg_temp.logout();
+if v_n <> 1 or v_n2 <> 0 then
+  raise exception 'FAIL 256e: hata alan kart bir kez daha denenmeli (% / %)', v_n, v_n2;
+end if;
+update public.istisnalar set created_at = now() - interval '2 minutes' where id = v_id2;
+update public.otopark_ayarlari set kamera_ikinci_okuma = 'ACIK' where id = 1;
+update public.istisnalar set ikinci_okuma = jsonb_build_object('at', now(), 'deneme', 57, 'durum', 'TAMAM') where id = v_bilet2;
+perform pg_temp.kamera();
+select count(*) into v_n from public.ikinci_okuma_sirasi(50);
+perform pg_temp.logout();
+if v_n <> 0 then raise exception 'FAIL 256f: günde 60 okuma sınırı tutmadı (%)', v_n; end if;
+update public.istisnalar set ikinci_okuma = null where id = v_bilet2;
+insert into public.foto_temizlik_ayar (id, url, gizli) values (1, 'https://ornek.supabase.co/functions/v1/foto-temizle', repeat('x', 32))
+on conflict (id) do nothing;
+perform public.ikinci_okuma_tetikle();
+if to_regclass('net.http_request_queue') is not null then
+  execute 'select count(*) from net.http_request_queue where url like ''%/kart-oku''' into v_n;
+  if v_n < 1 then raise exception 'FAIL 256g: bekleyen kart varken kart-oku çağrılmadı'; end if;
+end if;
+perform pg_temp.login(u_personel);
+update public.otopark_ayarlari set kamera_ikinci_okuma = 'KAPALI' where id = 1;
+perform pg_temp.logout();
+if (select kamera_ikinci_okuma from public.otopark_ayarlari where id = 1) <> 'ACIK' then
+  raise exception 'FAIL 256h: ayarı Personel değiştirdi';
+end if;
+raise notice 'PASS 256: ikinci okuma kapalıyken hiç, açıkken 90 sn - 10 dk arası fotoğraflı plakasız kartı bir kez, denemede eskileri de ister; hata bir kez yinelenir, günde 60 okuma (138)';
+
+--  257  İkinci okumanın kararı: deneme yalnızca yazar, açık kip güvenli olanı işler (138)
+update public.istisnalar set kaynak_zaman = kaynak_zaman - interval '1 day', created_at = created_at - interval '1 day'
+ where tur::text = 'OKUNAMADI';
+v_bilet  := public.bilet_ac('34ZTC257', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+v_bilet2 := public.bilet_ac('34ZTC692', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+create temp table ko257 (ad text primary key, id uuid, islem uuid, dk integer, ham jsonb, tahmin text,
+                         tur text, okunan text, guven numeric, karar text, cozuldu boolean, sonuc jsonb) on commit drop;
+insert into ko257 (ad, islem, dk, ham, tahmin, tur, okunan, guven, karar, cozuldu) values
+  ('acik',   gen_random_uuid(), 8, '{"hareket": "CIKTI"}', null,        'ARAC',  '34ZTC257', 0.6,  'ACIK_BILET', true),
+  ('yonsuz', gen_random_uuid(), 8, '{}',                   null,        'ARAC',  '34ZTC692', 0.99, 'YON_YOK',    false),
+  ('ayni',   gen_random_uuid(), 9, '{"hareket": "GIRDI"}', '34ZTD573', 'ARAC',  '34ZTD573', 0.7,  'TAHMIN_AYNI', true),
+  ('emin',   gen_random_uuid(), 4, '{"hareket": "GIRDI"}', null,        'ARAC',  '34 ZTE 574', 0.97, 'GUVEN',   true),
+  ('donen',  gen_random_uuid(), 12, '{"hareket": "GIRDI"}', null,       'ARAC',  '34ZTC692', 0.9,   'ONERI',     false),
+  ('zayif',  gen_random_uuid(), 4, '{"hareket": "GIRDI"}', null,        'ARAC',  '34ZTF575', 0.94, 'ONERI',     false),
+  ('insan',  gen_random_uuid(), 1, '{"hareket": "GIRDI"}', '10BOR66',   'INSAN', null,        0,    'ARAC_DEGIL', true),
+  ('bicim',  gen_random_uuid(), 1, '{"hareket": "GIRDI"}', null,        'ARAC',  'TUBORG',    0.99, 'OKUNAMADI', false),
+  ('biletsiz', gen_random_uuid(), 1, '{"hareket": "CIKTI"}', null,      'ARAC',  '34ZTG578', 0.99, 'GUVEN',     false);
+update ko257 set id = public.kamera_okunamadi('ORTAK', islem, now() - make_interval(mins => dk), tahmin, 0.7, ham);
+update public.istisnalar i set foto_path = 'kamera/' || i.islem_id || '.jpg', yakin_path = 'kamera/' || i.islem_id || '-yakin.jpg',
+       created_at = now() - interval '2 minutes' from ko257 k where k.id = i.id;
+update public.otopark_ayarlari set kamera_ikinci_okuma = 'DENEME' where id = 1;
+update ko257 set sonuc = public.ikinci_okuma_yaz(id, tur, okunan, guven, '{"model": "claude-haiku-5-5"}');
+select string_agg(k.ad || '=' || (k.sonuc ->> 'karar'), ' ') into v_txt from ko257 k where k.sonuc ->> 'karar' is distinct from k.karar;
+if v_txt is not null then raise exception 'FAIL 257a: yanlış karar (%)', v_txt; end if;
+if exists (select 1 from public.istisnalar i join ko257 k on k.id = i.id where i.cozuldu_at is not null or i.plaka is not null
+            or (k.tahmin is null and i.ham_yanit ->> 'tahmin' is not null))
+   or (select durum from public.biletler where id = v_bilet) <> 'ACIK'
+   or exists (select 1 from public.biletler where plaka in ('34ZTD573', '34ZTE574')) then
+  raise exception 'FAIL 257b: deneme kipi bir şeyi değiştirdi';
+end if;
+if (select count(*) from public.plaka_okuma_log where ham_yanit ->> 'model' = 'claude-haiku-5-5' and created_at = now() and kaynak = 'KAMERA') < 9 then
+  raise exception 'FAIL 257c: okumalar kayda geçmedi';
+end if;
+update public.istisnalar i set ikinci_okuma = null from ko257 k where k.id = i.id;
+update public.otopark_ayarlari set kamera_ikinci_okuma = 'ACIK' where id = 1;
+perform set_config('role', 'service_role', true);
+perform pg_temp.logout();
+update ko257 set sonuc = public.ikinci_okuma_yaz(id, tur, okunan, guven, '{"model": "claude-haiku-5-5"}');
+select string_agg(k.ad, ' ') into v_txt from ko257 k join public.istisnalar i on i.id = k.id
+ where k.sonuc ->> 'karar' is distinct from k.karar or (i.cozuldu_at is not null) is distinct from k.cozuldu;
+if v_txt is not null then raise exception 'FAIL 257d: açık kipte yanlış sonuç (%)', v_txt; end if;
+select * into v_bt from public.biletler where id = v_bilet;
+if v_bt.durum <> 'KAPALI' or v_bt.cikis_at is distinct from now() - interval '8 minutes' or v_bt.cikis_kaynak::text <> 'KAMERA'
+   or v_bt.cikis_foto is null or v_bt.cikis_yakin is null then
+  raise exception 'FAIL 257e: okunan çıkış bileti kartın saatinde, fotoğrafıyla kapatmadı (% %)', v_bt.cikis_at, v_bt.cikis_yakin;
+end if;
+if (select count(*) from public.biletler b join ko257 k on k.islem = b.islem_id
+     where k.ad in ('ayni', 'emin') and b.durum = 'ACIK' and b.giris_at = now() - make_interval(mins => k.dk)
+       and b.giris_foto is not null and b.giris_yakin is not null) <> 2
+   or exists (select 1 from public.biletler where plaka in ('34ZTF575', 'TUBORG', '34ZTG578'))
+   or (select durum from public.biletler where id = v_bilet2) <> 'ACIK' then
+  raise exception 'FAIL 257f: girişler yanlış açıldı';
+end if;
+if (select i.cozum_notu from public.istisnalar i join ko257 k on k.id = i.id where k.ad = 'insan') is distinct from 'İkinci okuma: araç değil (insan)'
+   or (select i.ham_yanit ->> 'tahmin' from public.istisnalar i join ko257 k on k.id = i.id where k.ad = 'zayif') is distinct from '34ZTF575'
+   or (select i.plaka from public.istisnalar i join ko257 k on k.id = i.id where k.ad = 'biletsiz') is distinct from '34ZTG578' then
+  raise exception 'FAIL 257g: kart notu ya da önerilen plaka yanlış';
+end if;
+select public.ikinci_okuma_yaz(id, 'ARAC', '34ZTC692', 0.99, '{}') into v_json from ko257 where ad = 'acik';
+if v_json ->> 'karar' is distinct from 'GEC' then raise exception 'FAIL 257h: çözülmüş kart yeniden işlendi (%)', v_json; end if;
+raise notice 'PASS 257: ikinci okuma denemede yalnızca yazar; açık kipte kameranın tahminiyle aynı, çıkışta açık bilete birebir ya da çok emin plakayı işler, araç olmayanı kapatır; yönsüz, zayıf ve biçimsiz okuma karta öneri kalır (138)';
+
+--  258  İkinci okuma: art arda gelen kart yığınında araba işlenmez (138)
+for v_n in 1..3 loop
+  v_id := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '6 minutes' + make_interval(secs => v_n * 30), null, null, '{"hareket": "CIKTI"}');
+  update public.istisnalar set created_at = now() - interval '2 minutes' where id = v_id;
+end loop;
+delete from public.istisnalar i using ko257 k where k.id = i.id;
+select public.ikinci_okuma_yaz(v_id, 'ARAC', '34ZTC692', 0.99, '{}') into v_json;
+if v_json ->> 'karar' is distinct from 'ACIK_BILET' then raise exception 'FAIL 258a: iki komşu kart yığın sayıldı (%)', v_json; end if;
+v_bilet := public.bilet_ac('34ZTH583', gen_random_uuid(), 'KAMERA', now() - interval '3 hours');
+v_id2 := public.kamera_okunamadi('ORTAK', gen_random_uuid(), now() - interval '5 minutes', null, null, '{"hareket": "CIKTI"}');
+update public.istisnalar set created_at = now() - interval '2 minutes' where id = v_id2;
+select public.ikinci_okuma_yaz(v_id2, 'ARAC', '34ZTH583', 0.99, '{}') into v_json;
+if v_json ->> 'karar' is distinct from 'KUME' or (select durum from public.biletler where id = v_bilet) <> 'ACIK'
+   or (select cozuldu_at from public.istisnalar where id = v_id2) is not null then
+  raise exception 'FAIL 258b: yığın içindeki okuma bileti kapattı (%)', v_json;
+end if;
+raise notice 'PASS 258: 3 dakika çevresinde üç başka plakasız kart varsa (ışık geçişi, insan kalabalığı) okunan plaka işlenmez, karta öneri kalır (138)';
 
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';

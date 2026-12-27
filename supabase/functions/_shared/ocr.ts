@@ -37,6 +37,8 @@ import {
   sureliCagri,
   tidyPlaka,
   yanitOku,
+  KART_MODELI,
+  kartIstekGovdesi,
 } from './vlm.ts'
 
 export {
@@ -164,6 +166,27 @@ async function anthropicOku(
   apiKey: string,
   bitis: number,
 ): Promise<OkumaSonucu> {
+  const { raw, yanit } = await anthropicIste(
+    model,
+    (yapisal) => istekGovdesi(model, image, mediaType, yapisal),
+    apiKey,
+    bitis,
+  )
+  const parsed = ModelYanitSchema.parse(yanit)
+  // `raw` keeps the model's untouched answer, so the log can still show what
+  // it originally claimed; `parsed.guven` is the number the gate actually
+  // judged, which is the one worth tuning the threshold against.
+  const { plaka, guven } = birlestirOkuma(parsed)
+  return { parsed: { ...parsed, plaka, guven }, raw, saglayici: model }
+}
+
+/** One paid request: the raw response and its JSON, or a throw. */
+async function anthropicIste(
+  model: string,
+  govde: (yapisal: boolean) => Record<string, unknown>,
+  apiKey: string,
+  bitis: number,
+): Promise<{ raw: unknown; yanit: unknown }> {
   const raw = await sureliCagri(bitis, async (signal) => {
     const call = (yapisal: boolean) =>
       fetch(ANTHROPIC_URL, {
@@ -174,7 +197,7 @@ async function anthropicOku(
           'content-type': 'application/json',
           ...(yapisal ? { 'anthropic-beta': 'structured-outputs-2025-11-13' } : {}),
         },
-        body: JSON.stringify(istekGovdesi(model, image, mediaType, yapisal)),
+        body: JSON.stringify(govde(yapisal)),
         signal,
       })
 
@@ -197,13 +220,7 @@ async function anthropicOku(
   if (yanit.tur === 'red') throw new ModelReddetti(model, raw)
   if (yanit.tur === 'kesik') throw new Error(`${model} yanıtı kesildi (max_tokens)`)
   if (yanit.tur === 'bos') throw new Error(`${model} metin döndürmedi`)
-
-  const parsed = ModelYanitSchema.parse(extractJson(yanit.metin))
-  // `raw` keeps the model's untouched answer, so the log can still show what
-  // it originally claimed; `parsed.guven` is the number the gate actually
-  // judged, which is the one worth tuning the threshold against.
-  const { plaka, guven } = birlestirOkuma(parsed)
-  return { parsed: { ...parsed, plaka, guven }, raw, saglayici: model }
+  return { raw, yanit: extractJson(yanit.metin) }
 }
 
 /**
@@ -354,4 +371,46 @@ export async function plakaOku(
     return readWithPlateRecognizer(image, token, bitis)
   }
   throw new Error('Plaka okuma kapalı.')
+}
+
+const KartYanitSchema = ModelYanitSchema.extend({
+  nesne: z.enum(['arac', 'insan', 'esya', 'bos']),
+})
+
+export interface KartOkumasi {
+  /** ikinci_okuma_yaz's p_tur (138). */
+  tur: 'ARAC' | 'INSAN' | 'ESYA' | 'BOS'
+  /** Empty when the plate could not be read. */
+  plaka: string
+  guven: number
+  raw: unknown
+}
+
+const KART_TURU = { arac: 'ARAC', insan: 'INSAN', esya: 'ESYA', bos: 'BOS' } as const
+
+/**
+ * Second read of a card the bridge could not read (138): what is it, and if a
+ * vehicle, its plate. Exactly one paid request on one model; a refusal or a
+ * provider error is thrown, never sent to another model.
+ */
+export async function kartOku(
+  image: string,
+  mediaType: string,
+  butceMs: number = OKUMA_BUTCE_MS,
+): Promise<KartOkumasi> {
+  const apiKey = Deno.env.get('ANTHROPIC_API_KEY')
+  if (!apiKey) throw new Error('ANTHROPIC_API_KEY tanımlı değil.')
+  const { raw, yanit } = await anthropicIste(
+    KART_MODELI,
+    (yapisal) => kartIstekGovdesi(image, mediaType, yapisal),
+    apiKey,
+    Date.now() + butceMs,
+  )
+  const y = KartYanitSchema.parse(yanit)
+  const { plaka, guven } = birlestirOkuma(y)
+  if (y.nesne === 'arac' && !y.okunamadi && plaka !== '') return { tur: 'ARAC', plaka, guven, raw }
+  // "Not a vehicle", yet a plate: probably a parked car behind the person.
+  // Neither close the card nor use that plate; a person decides.
+  const celiski = y.nesne !== 'arac' && plaka !== ''
+  return { tur: celiski ? 'ARAC' : KART_TURU[y.nesne], plaka: '', guven: 0, raw }
 }

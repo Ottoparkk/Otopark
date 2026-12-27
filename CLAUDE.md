@@ -250,14 +250,12 @@ bridge is Python, in `tools/kamera-koprusu/`.
   `bilet_asim_onizle` are open to nobody. The `asim_karar*` columns and the
   `SURE_ASIMI` notification type stay only as history.
 - Single gate, 090 (owner 28.11): an exit **guess** closes nothing
-  (`kamera_tahmin_cikis` returns null). 104 (owner 01.12): only an
-  **Abonman or Misafir** ticket is ever closed by the camera this way
-  (`kamera_eski_bileti_kapat`); a normal ticket becomes a
-  `GIRISTE_ACIK_BILET` card, whose Çıkış closes it at the card's time and
-  opens the new visit's ticket from the same time (`istisna_cikis`). For
-  those two types: a sure entry (GIRDI) with an old open
-  ticket closes it unpaid at its last inside sighting (else its own entry
-  time), notes it, notifies the Yönetici and opens a new ticket. 102 (owner
+  (`kamera_tahmin_cikis` returns null). 137 (owner 27.12, replaces 104's
+  "only Abonman or Misafir"): for **every** ticket, a sure entry (GIRDI) with an old open
+  ticket closes it unpaid at its last inside sighting, else at its own entry
+  time with the **smallest tariff** as the debt (owner 27.12; the first minute
+  after the free time, note "en düşük tarife"; Abonman, Misafir and a fixed
+  price keep their own), notes it, notifies the Yönetici and opens a new ticket. 102 (owner
   01.12): if exactly one open camera card lies between (plate or guess equal
   or one character off, not GIRDI/ICERIDE, not another open ticket's plate),
   it closes at that card's time with the card's photo and the card is
@@ -266,6 +264,26 @@ bridge is Python, in `tools/kamera-koprusu/`.
   single exact-guess card in 10 h, else 077 E2's 15-min card inside) opens
   the ticket from the card's time; a car seen inside with no ticket gets one,
   marked "girişi görülmedi". No new `ICERIDE_BILETSIZ` cards.
+- Fewer camera cards (137, owner 27.12, "near zero"): a sure entry opens its
+  ticket even if another open plate is one letter away (unless that one just
+  entered); a sure exit closes the only look-alike when the letters are easily
+  confused (`plaka_harf_karisir`: O/D/0, H/M/N, V/Y, …). A known direction
+  counts inside the 3 / 5 minute ignore windows once 60 s have passed. "Seen
+  inside" first and the entry seconds later: the entry corrects the ticket
+  (`GIRIS_DUZELTILDI`). A `GIRISTE_ACIK_BILET` card is left only when the old
+  ticket cannot be closed (PASS 252–255).
+- Second reader (138, owner 27.12: "only haiku 5.5", only what the bridge
+  cannot read): `otopark_ayarlari.kamera_ikinci_okuma` KAPALI (default) /
+  DENEME (writes only, `istisnalar.ikinci_okuma`; also reads the last 14 days'
+  cards) / ACIK. Cron `otopark-ikinci-okuma` calls the Edge Function `kart-oku`
+  only while an OKUNAMADI single-gate card waits (90 s – 10 min old), with
+  043's URL and secret. One request on `KART_MODELI`, never Sonnet or another
+  fallback; 60 reads in 24 h. SQL alone decides (`ikinci_okuma_yaz`): it acts
+  through `kamera_tek_kapi` when the read equals the bridge's guess, equals an
+  open ticket on an exit, or is ≥ 0.95; a person / crate closes the card; no
+  direction, or 3+ other such cards within 3 minutes, stays a suggestion.
+  ACIK only after DENEME shows zero wrong plates (PASS 256–258,
+  `tests/kartOku.check.mjs`).
 - Camera plate correction (118, owner 04.12, 55TA530): bridge 1.4.9 sends
   `duzelt_islem_id` when the same track reads a one-character-different plate
   better than its one-view entry; `kamera_tek_kapi` (now a wrapper around

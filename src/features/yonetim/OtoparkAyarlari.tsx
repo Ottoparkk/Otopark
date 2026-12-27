@@ -35,6 +35,14 @@ const acikKapali = (v: boolean) => (v ? 'açık' : 'kapalı')
 /** The real money helpers, handed to the pure kasa settings module. */
 const PARA = { parseTLToKurus, kurusToInput }
 
+/** 138: what each mode of the second read does, in a few words. */
+type IkinciOkuma = 'KAPALI' | 'DENEME' | 'ACIK'
+const IKINCI_OKUMA: Record<IkinciOkuma, { ad: string; not: string }> = {
+  KAPALI: { ad: 'Kapalı', not: 'Kameranın okuyamadığı plakalar için.' },
+  DENEME: { ad: 'Deneme', not: 'Yalnızca not alır, bilete dokunmaz.' },
+  ACIK: { ad: 'Açık', not: 'Emin olunca bileti açar ya da kapatır.' },
+}
+
 /** 135's CHECK: 21:00 at the latest, when the report day turns. */
 const SAYIM_SAATLERI = SAAT_SECENEKLERI.filter((s) => s <= '21:00')
 
@@ -50,6 +58,7 @@ export default function OtoparkAyarlari() {
   const [saglayici, setSaglayici] = useState<PlakaSaglayici>('KAPALI')
   const [model, setModel] = useState('')
   const [kameraAktif, setKameraAktif] = useState(false)
+  const [ikinciOkuma, setIkinciOkuma] = useState<IkinciOkuma>('KAPALI')
   const [gecikme, setGecikme] = useState('')
   const [tkGiris, setTkGiris] = useState('')
   const [tkCikis, setTkCikis] = useState('')
@@ -78,6 +87,7 @@ export default function OtoparkAyarlari() {
     setSaglayici(ayar.plaka_saglayici)
     setModel(ayar.plaka_model ?? '')
     setKameraAktif(ayar.kamera_aktif)
+    setIkinciOkuma(ayar.kamera_ikinci_okuma ?? 'KAPALI')
     setGecikme(String(ayar.kamera_gecikme_limiti_dk))
     // ?? : both columns arrive with 037, and their defaults are 3 and 5.
     setTkGiris(String(ayar.tek_kapi_giris_yoksay_dk ?? 2))
@@ -151,6 +161,7 @@ export default function OtoparkAyarlari() {
     // 135 and 136, the same way.
     ...(ayar.sayim_baslangic !== undefined && { sayim_baslangic: sayimBas }),
     ...(ayar.abonman_tam_ay !== undefined && { abonman_tam_ay: abonmanTamAy }),
+    ...(ayar.kamera_ikinci_okuma !== undefined && { kamera_ikinci_okuma: ikinciOkuma }),
   }
 
   /**
@@ -204,6 +215,11 @@ export default function OtoparkAyarlari() {
   }
   fark('Kasa sayımı başlangıcı', (ayar.sayim_baslangic ?? '20:30').slice(0, 5), sayimBas)
   fark('Süresi dolan abonmana tam ay', acikKapali(ayar.abonman_tam_ay === true), acikKapali(abonmanTamAy))
+  fark(
+    'Yapay zekâ ile ikinci okuma',
+    IKINCI_OKUMA[ayar.kamera_ikinci_okuma ?? 'KAPALI'].ad,
+    IKINCI_OKUMA[ikinciOkuma].ad,
+  )
   if (ayar.onay_acik === true && !tahsilatOnayi) {
     degisimListesi.push('Onay bekleyen tahsilat ve abonmanlar kasaya geçer')
   }
@@ -411,6 +427,18 @@ export default function OtoparkAyarlari() {
                 onChange={(e) => setGecikme(digitsOnly(e.target.value, 5))}
                 inputMode="numeric"
               />
+              {ayar.kamera_ikinci_okuma !== undefined && (
+                <Select
+                  label="Yapay zekâ ile ikinci okuma"
+                  value={ikinciOkuma}
+                  onChange={(e) => setIkinciOkuma(e.target.value as IkinciOkuma)}
+                  hint={IKINCI_OKUMA[ikinciOkuma].not}
+                >
+                  <option value="KAPALI">{IKINCI_OKUMA.KAPALI.ad}</option>
+                  <option value="DENEME">{IKINCI_OKUMA.DENEME.ad}</option>
+                  <option value="ACIK">{IKINCI_OKUMA.ACIK.ad}</option>
+                </Select>
+              )}
               {/* Only matter for a "Tek kapı" camera (one gate for entry and
                   exit). Kept here rather than on the camera screen because
                   that screen writes instantly and this one saves on Kaydet.

@@ -32,6 +32,12 @@ verify_jwt = false
 [functions.foto-temizle]
 verify_jwt = false
 
+# Second read of unreadable-plate cards (138), called by the database through
+# pg_net. Same x-temizlik-secret header as foto-temizle.
+# Deploy with:  supabase functions deploy kart-oku --no-verify-jwt
+[functions.kart-oku]
+verify_jwt = false
+
 # Shared-terminal sign-in (084): name + 4-digit PIN. The terminal's own
 # secret (64 hex, only its SHA-256 stored) is the credential, so there is no
 # JWT to verify — the incoming worker is not signed in yet.
