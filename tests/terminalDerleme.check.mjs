@@ -108,6 +108,9 @@ if (htmlVar) {
   for (const m of ['Düzeltmeyi gönder', 'Yönetici onaylayınca kesinleşir'])
     esit(`başlangıçta yok, sonradan yüklenir: ${m}`, [baslangicJs.includes(m), tembelJs.includes(m)], [false, true])
 
+  // 31.12: the Fiş okut screen loads with its QR reader, on open.
+  esit('Fiş okut ekranı sonradan yüklenir', [baslangicJs, tembelJs].map((x) => x.includes('Bu kod otopark fişi değil.')), [false, true])
+
   // Owner 29.11: no parking spots on the terminal (the main app keeps them for now).
   const butunJs = js.map((f) => readFileSync(f, 'utf8')).join(' ')
   for (const y of ['park_yeri_durumu', 'bilet_yer_degistir', 'rezervasyonlar', 'Park yeri']) esit(`terminalde yok: ${y}`, butunJs.includes(y), false)

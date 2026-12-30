@@ -63,6 +63,23 @@ export const SimgeYikama = ({ boyut = 13 }: B) => (
   </Simge>
 )
 
+/** Büyük araç (main app's IconKamyon). */
+export const SimgeKamyon = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="M3 6.5h10.5v9.5H3z" />
+    <path d="M13.5 9.5h4l3 3.5v3h-7" />
+    <circle cx="7" cy="17.5" r="1.8" />
+    <circle cx="17" cy="17.5" r="1.8" />
+  </Simge>
+)
+
+export const SimgeTakvim = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
+    <path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" />
+  </Simge>
+)
+
 export const SimgeAra = ({ boyut }: B) => (
   <Simge boyut={boyut}>
     <circle cx="11" cy="11" r="7" />
@@ -161,6 +178,15 @@ export const SimgeQr = ({ boyut }: B) => (
     <rect x="14.5" y="3.5" width="6" height="6" rx="1" />
     <rect x="3.5" y="14.5" width="6" height="6" rx="1" />
     <path d="M14.5 14.5h2.5v2.5M20.5 14.5v0M14.5 20.5h0M17.5 20.5h3v-3" />
+  </Simge>
+)
+
+/** The fiş coming out of a printer (main app's IconFis). */
+export const SimgeFis = ({ boyut }: B) => (
+  <Simge boyut={boyut}>
+    <path d="M4 9.5h16v5.5a1 1 0 0 1-1 1h-1.5M6.5 16H5a1 1 0 0 1-1-1" />
+    <path d="M7 9.5V3.5h10v6" />
+    <path d="M7 13.5h10v7l-1.7-1-1.6 1-1.7-1-1.6 1-1.7-1L7 20.5Z" />
   </Simge>
 )
 

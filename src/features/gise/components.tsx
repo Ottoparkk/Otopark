@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router'
 import {
   Button,
   Card,
@@ -32,7 +33,7 @@ import {
 import { useBiletSil } from '../cop/api'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
-import { formatTam } from '../../lib/dates'
+import { formatTam, istanbulGun } from '../../lib/dates'
 import { rpcErrorText } from '../../lib/errors'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
 import { formatTel, normalizeTel, telGonderilebilir } from '../../lib/telefon'
@@ -76,6 +77,7 @@ import {
 import {
   IconAraba,
   IconCikis,
+  IconFis,
   IconKalem,
   IconKamyon,
   IconGuvenlikKamerasi,
@@ -84,10 +86,14 @@ import {
   IconNot,
   IconTakvim,
   IconUyari,
+  IconIleri,
   IconYikama,
 } from '../../components/ui/icons'
 import { listeUcretMetni, otoparkKurus, ticariUygulanan } from './yikama'
 import { misafirEtiketi } from '../misafir/liste'
+import { biletDoldu, DOLDU_ETIKET } from '../abonman/doldu'
+import { kisaTarih } from '../abonman/liste'
+import { useDolanAbonmanlar } from '../abonman/api'
 import { useVardiyaOzetim } from '../vardiya/api'
 import { olusturanAdi, yapanGoster } from '../../lib/olusturan'
 import { ucretsizEtiket } from '../../lib/ucretsiz'
@@ -110,7 +116,8 @@ export function BiletKart({
   adlar,
   uzunKalanSaat,
   fisIste = false,
-  degisim = false,
+  rozetler,
+  doldu = false,
   onClick,
 }: {
   bilet: AcikBilet
@@ -122,8 +129,10 @@ export function BiletKart({
   uzunKalanSaat?: number | null
   /** 088: a recent camera entry with no entry fiş yet (from the list). */
   fisIste?: boolean
-  /** 119: show the "Değişim" chip (the list decides: Yönetici only). */
-  degisim?: boolean
+  /** 140: what was changed ("Anlaşmalı", …; the list decides: Yönetici only). */
+  rozetler?: string[]
+  /** 139: its abonman's end date has passed (from the list, like adlar). */
+  doldu?: boolean
   onClick: () => void
 }) {
   // The tile colour carries the row's state, so a scanning eye sorts the list
@@ -221,12 +230,7 @@ export function BiletKart({
         {/* Line three: the labels. They wrap instead of hiding anything. */}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {/* Owner 05.12: no "İçeride" chip — the list already says it. */}
-          {/* 119: the fee was changed (Otopark ücreti, anlaşma, elle ücret). */}
-          {degisim && (
-            <Chip size="sm" tone="accent" className="shrink-0">
-              Değişim
-            </Chip>
-          )}
+          <Rozetler adlar={rozetler} />
           {/* 122: the final fee was paid up front (Tahsilat al). */}
           {bilet.on_tahsil && (
             <Chip size="sm" tone="success" className="shrink-0">
@@ -262,11 +266,7 @@ export function BiletKart({
               İptal bekliyor
             </Chip>
           )}
-          {bilet.abonman_id && (
-            <Chip size="sm" tone="success" className="shrink-0">
-              Abonman
-            </Chip>
-          )}
+          {bilet.abonman_id && <AbonmanCipi doldu={doldu} />}
           {misafirE && (
             <Chip size="sm" tone={misafirE.ton} className="shrink-0">
               {misafirE.ad}
@@ -334,6 +334,25 @@ export function dolulukYuzde(dolu: number, kapasite: number): number {
   return Math.round((dolu / kapasite) * 100)
 }
 
+/** 140 (owner 31.12): each change by its own name, no longer "Değişim". */
+function Rozetler({ adlar }: { adlar?: string[] }) {
+  return adlar?.map((ad) => (
+    <Chip key={ad} size="sm" tone="accent" className="shrink-0">
+      {ad}
+    </Chip>
+  ))
+}
+
+/** Green "Abonman"; 139 (owner 30.12): amber with a warning icon once it has lapsed. */
+function AbonmanCipi({ doldu }: { doldu: boolean }) {
+  return (
+    <Chip size="sm" tone={doldu ? 'warn' : 'success'} className="shrink-0">
+      {doldu && <IconUyari size={13} />}
+      {doldu ? DOLDU_ETIKET : 'Abonman'}
+    </Chip>
+  )
+}
+
 /**
  * One row in the list of vehicles that have already left.
  *
@@ -350,7 +369,8 @@ export function CikanKart({
   onClick,
   onay = null,
   islem = true,
-  degisim = false,
+  rozetler,
+  doldu = false,
 }: {
   bilet: Bilet
   /** Same rule as BiletKart: the list subscribes once, the rows do not. */
@@ -372,8 +392,10 @@ export function CikanKart({
    * ("Ödeme alınmadı"), not as a to-do they would be refused.
    */
   islem?: boolean
-  /** 119: show the "Değişim" chip (the list decides: Yönetici only). */
-  degisim?: boolean
+  /** 140: what was changed ("Anlaşmalı", …; the list decides: Yönetici only). */
+  rozetler?: string[]
+  /** 139: its abonman's end date has passed (from the list, like adlar). */
+  doldu?: boolean
 }) {
   // Since 027 a closed ticket can owe money, so "tahsil_kurus === 0" no longer
   // means the exit was free — it means no cash changed hands, which is now two
@@ -456,16 +478,8 @@ export function CikanKart({
               {toplanacak ? 'Ödeme topla' : ODEME_DURUM_ETIKET[alindi ? 'ALINDI' : 'ALINMADI']}
             </Chip>
           )}
-          {degisim && (
-            <Chip size="sm" tone="accent" className="shrink-0">
-              Değişim
-            </Chip>
-          )}
-          {bilet.abonman_id && (
-            <Chip size="sm" tone="success" className="shrink-0">
-              Abonman
-            </Chip>
-          )}
+          <Rozetler adlar={rozetler} />
+          {bilet.abonman_id && <AbonmanCipi doldu={doldu} />}
           {misafirE && (
             <Chip size="sm" tone={misafirE.ton} className="shrink-0">
               {misafirE.ad}
@@ -592,7 +606,7 @@ function Satir({ k, v }: { k: string; v: ReactNode }) {
  * The ticket's facts, as a definition list. Not the stay (shown big beside the
  * fee) and not the customer (its own part below the separator).
  */
-export function BiletBilgileri({ bilet }: { bilet: Bilet }) {
+export function BiletBilgileri({ bilet, doldu }: { bilet: Bilet; doldu: string | null }) {
   // Subscribing here is fine, unlike in the row components: this renders once
   // per screen, so there is no fifty-cards-fifty-subscriptions problem to
   // avoid and threading a prop through two detail screens would buy nothing.
@@ -670,7 +684,7 @@ export function BiletBilgileri({ bilet }: { bilet: Bilet }) {
           v={`${formatGoreceli(bilet.kaynak_zaman)} olayı, sonradan işlendi`}
         />
       )}
-      {bilet.abonman_id && <Satir k="Abonman" v="Ücretsiz giriş" />}
+      {bilet.abonman_id && !doldu && <Satir k="Abonman" v="Ücretsiz giriş" />}
       {/* 097: the guest's fixed price, locked at entry (02.12: Misafir or
           Sabit ücretli, by that price). */}
       {bilet.misafir_kurus != null && (
@@ -685,9 +699,24 @@ export function BiletBilgileri({ bilet }: { bilet: Bilet }) {
 }
 
 /** The flags that change how a ticket should be read. */
-export function BiletUyarilari({ bilet }: { bilet: Bilet }) {
+export function BiletUyarilari({ bilet, doldu }: { bilet: Bilet; doldu: string | null }) {
+  const navigate = useNavigate()
   return (
     <>
+      {/* 139 (owner 30.12): a tap opens the abonman, where Tahsilat al is. */}
+      {doldu && (
+        <button
+          type="button"
+          onClick={() => navigate(`/abonman/${bilet.abonman_id}`)}
+          className="flex min-h-[44px] w-full items-center gap-2 rounded-field bg-warn-soft px-3.5 py-2 text-left text-body font-medium text-warn tnum"
+        >
+          <IconUyari size={18} className="shrink-0" />
+          <span className="min-w-0 flex-1">
+            {DOLDU_ETIKET} · {kisaTarih(doldu)}
+          </span>
+          <IconIleri size={16} className="shrink-0" />
+        </button>
+      )}
       {/* rounded-field, not rounded-card: these now sit INSIDE the details
           card, and a nested radius has to be the smaller one. */}
       {bilet.ucret_degistirildi && (
@@ -807,6 +836,29 @@ export function DurumChip({ durum }: { durum: Bilet['durum'] }) {
   if (durum === 'IPTAL') return <Chip tone="danger">İptal</Chip>
   if (durum === 'KAPALI') return <Chip tone="success">Çıktı</Chip>
   return <Chip tone="accent">İçeride</Chip>
+}
+
+/**
+ * "Giriş fişi yazdır" as the tear-off end of the price panel (owner 31.12):
+ * white, split off by a dashed line with a notch at each end, the last print
+ * at the right. The panel above it needs `mb-0 rounded-b-none`. The terminal
+ * draws the same (`.fis-koparma`).
+ */
+export function FisKoparma({ son, onClick }: { son: string | null; onClick: () => void }) {
+  const centik = 'absolute -top-2.5 size-[18px] rounded-full bg-bg'
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="relative flex min-h-[54px] w-full items-center gap-2.5 rounded-b-card border border-t-2 border-border border-t-faint bg-surface px-5 text-left text-body font-semibold text-ink [border-top-style:dashed] active:bg-accent-soft"
+    >
+      <span className={`${centik} -left-2.5`} />
+      <span className={`${centik} -right-2.5`} />
+      <IconFis size={22} className="shrink-0 text-accent" />
+      Giriş fişi yazdır
+      {son && <span className="ml-auto text-label font-normal whitespace-nowrap text-soft tnum">{son}</span>}
+    </button>
+  )
 }
 
 /**
@@ -1423,14 +1475,15 @@ export function BiletDetayKarti({
   bilet: Bilet
   sag?: ReactNode
 }) {
+  const doldu = biletDoldu(bilet, useDolanAbonmanlar().data, istanbulGun)
   return (
     <Card>
       <BolumBasligi guclu sag={sag}>
         Bilet
       </BolumBasligi>
       <div className="mt-1 space-y-4">
-        <BiletUyarilari bilet={bilet} />
-        <BiletBilgileri bilet={bilet} />
+        <BiletUyarilari bilet={bilet} doldu={doldu} />
+        <BiletBilgileri bilet={bilet} doldu={doldu} />
       </div>
 
       <div className="-mx-4 my-4 border-t border-divider" />

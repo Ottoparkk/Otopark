@@ -12,7 +12,7 @@
 // - "Tahsilat alındı" bir Değişim değildir; Yönetici fiyatı sonra
 //   değiştirirse Değişim olur.
 // - Peşin satırının adı: Tahsilat al'dan geldiyse "Tahsilat alındı".
-import { onTahsilOlur, onTahsilOnceden, degisimler, degisimVar, pesinEtiketi, hizmetDegisir } from '../src/lib/bilet.ts'
+import { onTahsilOlur, onTahsilOnceden, degisimler, rozetler, pesinEtiketi, hizmetDegisir } from '../src/lib/bilet.ts'
 import { fisTahminSecenekleri, onTahsilSecenekleri } from '../src/features/fis/fisSecenek.ts'
 import { elleUcret } from '../src/features/gise/degistir.ts'
 
@@ -74,16 +74,16 @@ const alindi = {
   ucret_elle_kurus: 45000, ucret_elle_sebep: 'Tahsilat alındı',
 }
 esit('açık: Değişim değil', degisimler(alindi), [])
-esit('açık: çip yok', degisimVar(alindi), false)
+esit('açık: çip yok', rozetler(alindi), [])
 esit('kapanmış: Değişim değil', degisimler({
   durum: 'KAPALI', on_tahsil: true, ucret_degistirildi: true, ucret_sebep: 'Tahsilat alındı',
 }), [])
 esit('Yönetici sonra değiştirdi', degisimler({ ...alindi, ucret_elle_kurus: 50000, ucret_elle_sebep: 'Fazla kaldı' }), [
-  { tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: 50000, sebep: 'Fazla kaldı' },
+  { tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: 50000, sebep: 'Fazla kaldı', rozet: 'Ücret değişti' },
 ])
-esit('aynı sebep, işaretsiz bilet yine Değişim', degisimVar({
+esit('aynı sebep, işaretsiz bilet yine değişiklik', rozetler({
   durum: 'ACIK', ucret_elle_kurus: 5000, ucret_elle_sebep: 'Tahsilat alındı',
-}), true)
+}), ['Ücret değişti'])
 
 // --- peşin satırının adı ----------------------------------------------------
 esit('Tahsilat al', pesinEtiketi({ on_tahsil: true }), 'Tahsilat alındı')

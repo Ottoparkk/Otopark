@@ -24,6 +24,7 @@ import {
   BiletFoto,
   BiletKart,
   CikanKart,
+  FisKoparma,
   IptalButonu,
   IptalTalebiNotu,
   PlakaBasligi,
@@ -54,6 +55,8 @@ import { rpcErrorText } from '../../lib/errors'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
 import { useAdlar } from '../yonetim/api'
+import { useDolanAbonmanlar } from '../abonman/api'
+import { abonmanCikisMetni, biletDoldu } from '../abonman/doldu'
 import {
   IconAra,
   IconAraba,
@@ -76,7 +79,7 @@ import {
 } from '../../lib/types'
 import { DegisimKutusu } from './DegisimKutusu'
 import {
-  degisimVar,
+  rozetler,
   kapaliBiletIslemYapabilir,
   hizmetDegisir,
   onTahsilOlur,
@@ -102,7 +105,8 @@ import { FisSayfasi } from '../fis/FisSayfasi'
 import { MisafirIstegi } from './MisafirIstegi'
 import { UcretIstegi } from './UcretIstegi'
 import { OnTahsilPenceresi } from './OnTahsil'
-import { useFisYazdirir, useGirisFisleri } from '../fis/api'
+import { useFisBasimlari, useFisYazdirir, useGirisFisleri } from '../fis/api'
+import { sonBasim } from '../fis/sonBasim'
 import { fisAdaylari } from '../fis/fisIste'
 
 // Two views, no "Tümü" (owner, 2026-11-15): the list is either the cars still
@@ -368,6 +372,7 @@ export function AracListesi({
   // Once for the whole list, then handed to every row — same rule as the spot
   // codes above, and the reason both are props rather than hooks in the card.
   const adlar = useAdlar()
+  const { data: dolanlar } = useDolanAbonmanlar() // 139
   // F14 (1.4.2): the "Terk edilmiş" threshold also marks long stays here.
   const { data: ayarlar } = useAyarlar()
   // Remembered (owner, 27.11): back from a ticket lands on the same tab,
@@ -600,7 +605,8 @@ export function AracListesi({
                     adlar={adlar}
                     uzunKalanSaat={ayarlar?.terk_esik_saat}
                     fisIste={fisIste.has(b.id)}
-                    degisim={yonetici && Boolean(b.degisim)}
+                    rozetler={yonetici ? rozetler({ ...b, durum: 'ACIK' }) : undefined}
+                    doldu={biletDoldu(b, dolanlar, istanbulGun) !== null}
                     onClick={() => onSec(b)}
                   />
                 ))}
@@ -663,7 +669,8 @@ export function AracListesi({
                     adlar={adlar}
                     onay={yonetici ? onayDurumu(b) : null}
                     islem={kapaliBiletIslemYapabilir(b, yonetici, vardiyaOzet?.vardiya_id)}
-                    degisim={yonetici && degisimVar(b)}
+                    rozetler={yonetici ? rozetler(b) : undefined}
+                    doldu={biletDoldu(b, dolanlar, istanbulGun) !== null}
                     // A closed ticket cannot be collected again — this opens the
                     // record instead of the payment screen.
                     onClick={() => navigate(`/gise/bilet/${b.id}`)}
@@ -720,6 +727,7 @@ export function Tahsilat({
 }) {
   const navigate = useNavigate()
   const yonetici = isYonetici(useAuth().profile)
+  const { data: dolanlar } = useDolanAbonmanlar() // 139
   const { data: ayarlar } = useAyarlar()
   // The full row — photos, facts, customer. `bilet` is the slim list
   // projection (AcikBilet), which carries none of them.
@@ -778,6 +786,7 @@ export function Tahsilat({
   const [kapandi, setKapandi] = useState(false)
   const yazici = useFisYazdirir()
   const [girisFisAcik, setGirisFisAcik] = useState(false)
+  const { data: fisler = [] } = useFisBasimlari(bilet.id, yazici && !kart)
   // 122 (owner 05.12): "Tahsilat al" — the final fee paid now, the car stays.
   const [onTahsilAcik, setOnTahsilAcik] = useState(false)
   const [sonuc, setSonuc] = useState<{ tahsil: number; ucret: number; indirim: number } | null>(
@@ -794,6 +803,7 @@ export function Tahsilat({
   const [ucretsizBitti, setUcretsizBitti] = useState<string | null>(null)
 
   const abonman = Boolean(bilet.abonman_id)
+  const doldu = biletDoldu(bilet, dolanlar, istanbulGun) !== null // 139
   // 078: the tariff's wash price (null = no wash offered).
   const yikamaTarife = useYikamaUcreti()
   const ticariTarife = useTicariUcreti() // 093
@@ -1016,6 +1026,9 @@ export function Tahsilat({
       })
     : null
 
+  // 122: not once Tahsilat al was taken — the fiş would undo it (the server refuses).
+  const girisFisi = yazici && !kapandi && !kart && !tam?.on_tahsil
+
   // The bar's second row (owner 26.12, "A"): what is not the usual "collect and
   // let out". Each opens its own box, so a stray tap changes nothing.
   const altEylemler: Eylem[] = []
@@ -1099,7 +1112,7 @@ export function Tahsilat({
         {/* The amount being collected is the single most important number in
             the whole app, so it gets the one branded surface. Everything on
             this panel is either the fee or an explanation of the fee. */}
-        <BrandPanel className="text-center">
+        <BrandPanel className={girisFisi ? 'mb-0 rounded-b-none text-center' : 'text-center'}>
           <div className="no-select">
             {ucretYukleniyor && !override ? (
               <div className="py-3">
@@ -1120,8 +1133,12 @@ export function Tahsilat({
           </p>
 
           {abonman && (
-            <p className="mt-3 rounded-field bg-success-soft px-3 py-2 text-body text-success">
-              {tam?.yikama_kurus ? 'Abonman — otopark ücretsiz, oto yıkama alınır' : 'Abonman — ücretsiz çıkış'}
+            <p
+              className={`mt-3 rounded-field px-3 py-2 text-body ${
+                doldu ? 'bg-warn-soft text-warn' : 'bg-success-soft text-success'
+              }`}
+            >
+              {abonmanCikisMetni(doldu, Boolean(tam?.yikama_kurus))}
             </p>
           )}
           {/* 097: a guest's fixed price, however long the stay (02.12:
@@ -1176,6 +1193,12 @@ export function Tahsilat({
           )}
         </BrandPanel>
 
+        {/* 088: the entry fiş for a car already inside — Gişe marks camera
+            entries that still have none ("Fiş"). Personel only (the P2). */}
+        {girisFisi && (
+          <FisKoparma son={sonBasim(fisler, 'GIRIS', formatSaat)} onClick={() => setGirisFisAcik(true)} />
+        )}
+
         {/* 119 (owner 05.12): what was changed / waits, under the price. */}
         {yonetici && tam && <DegisimKutusu bilet={tam} />}
 
@@ -1184,17 +1207,6 @@ export function Tahsilat({
 
         {/* 109 (owner 02.12): right under the amount. Not on a card's exit. */}
         {tam && !kapandi && !kart && <MisafirIstegi bilet={tam} yonetici={yonetici} />}
-
-        {/* 088: the entry fiş for a car already inside — Gişe marks camera
-            entries that still have none ("Fiş"). Personel only (the P2).
-            Owner 29.11: right under the amount. */}
-        {/* 122: not once Tahsilat al was taken — the fiş would undo it (the server refuses). */}
-        {yazici && !kapandi && !kart && !tam?.on_tahsil && (
-          <Button variant="secondary" block onClick={() => setGirisFisAcik(true)}>
-            <IconFis size={18} />
-            Giriş fişi yazdır
-          </Button>
-        )}
 
         {/* 078: the same Hizmetler card as the ticket detail, right under the
             amount — the last chance to add a wash before the money is taken. */}
@@ -1379,7 +1391,7 @@ export function Tahsilat({
             ) : (
               <span className="mt-1 block">
                 {abonman
-                  ? 'Abonman — ücretsiz çıkış.'
+                  ? `${abonmanCikisMetni(doldu, false)}.`
                   : tam?.misafir_kurus === 0
                     ? 'Misafir — ücretsiz çıkış.'
                     : pesinKurus

@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
 import { fotoYolu, yeniKimlik } from '../../../src/lib/fotoYolu'
 import { formatTL } from '../../../src/lib/money'
-import { formatTam, formatTarih } from '../../../src/lib/dates'
+import { formatTam, formatTarih, istanbulGun } from '../../../src/lib/dates'
 import { formatTel, normalizeTel, telGonderilebilir } from '../../../src/lib/telefon'
 import { girisSaatiSonucu, istanbulYerel } from '../../../src/features/gise/degistir'
+import { DOLDU_ETIKET, dolduMu } from '../../../src/features/abonman/doldu'
 import type { AbonmanGecerlilik } from '../../../src/lib/types'
 import { AltBar, Bilgi, Ekran, Hata, Onay, PlakaNotu, useYukle } from '../parcalar'
 import { abonmanKontrol, girisAc, misafirKontrol, plakaOku, type OkumaSonucu } from '../girisIslem'
@@ -79,6 +80,7 @@ export function Giris({ s, git }: EkranOzellik) {
     return () => window.clearTimeout(t)
   }, [normalize])
   const ab = abonman && abonman.plaka === normalize ? abonman.a : null
+  const abDoldu = !!(ab && ab.bitis_tarihi && dolduMu(ab.bitis_tarihi, istanbulGun())) // 139
   // Abonman wins when a plate is both (bilet_ac's rule).
   const misafir = !(ab && ab.gecerli) && misafirY && misafirY.plaka === normalize ? misafirY.m : null
 
@@ -245,10 +247,10 @@ export function Giris({ s, git }: EkranOzellik) {
       <PlakaNotu plaka={plaka} />
 
       {ab && ab.gecerli && (
-        <p class="kart kart-basari">
-          <b>Abonman geçerli</b>
+        <p class={`kart kart-${abDoldu ? 'uyari' : 'basari'}`}>
+          <b>{abDoldu ? DOLDU_ETIKET : 'Abonman geçerli'}</b>
           {ab.musteri_ad ? ` · ${ab.musteri_ad}` : ''}
-          {ab.bitis_tarihi ? ` · ${formatTarih(ab.bitis_tarihi)} tarihine kadar` : ''}
+          {abDoldu ? ` · ${formatTarih(ab.bitis_tarihi || '')}` : ab.bitis_tarihi ? ` · ${formatTarih(ab.bitis_tarihi)} tarihine kadar` : ''}
           <span class="kucuk-not">Bu araç ücretsiz girer.</span>
         </p>
       )}
@@ -411,7 +413,7 @@ export function Giris({ s, git }: EkranOzellik) {
           }}
         >
           <p class="buyuk-plaka">{formatPlaka(onay.plaka)}</p>
-          {ab && ab.gecerli && <p class="soluk">Abonman — ücretsiz</p>}
+          {ab && ab.gecerli && <p class="soluk">{abDoldu ? DOLDU_ETIKET : 'Abonman'} — ücretsiz</p>}
           {misafir && (
             <p class="soluk">
               {misafir.ucret_kurus === 0 ? 'Misafir — ücretsiz' : `Sabit ücretli — ${formatTL(misafir.ucret_kurus)}`}

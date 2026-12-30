@@ -109,12 +109,6 @@ export function useSayimBaslangici(): string | undefined {
   return data?.sayim_baslangic
 }
 
-/** 136 (owner 27.12): a lapsed abonman renews for a month from the day it pays. */
-export function useAbonmanTamAy(): boolean {
-  const { data } = useAyarlar()
-  return data?.abonman_tam_ay === true
-}
-
 export function useAktifTarifeler() {
   return useQuery({
     queryKey: ['tarifeler', 'aktif'],

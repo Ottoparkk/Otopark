@@ -236,7 +236,7 @@ const form = (o = {}) => ({ plaka: '34 ab 1234', ad: ' Kemal ', tel: '0532 111 2
 {
   const s = sahte({ 'sec:abonmanlar': [] })
   await A.abonmanlar(s)
-  esit('abonman listesi hepsi (Aktif / Doldu / İptal)', s.kayit[0][1], 'select=*&order=bitis.asc')
+  esit('abonman listesi hepsi (Aktif / İptal)', s.kayit[0][1], 'select=*&order=bitis.asc')
 }
 
 // --- Bildirimler -------------------------------------------------------------------------
@@ -279,19 +279,6 @@ const form = (o = {}) => ({ plaka: '34 ab 1234', ad: ' Kemal ', tel: '0532 111 2
   esit('koyu kaydedilir', temaOku(depo), 'dark')
   esit('bozuk değer açık', temaOku({ getItem: () => 'mor' }), 'light')
   esit('depo hatası açık', temaOku({ getItem: () => { throw new Error('x') } }), 'light')
-}
-
-// --- the fiş line under the fiş button (BiletDetay: "Çıkış fişi: 14:05 · 2 kez") ------------
-{
-  const saat = (iso) => iso.slice(11, 16)
-  const b = [
-    { tur: 'GIRIS', created_at: '2026-11-28T09:00:00' },
-    { tur: 'CIKIS', created_at: '2026-11-28T14:01:00' },
-    { tur: 'CIKIS', created_at: '2026-11-28T14:05:00' },
-  ]
-  esit('çıkış fişi satırı', G.fisSatiri(b, 'CIKIS', saat), 'Çıkış fişi: 14:05 · 2 kez')
-  esit('giriş fişi satırı', G.fisSatiri(b, 'GIRIS', saat), 'Giriş fişi: 09:00 · 1 kez')
-  esit('basılmamış', G.fisSatiri([], 'GIRIS', saat), null)
 }
 
 // --- Çözülmemiş "Giriş aç" with a typed time (bug: the terminal's regex had lost its

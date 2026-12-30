@@ -49,40 +49,19 @@ import {
   kisaDurum,
   sekme as sekmesi,
   tahminNotu,
+  SEKME_BOS,
+  SEKMELER,
   type Sekme,
 } from './kart'
 
-const SEKMELER: { deger: Sekme; etiket: string }[] = [
-  { deger: 'BEKLEYEN', etiket: 'Bekleyen' },
-  { deger: 'COZULMUS', etiket: 'Çözülmüş' },
-  { deger: 'KAPATILAN', etiket: 'Kapatılan' },
-]
-
-const BOS: Record<Sekme, { title: string; hint: string }> = {
-  BEKLEYEN: {
-    title: 'Bekleyen kayıt yok',
-    hint: 'Kamera bir araca bilet açamazsa burada görünür.',
-  },
-  COZULMUS: {
-    title: 'Çözülmüş kayıt yok',
-    hint: 'Giriş açılan ya da kameranın çözdüğü kayıtlar burada görünür.',
-  },
-  KAPATILAN: {
-    title: 'Kapatılan kayıt yok',
-    hint: 'Kapat\'a basılan kayıtlar burada görünür.',
-  },
-}
-
 export default function Istisnalar() {
   const navigate = useNavigate()
-  // Unlike the rest of /yonetim, this screen is open to Personel — but only
-  // its waiting list (owner 2026-11-23). RLS (075) gives Personel no resolved
-  // rows at all; the tabs are simply not drawn for them. Deleting is the
-  // Yönetici's too: the RPC refuses Personel either way.
+  // Unlike the rest of /yonetim, this screen is open to Personel, all three
+  // tabs (141, owner 31.12). Only deleting is the Yönetici's: the RPC refuses
+  // Personel either way.
   const yonetici = isYonetici(useAuth().profile)
   // Remembered (owner, 27.11).
-  const [secilen, setSecilen] = useEkranDurumu<Sekme>('istisna.sekme', 'BEKLEYEN', ['BEKLEYEN', 'COZULMUS', 'KAPATILAN'])
-  const sekme: Sekme = yonetici ? secilen : 'BEKLEYEN'
+  const [sekme, setSekme] = useEkranDurumu<Sekme>('istisna.sekme', 'BEKLEYEN', ['BEKLEYEN', 'COZULMUS', 'KAPATILAN'])
   const { data: liste = [], isPending, error, refetch } = useIstisnalar(sekme)
   const adlar = useAdlar()
   const coz = useIstisnaCoz()
@@ -111,20 +90,18 @@ export default function Istisnalar() {
       <ScreenHeader title="Çözülmemiş kayıtlar" back subtitle="Kameranın bilet açamadığı araçlar" />
 
       <div className="space-y-4 px-5">
-        {yonetici && (
-          // Three separate buttons, like Gişe's İçeride / Çıkanlar (owner,
-          // 27.11: not the glued bar). Wraps rather than scrolls at 360 px.
-          <div className="flex flex-wrap gap-2">
-            {SEKMELER.map((s) => (
-              <FiltreChip
-                key={s.deger}
-                aktif={secilen === s.deger}
-                onClick={() => setSecilen(s.deger)}
-                etiket={s.etiket}
-              />
-            ))}
-          </div>
-        )}
+        {/* Three separate buttons, like Gişe's İçeride / Çıkanlar (owner,
+            27.11: not the glued bar). Wraps rather than scrolls at 360 px. */}
+        <div className="flex flex-wrap gap-2">
+          {SEKMELER.map((s) => (
+            <FiltreChip
+              key={s.deger}
+              aktif={sekme === s.deger}
+              onClick={() => setSekme(s.deger)}
+              etiket={s.etiket}
+            />
+          ))}
+        </div>
 
         {basari && (
           <button
@@ -146,15 +123,14 @@ export default function Istisnalar() {
           error={error}
           onRetry={() => void refetch()}
           empty={liste.length === 0}
-          bos={<EmptyState icon={<IconTik size={44} />} title={BOS[sekme].title} hint={BOS[sekme].hint} />}
+          bos={<EmptyState icon={<IconTik size={44} />} title={SEKME_BOS[sekme].title} hint={SEKME_BOS[sekme].hint} />}
         >
           <div className="space-y-3">
             {liste.map((i) => (
               <IstisnaKart
                 key={i.id}
                 istisna={i}
-                kimAdi={yonetici ? adCoz(i.cozuldu_by, adlar) : null}
-                yonetici={yonetici}
+                kimAdi={adCoz(i.cozuldu_by, adlar)}
                 onAcildi={setBasari}
                 onKapat={() => {
                   setKapatHata(null)
@@ -208,7 +184,7 @@ export default function Istisnalar() {
         open={kapatilacak !== null}
         onOpenChange={() => setKapatilacak(null)}
         title="Kaydı kapat"
-        description="Kayıt silinmez. Yönetici onu sebebiyle Kapatılan sekmesinde görür."
+        description="Kayıt silinmez, sebebiyle Kapatılan sekmesine geçer."
         confirmLabel="Kapat"
         loading={coz.isPending}
         error={kapatHata}
@@ -280,16 +256,14 @@ function KartCikisSayfasi({
 function IstisnaKart({
   istisna: i,
   kimAdi,
-  yonetici,
   onAcildi,
   onKapat,
   onCikis,
   onSil,
 }: {
   istisna: Istisna
-  /** The resolver's name (Yönetici only; adCoz). */
+  /** The resolver's name (adCoz). */
   kimAdi: string | null
-  yonetici: boolean
   onAcildi: (s: IstisnaBiletSonuc) => void
   onKapat: () => void
   /** Resolves to the warning to show under the plate, or null (sheet opened). */
@@ -404,7 +378,7 @@ function IstisnaKart({
         </p>
       )}
 
-      {!bekliyor && yonetici && <KimSatirlari satirlar={kimSatirlari(i, kimAdi)} />}
+      {!bekliyor && <KimSatirlari satirlar={kimSatirlari(i, kimAdi)} />}
 
       {/* 100: an exit card gets the field too — the plate is checked at once,
           so a wrong one must be fixable right here. */}
@@ -487,7 +461,7 @@ function IstisnaKart({
 
       {/* Owner 2026-11-23: "Kapat" as a text button on the left, the bin on
           the right. Two different things, each behind its own confirmation:
-          Kapat CLOSES (kept, Yönetici sees it under Kapatılan); the bin
+          Kapat CLOSES (kept under Kapatılan); the bin
           DELETES (Yönetici, to Çöp Kutusu). */}
       {(e.kapat || onSil) && (
         <div className="flex items-center justify-between gap-2">

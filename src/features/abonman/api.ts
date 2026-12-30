@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../../lib/supabase'
 import type { Abonman, AbonmanDurum, OdemeYontemi, Tahsilat } from '../../lib/types'
+import { istanbulGun } from '../../lib/dates'
+import { dolanHaritasi, type DolanHaritasi } from './doldu'
 import { sekmeDurumlari } from './liste'
 
 export function useAbonmanlar(durum?: AbonmanDurum | 'TUMU') {
@@ -14,6 +16,28 @@ export function useAbonmanlar(durum?: AbonmanDurum | 'TUMU') {
       if (error) throw error
       return data as Abonman[]
     },
+  })
+}
+
+/**
+ * 139: the abonmans past their end date, for the "Abonman doldu" badges.
+ * Under the 'abonmanlar' key, so a payment refreshes it; the day is part of
+ * the key, so midnight does too.
+ */
+export function useDolanAbonmanlar() {
+  const bugun = istanbulGun()
+  return useQuery({
+    queryKey: ['abonmanlar', 'dolan', bugun],
+    queryFn: async (): Promise<DolanHaritasi> => {
+      const { data, error } = await supabase
+        .from('abonmanlar')
+        .select('id, bitis')
+        .eq('durum', 'AKTIF')
+        .lt('bitis', bugun)
+      if (error) throw error
+      return dolanHaritasi(data as Pick<Abonman, 'id' | 'bitis'>[])
+    },
+    refetchInterval: 60_000,
   })
 }
 

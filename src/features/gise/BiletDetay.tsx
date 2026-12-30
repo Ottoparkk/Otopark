@@ -57,6 +57,7 @@ import { KimSatirlari } from '../../components/ui/KimSatirlari'
 import { formatSaat, formatTam } from '../../lib/dates'
 import { FisSayfasi } from '../fis/FisSayfasi'
 import { useFisBasimlari, useFisYazdirir, type FisTur } from '../fis/api'
+import { sonBasim } from '../fis/sonBasim'
 import { sonradanUcretsizMi } from '../../lib/ucretsiz'
 import { UcretsizCikisPencereleri, type UcretsizGonderim } from './UcretsizCikis'
 import { CikisDuzeltSayfasi } from './CikisDuzeltSayfasi'
@@ -162,8 +163,7 @@ export default function BiletDetay() {
       : bilet.durum === 'KAPALI' && !borcluKapali
         ? 'CIKIS'
         : null
-  const buFisler = fisler.filter((f) => f.tur === fisTuru)
-  const sonFis = buFisler[buFisler.length - 1]
+  const sonFis = fisTuru && sonBasim(fisler, fisTuru, formatSaat)
 
   return (
     <div>
@@ -318,8 +318,7 @@ export default function BiletDetay() {
             </Button>
             {sonFis && (
               <p className="mt-1.5 text-center text-label text-faint tnum">
-                {fisTuru === 'GIRIS' ? 'Giriş fişi' : 'Çıkış fişi'}: {formatSaat(sonFis.created_at)} ·{' '}
-                {buFisler.length} kez
+                {fisTuru === 'GIRIS' ? 'Giriş fişi' : 'Çıkış fişi'}: {sonFis}
               </p>
             )}
           </div>

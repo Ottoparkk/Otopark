@@ -281,5 +281,19 @@ for (const f of ['src/features/istisna/Istisnalar.tsx', 'terminal/src/ekranlar/I
   esit(f + ': KAMERA_YON_ETIKET yok', /KAMERA_YON_ETIKET/.test(kod), false)
 }
 
+// --- 141 (owner 31.12): Personel de Çözülmüş ve Kapatılan'ı görür ----------------
+// Aynı üç sekme iki uygulamada; kimin, neden kapattığı herkese; silme Yönetici'de.
+esit('üç sekme', kart.SEKMELER?.map((s) => s.etiket), ['Bekleyen', 'Çözülmüş', 'Kapatılan'])
+esit('boş sekme yazıları', Object.keys(kart.SEKME_BOS ?? {}), ['BEKLEYEN', 'COZULMUS', 'KAPATILAN'])
+for (const f of ['src/features/istisna/Istisnalar.tsx', 'terminal/src/ekranlar/Istisnalar.tsx']) {
+  const kod = readFileSync(new URL('../' + f, import.meta.url), 'utf8')
+  esit(f + ': sekmeler çizilir', /SEKMELER\.map\(/.test(kod), true)
+  esit(f + ': sekmeler role bağlı değil', /yonetici && \([^)]*SEKMELER|yonetici \? secilen/s.test(kod), false)
+  esit(f + ': kim, neden', /kimSatirlari\(i, /.test(kod) && !/yonetici && <KimSatirlari/.test(kod), true)
+  esit(f + ': yalnız Yönetici görür demez', /Yönetici onu sebebiyle/.test(kod), false)
+}
+const uyg = readFileSync(new URL('../src/features/istisna/Istisnalar.tsx', import.meta.url), 'utf8')
+esit('silme düğmesi yalnız Yönetici', /onSil=\{\s*yonetici\s*\?/.test(uyg), true)
+
 console.log(`${gecen} geçti, ${kalan} kaldı`)
 if (kalan > 0) process.exit(1)

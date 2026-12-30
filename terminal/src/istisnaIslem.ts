@@ -3,6 +3,7 @@
  * src/features/istisna/api.ts (tests/terminalIslem.check.mjs).
  */
 import type { BiletKapatSonuc, Istisna, OdemeYontemi, UcretsizSebep } from '../../src/lib/types'
+import type { Sekme } from '../../src/features/istisna/kart'
 import type { KartCikisOnizleme } from '../../src/features/istisna/cikisSaati'
 import type { Sunucu } from './sunucu'
 import type { PlakaAraclari } from './giseIslem'
@@ -20,12 +21,19 @@ export interface IstisnaBiletSonuc {
   zaten_vardi: boolean
 }
 
-export function bekleyenIstisnalar(s: Sunucu): Promise<Istisna[]> {
-  return s.sec<Istisna>('istisnalar', 'select=*&cozuldu_at=is.null&order=created_at.desc&limit=200')
+const SEKME_SORGU: Record<Sekme, string> = {
+  BEKLEYEN: 'cozuldu_at=is.null',
+  COZULMUS: 'cozuldu_at=not.is.null&or=(kapatildi.is.null,kapatildi.eq.false)',
+  KAPATILAN: 'kapatildi=eq.true',
+}
+
+/** One tab of the screen (075); Personel read all three since 141. */
+export function istisnalar(s: Sunucu, sekme: Sekme): Promise<Istisna[]> {
+  return s.sec<Istisna>('istisnalar', `select=*&${SEKME_SORGU[sekme]}&order=created_at.desc&limit=200`)
 }
 
 /**
- * "Kapat": resolved without a ticket; the Yönetici sees it under Kapatılan.
+ * "Kapat": resolved without a ticket, kept under Kapatılan.
  * 103: `sebep` is required (the server refuses an empty one).
  */
 export async function istisnaKapat(s: Sunucu, id: string, sebep: string): Promise<void> {

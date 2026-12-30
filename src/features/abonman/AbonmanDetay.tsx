@@ -26,7 +26,7 @@ import {
   type AbonmanYama,
 } from './api'
 import { useAbonmanSil } from '../cop/api'
-import { useAbonmanTamAy, useOnayAcik } from '../gise/api'
+import { useOnayAcik } from '../gise/api'
 import { useAuth } from '../../app/providers/AuthProvider'
 import { isYonetici } from '../../lib/rbac'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
@@ -53,7 +53,6 @@ export default function AbonmanDetay() {
   const navigate = useNavigate()
   const { profile } = useAuth()
   const onayAcik = useOnayAcik() // 127
-  const tamAy = useAbonmanTamAy() // 136
   const yonetici = isYonetici(profile)
   const adlar = useAdlar()
   const { data: a, isPending, error, refetch } = useAbonman(id)
@@ -143,11 +142,10 @@ export default function AbonmanDetay() {
   // Owner 2026-11-15: who added it. `abonman_ekle` (062) records it; null on
   // older rows, which then show no line rather than a guess.
   const ekleyen = adCoz(a.olusturan, adlar)
-  const suresiVar = a.durum === 'AKTIF' && kalan >= 0
   // 115: a Personel's new abonman, until the Yönetici decides in Onay.
   const bekliyor = a.durum === 'BEKLIYOR'
   // 062's rule, previewed: the server computes the same dates.
-  const { bas: yeniBas, bit: yeniBit } = yenilemeDonemi(a, istanbulGun(), tamAy)
+  const { bas: yeniBas, bit: yeniBit } = yenilemeDonemi(a, istanbulGun())
 
   function tahsilAc() {
     if (!a) return
@@ -217,8 +215,6 @@ export default function AbonmanDetay() {
               <Chip tone="warn">Onay bekliyor</Chip>
             ) : a.durum === 'IPTAL' ? (
               <Chip tone="neutral">İptal</Chip>
-            ) : a.durum === 'DOLDU' ? (
-              <Chip tone="neutral">Süresi doldu</Chip>
             ) : kalan <= 7 ? (
               <Chip tone="warn">
                 {kalan < 0 ? 'Süresi doldu' : kalan === 0 ? 'Bugün bitiyor' : `${kalan} gün kaldı`}
@@ -400,7 +396,7 @@ export default function AbonmanDetay() {
         <Toggle
           checked={yenile}
           onChange={setYenile}
-          label={suresiVar ? 'Dönemi uzat' : 'Yeni dönem başlat'}
+          label="Dönemi uzat"
           hint={
             !yenile
               ? 'Dönem değişmez'

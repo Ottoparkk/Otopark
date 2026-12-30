@@ -914,6 +914,10 @@ textarea.alan-girdi {
   font: inherit;
   text-align: left;
 }
+.anahtar .ad {
+  -webkit-flex: 1;
+  flex: 1;
+}
 .anahtar.acik {
   border-color: var(--success);
   background: var(--success-soft);
@@ -921,7 +925,8 @@ textarea.alan-girdi {
 /* 080/111: the deal block in Hizmetler — the main app's bar: green while
    running, orange once over; tap to change. */
 .anlasma-blok {
-  display: block;
+  display: -webkit-flex;
+  display: flex;
   width: 100%;
   margin: 0 0 8px;
   padding: 10px 14px;
@@ -931,6 +936,11 @@ textarea.alan-girdi {
   color: var(--ink);
   font: inherit;
   text-align: left;
+}
+.anlasma-govde {
+  -webkit-flex: 1;
+  flex: 1;
+  min-width: 0;
 }
 .anlasma-blok .cubuk {
   display: block;
@@ -1039,6 +1049,29 @@ textarea.alan-girdi {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
+}
+.cip-simge svg {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+/* 139: Bilet's "Abonman doldu · 1.12.26" line, a tap opens the abonman. */
+.doldu-satir {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+.doldu-satir .esnek {
+  margin: 0 8px;
 }
 .supheli {
   display: inline-block;
@@ -1170,6 +1203,61 @@ textarea.alan-girdi {
   background: var(--success-soft);
   color: var(--success);
 }
+/* Giriş fişi: the price card's tear-off end (owner 31.12, main app's FisKoparma). */
+.ucret-panel.fisli {
+  margin-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+.fis-koparma {
+  position: relative;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  width: 100%;
+  min-height: 54px;
+  margin: 0 0 16px;
+  padding: 0 20px;
+  border: 1px solid var(--border);
+  border-top: 2px dashed var(--faint);
+  border-radius: 0 0 12px 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+}
+.fis-koparma:before,
+.fis-koparma:after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+.fis-koparma:after {
+  right: -10px;
+  left: auto;
+}
+.fis-koparma svg {
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  margin-right: 10px;
+  color: var(--accent);
+}
+.fis-koparma .son {
+  margin-left: auto;
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.fis-koparma:active {
+  background: var(--accent-soft);
+}
 .kart-ayrac {
   margin: 14px -16px;
   border-top: 1px solid var(--border);
@@ -1190,6 +1278,23 @@ textarea.alan-girdi {
   margin-right: 8px;
   border-radius: 50%;
   background: var(--warn);
+}
+.durum-satiri.cozuldu {
+  color: var(--success);
+}
+.durum-satiri.cozuldu .durum-nokta {
+  background: var(--success);
+}
+.durum-satiri.kapandi {
+  color: var(--soft);
+}
+.durum-satiri.kapandi .durum-nokta {
+  background: var(--faint);
+}
+.kim-satiri {
+  margin: 0 0 4px;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
 }
 .kucuk {
   margin: 0 0 12px;
@@ -2129,6 +2234,12 @@ textarea.alan-girdi {
   height: 26px;
   border-radius: 50%;
   background: var(--surface);
+}
+.hizmet-anahtar svg {
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  margin-right: 10px;
+  color: var(--accent);
 }
 .hizmet-anahtar.acik .dugmecik {
   background: var(--accent);

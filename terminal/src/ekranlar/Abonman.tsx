@@ -45,12 +45,11 @@ import {
   type AbonmanFormu,
   type AbonmanGirdi,
 } from '../abonmanIslem'
-import { abonmanTamAy, onayAcik as onayAcikOku } from '../giseIslem'
+import { onayAcik as onayAcikOku } from '../giseIslem'
 import type { EkranOzellik } from '../main'
 
 const SEKMELER: { value: AbonmanDurum; label: string; bos: string }[] = [
   { value: 'AKTIF', label: 'Aktif', bos: 'Abonman yok' },
-  { value: 'DOLDU', label: 'Doldu', bos: 'Dolan abonman yok' },
   { value: 'IPTAL', label: 'İptal', bos: 'İptal edilen abonman yok' },
 ]
 const GUNLER = Array.from({ length: 31 }, (_, i) => i + 1)
@@ -67,7 +66,7 @@ function bosForm(): AbonmanFormu {
 }
 
 /**
- * Abonmanlar, as the main app's AbonmanListe: "+" in the bar, Aktif / Doldu /
+ * Abonmanlar, as the main app's AbonmanListe: "+" in the bar, Aktif /
  * İptal, search and order on one row, grouped by payment day. "+" asks in a
  * form, the read-back sheet sends it (abonman_ekle with its first payment).
  */
@@ -313,7 +312,6 @@ export function Abonman({ s, git }: EkranOzellik) {
 export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
   const y = useYukle(() => Promise.all([abonmanAl(s, id), abonmanTahsilatlari(s, id)]), [id], 60000, 'abonman:' + id)
   const onayAcik = useYukle(() => onayAcikOku(s), [], 600000, 'onayAcik').veri === true // 127
-  const tamAy = useYukle(() => abonmanTamAy(s), [], 60000, 'abonmanTamAy').veri === true // 136
   const [acik, setAcik] = useState(false)
   const [tutar, setTutar] = useState('')
   const [yontem, setYontem] = useState<OdemeYontemi | null>(null)
@@ -333,9 +331,7 @@ export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
   const [a, tahsilatlar] = y.veri
   const rozet = kalanRozeti(a, istanbulGun())
   const kurus = parseTLToKurus(tutar)
-  // The main app's rule and words: running → longer, over → a new period.
-  const suresiVar = a.durum === 'AKTIF' && a.bitis >= istanbulGun()
-  const donem = yenilemeDonemi(a, istanbulGun(), tamAy)
+  const donem = yenilemeDonemi(a, istanbulGun())
   return (
     <Ekran baslik={formatPlaka(a.plaka)} ust={geri}>
       <Kart>
@@ -348,8 +344,6 @@ export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
             <Cip metin="Onay bekliyor" ton="uyari" />
           ) : a.durum === 'IPTAL' ? (
             <Cip metin="İptal" ton="notr" />
-          ) : a.durum === 'DOLDU' ? (
-            <Cip metin="Süresi doldu" ton="notr" />
           ) : rozet ? (
             <Cip metin={rozet} ton="uyari" />
           ) : (
@@ -384,7 +378,7 @@ export function AbonmanDetay({ s, git, id }: EkranOzellik & { id: string }) {
               onClick={() => setYenile(!yenile)}
             >
               <span class="ad">
-                <b>{suresiVar ? 'Dönemi uzat' : 'Yeni dönem başlat'}</b>
+                <b>Dönemi uzat</b>
                 <span class="donem-tarih">
                   {!yenile
                     ? 'Dönem değişmez'

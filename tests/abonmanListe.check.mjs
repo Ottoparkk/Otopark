@@ -60,15 +60,14 @@ assert.deepEqual(plakalar(g[0]), ['06C3', '07E5', '34B2', '35D4', '34A1'])
 g = abonmanGruplari(L, 'AKTIF', 'AZALAN')
 assert.deepEqual(plakalar(g[0]), ['34A1', '34B2', '35D4', '07E5', '06C3'])
 
-// Doldu / İptal varsayılan: bitiş tarihine göre, en yeni biten üstte.
-g = abonmanGruplari(L, 'DOLDU', 'VARSAYILAN')
+// İptal varsayılan: bitiş tarihine göre, en yeni biten üstte.
+g = abonmanGruplari(L, 'IPTAL', 'VARSAYILAN')
 assert.equal(g.length, 1)
 assert.deepEqual(plakalar(g[0]), ['34B2', '06C3', '34A1', '35D4', '07E5'])
-assert.deepEqual(plakalar(abonmanGruplari(L, 'IPTAL', 'VARSAYILAN')[0]), plakalar(g[0]))
 
 // Boş liste: grup yok.
 assert.deepEqual(abonmanGruplari([], 'AKTIF', 'VARSAYILAN'), [])
-assert.deepEqual(abonmanGruplari([], 'DOLDU', 'ARTAN'), [])
+assert.deepEqual(abonmanGruplari([], 'IPTAL', 'ARTAN'), [])
 
 // Girdi listesi bozulmaz.
 assert.equal(L[0].plaka, '34B2')
@@ -91,14 +90,13 @@ assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-11-27' }), BUGUN), 'Bugün b
 assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-11-28' }), BUGUN), '1 gün kaldı')
 assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-12-01' }), BUGUN), '4 gün kaldı')
 assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-12-02' }), BUGUN), null)
-assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-11-28', durum: 'DOLDU' }), BUGUN), null)
-// Gece işi henüz çalışmadıysa: süresi geçmiş ama hâlâ AKTIF.
+assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-11-28', durum: 'IPTAL' }), BUGUN), null)
+// 139: süresi dolan AKTIF kalır ve ödenene kadar uyarır.
 assert.equal(kalanRozeti(a({ plaka: 'X', bit: '2026-11-26' }), BUGUN), 'Süresi doldu')
 
 // 115 (sahip 03.12): Personel'in eklediği abonman Yönetici onayı bekler ve
 // Aktif sekmesinde "Onay bekliyor" ile görünür.
 assert.deepEqual(sekmeDurumlari('AKTIF'), ['AKTIF', 'BEKLIYOR'])
-assert.deepEqual(sekmeDurumlari('DOLDU'), ['DOLDU'])
 assert.deepEqual(sekmeDurumlari('IPTAL'), ['IPTAL'])
 assert.equal(onayRozeti(a({ plaka: 'X', bit: '2026-12-27', durum: 'BEKLIYOR' })), 'Onay bekliyor')
 assert.equal(onayRozeti(a({ plaka: 'X', bit: '2026-12-27' })), null)

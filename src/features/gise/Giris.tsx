@@ -32,7 +32,8 @@ import {
 import { useMisafirBul } from '../misafir/api'
 import { girisSaatiSonucu, istanbulYerel } from './degistir'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../lib/plaka'
-import { formatTam, formatTarih } from '../../lib/dates'
+import { formatTam, formatTarih, istanbulGun } from '../../lib/dates'
+import { DOLDU_ETIKET, dolduMu } from '../abonman/doldu'
 import { formatTL } from '../../lib/money'
 import { telGonderilebilir } from '../../lib/telefon'
 import { rpcErrorText } from '../../lib/errors'
@@ -133,6 +134,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
     kontrolGecerli && Boolean(ayarlar?.puan_aktif),
   )
   const abonman = guncel ? abonmanCevap : undefined
+  const abonmanDoldu = Boolean(abonman?.bitis_tarihi && dolduMu(abonman.bitis_tarihi, istanbulGun())) // 139
   // 097: a guest plate pays its fixed price (abonman wins when both).
   const { data: misafirCevap } = useMisafirBul(kontrolPlaka, kontrolGecerli)
   const misafir = guncel && !abonman?.gecerli ? (misafirCevap ?? null) : null
@@ -346,10 +348,16 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
         {/* Knowing this BEFORE the ticket opens is the point — the operator
             should not wave a subscriber through wondering if it was free. */}
         {abonman?.gecerli && (
-          <p className="rounded-card bg-success-soft px-4 py-3 text-body text-success">
-            <strong className="font-semibold">Abonman geçerli</strong>
+          <p
+            className={`rounded-card px-4 py-3 text-body ${
+              abonmanDoldu ? 'bg-warn-soft text-warn' : 'bg-success-soft text-success'
+            }`}
+          >
+            <strong className="font-semibold">{abonmanDoldu ? DOLDU_ETIKET : 'Abonman geçerli'}</strong>
             {abonman.musteri_ad ? ` · ${abonman.musteri_ad}` : ''}
-            {abonman.bitis_tarihi ? ` · ${formatTarih(abonman.bitis_tarihi)} tarihine kadar` : ''}
+            {abonmanDoldu
+              ? ` · ${formatTarih(abonman.bitis_tarihi!)}`
+              : abonman.bitis_tarihi ? ` · ${formatTarih(abonman.bitis_tarihi)} tarihine kadar` : ''}
             <span className="mt-0.5 block text-label opacity-80">Bu araç ücretsiz girer.</span>
           </p>
         )}
@@ -559,7 +567,7 @@ export function GirisBolumu({ autoFocus = false }: { autoFocus?: boolean }) {
             </span>
             {(abonman?.gecerli || misafir) && (
               <span className="mt-1 block">
-                {abonman?.gecerli ? 'Abonman — ücretsiz' : ''}
+                {abonman?.gecerli ? `${abonmanDoldu ? DOLDU_ETIKET : 'Abonman'} — ücretsiz` : ''}
                 {abonman?.gecerli && misafir ? ' · ' : ''}
                 {misafir
                   ? misafir.ucret_kurus === 0

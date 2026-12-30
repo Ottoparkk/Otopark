@@ -291,8 +291,14 @@ esit('aşım kararı yok', typeof G.asimKarar, 'undefined')
 // --- Çözülmemiş kayıtlar ---------------------------------------------------------------
 {
   const s = sahte({ 'sec:istisnalar': [], 'rpc:istisna_bilet_ac': { bilet_id: 'b1' } })
-  await I.bekleyenIstisnalar(s)
+  await I.istisnalar(s, 'BEKLEYEN')
   esit('bekleyen sorgusu', s.kayit[0][1], 'select=*&cozuldu_at=is.null&order=created_at.desc&limit=200')
+  // 141 (owner 31.12): Personel read Çözülmüş and Kapatılan too.
+  const t = sahte({ 'sec:istisnalar': [] })
+  await I.istisnalar(t, 'COZULMUS')
+  await I.istisnalar(t, 'KAPATILAN')
+  esit('çözülmüş sorgusu', t.kayit[0][1], 'select=*&cozuldu_at=not.is.null&or=(kapatildi.is.null,kapatildi.eq.false)&order=created_at.desc&limit=200')
+  esit('kapatılan sorgusu', t.kayit[1][1], 'select=*&kapatildi=eq.true&order=created_at.desc&limit=200')
   // 103 (owner 01.12): Kapat needs a reason — an empty one never reaches the server.
   esit('kapat sebepsiz', await hata(I.istisnaKapat(s, 'i1', '  ')), 'Sebep yazın.')
   await I.istisnaKapat(s, 'i2', ' çift kayıt ')

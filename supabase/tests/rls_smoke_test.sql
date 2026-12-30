@@ -6840,15 +6840,15 @@ if (select bitis from public.abonmanlar where id = v_abonman) <> v_ts2::date
 end if;
 
 update public.abonmanlar
-   set baslangic = v_gun - 60, bitis = v_gun - 20, durum = 'DOLDU'
+   set baslangic = v_gun - 60, bitis = v_gun - 20, durum = 'AKTIF'
  where id = v_id;
 perform pg_temp.login(u_personel);
 perform public.abonman_tahsil(v_id, 'NAKIT', 100000, true);
 perform pg_temp.logout();
 if not exists (select 1 from public.abonmanlar
-                where id = v_id and durum = 'AKTIF' and baslangic = v_gun
-                  and bitis = public.abonman_sonraki_yenileme(13, v_gun)) then
-  raise exception 'FAIL 80g: süresi dolan abonman bugünden yeniden başlamadı';
+                where id = v_id and durum = 'AKTIF' and baslangic = v_gun - 60
+                  and bitis = public.abonman_sonraki_yenileme(13, v_gun - 20)) then
+  raise exception 'FAIL 80g: süresi dolan abonman eski bitişinden uzamadı (139)';
 end if;
 
 update public.abonmanlar set durum = 'IPTAL' where id = v_id;
@@ -8589,13 +8589,9 @@ perform pg_temp.logout();
 
 perform pg_temp.login(u_personel);
 select count(*) into v_n from public.istisnalar where islem_id = v_islem;
-select count(*) into v_n2 from public.istisnalar where id in (v_id, v_id2);
 perform pg_temp.logout();
 if v_n <> 1 then
   raise exception 'FAIL 94d: personel bekleyen kaydı görmüyor';
-end if;
-if v_n2 <> 0 then
-  raise exception 'FAIL 94d: personel çözülmüş / kapatılmış % kayıt görüyor', v_n2;
 end if;
 
 perform pg_temp.login(u_yonetici);
@@ -8622,7 +8618,7 @@ if not has_function_privilege('authenticated', 'public.istisna_coz(uuid, text)',
   raise exception 'FAIL 94f: istisna_coz yetkileri değişmiş';
 end if;
 
-raise notice 'PASS 94: Kapat kaydı kapatıldı olarak işaretler, Giriş aç çözülmüş bırakır; personel yalnızca bekleyeni görür, Yönetici hepsini, onaysız hiçbirini; bekleyen ya da kameranın çözdüğü kayıt kapatılmış sayılmaz';
+raise notice 'PASS 94: Kapat kaydı kapatıldı olarak işaretler, Giriş aç çözülmüş bırakır; personel bekleyeni görür, Yönetici hepsini, onaysız hiçbirini; bekleyen ya da kameranın çözdüğü kayıt kapatılmış sayılmaz';
 
 --  95  İçeride listesi bütün açık biletleri getirir (076)
 perform pg_temp.logout();
@@ -17753,7 +17749,8 @@ if (select count(*) from public.notifications
                    where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-12'
                      and profile_id = u_yonetici and baslik = v_txt and govde = v_txt2)
    or exists (select 1 from public.notifications
-               where tur::text = 'GUNLUK_RAPOR' and profile_id in (u_personel, u_personel2))
+               where tur::text = 'GUNLUK_RAPOR' and link = '/vardiya?gun=2025-06-12'
+                 and profile_id in (u_personel, u_personel2))
    or (v_txt2 not like '%Kasa % (sayılan 4.350 ₺)%' and v_txt2 not like '%Kasa tuttu (4.350 ₺)%') then
   raise exception 'FAIL 243e: rapor her Yönetici''ye birer kez, sayımın metniyle gitmedi (% / %)', v_txt, v_txt2;
 end if;
@@ -18075,52 +18072,38 @@ end if;
 
 raise notice 'PASS 250: kameranın açtığı bilet etkin her Personel''e ARAC_GIRISI olarak gider (Yönetici''de KAMERA_HAREKET aynı); kapalı anahtar, elle giriş ve işi yapanın kendisi hariç (135)';
 
---  PASS 251  Süresi dolan abonman: ayar kapalıyken ödeme gününe, açıkken ödediği günden bir ay (136)
+--  PASS 251  Geç ödenen abonman: her ödeme eski bitişten bir ay; 136'nın ayarı artık değiştirmez (139)
 v_gun := (now() at time zone 'Europe/Istanbul')::date;
 v_n := case when extract(day from v_gun) = 1 then 15 else 1 end;
-insert into public.abonmanlar (plaka, musteri_ad, baslangic, bitis, ucret_kurus, yenileme_gunu, durum)
-values ('ZZ251AB', 'Test 251', v_gun - 60, v_gun - 20, 100000, v_n, 'DOLDU') returning id into v_id;
-perform pg_temp.login(u_personel);
 update public.otopark_ayarlari set abonman_tam_ay = true where id = 1;
+insert into public.abonmanlar (plaka, musteri_ad, baslangic, bitis, ucret_kurus, yenileme_gunu)
+values ('ZZ251AB', 'Test 251', v_gun - 100, v_gun - 70, 100000, v_n) returning id into v_id;
+perform pg_temp.login(u_personel);
 perform public.abonman_tahsil(v_id, 'NAKIT', 100000, true);
 perform pg_temp.logout();
-if (select o.abonman_tam_ay from public.otopark_ayarlari o where o.id = 1) then
-  raise exception 'FAIL 251a: Personel tam ay ayarını açtı';
+if not exists (select 1 from public.abonmanlar where id = v_id and durum = 'AKTIF' and baslangic = v_gun - 100
+                and yenileme_gunu = v_n and bitis = public.abonman_sonraki_yenileme(v_n, v_gun - 70) and bitis < v_gun) then
+  raise exception 'FAIL 251a: iki ay geciken abonmanın ilk ödemesi eski bitişten bir ay sürmedi';
 end if;
-if not exists (select 1 from public.abonmanlar where id = v_id and durum = 'AKTIF' and baslangic = v_gun
-                and yenileme_gunu = v_n and bitis = public.abonman_sonraki_yenileme(v_n, v_gun)) then
-  raise exception 'FAIL 251b: ayar kapalıyken dolan abonman ödeme gününe uzamadı';
-end if;
-perform pg_temp.login(u_yonetici);
-update public.otopark_ayarlari set abonman_tam_ay = true where id = 1;
-perform pg_temp.logout();
-update public.abonmanlar set baslangic = v_gun - 60, bitis = v_gun - 20, durum = 'DOLDU', yenileme_gunu = v_n where id = v_id;
 perform pg_temp.login(u_personel);
 perform public.abonman_tahsil(v_id, 'NAKIT', 100000, false);
-perform pg_temp.logout();
-if not exists (select 1 from public.abonmanlar where id = v_id and durum = 'DOLDU' and bitis = v_gun - 20 and yenileme_gunu = v_n) then
-  raise exception 'FAIL 251c: uzatmasız tahsilat dönemi ya da ödeme gününü değiştirdi';
-end if;
-perform pg_temp.login(u_personel);
 perform public.abonman_tahsil(v_id, 'NAKIT', 100000, true);
 perform pg_temp.logout();
-if not exists (select 1 from public.abonmanlar where id = v_id and durum = 'AKTIF' and baslangic = v_gun
-                and yenileme_gunu = extract(day from v_gun)
-                and bitis = public.abonman_sonraki_yenileme(extract(day from v_gun)::integer, v_gun)
-                and bitis - v_gun between 28 and 31) then
-  raise exception 'FAIL 251d: ayar açıkken dolan abonman ödediği günden bir ay sürmedi ya da ödeme günü taşınmadı';
+if not exists (select 1 from public.abonmanlar where id = v_id and yenileme_gunu = v_n and bitis =
+                public.abonman_sonraki_yenileme(v_n, public.abonman_sonraki_yenileme(v_n, v_gun - 70))) then
+  raise exception 'FAIL 251b: ikinci ödeme bir ay daha eklemedi ya da uzatmasız tahsilat dönemi değiştirdi';
 end if;
-update public.abonmanlar set baslangic = v_gun - 20, bitis = v_gun + 3, durum = 'AKTIF', yenileme_gunu = v_n where id = v_id;
+update public.abonmanlar set baslangic = v_gun - 20, bitis = v_gun + 3 where id = v_id;
 perform pg_temp.login(u_personel);
 perform public.abonman_tahsil(v_id, 'NAKIT', 100000, true);
 perform pg_temp.logout();
 if not exists (select 1 from public.abonmanlar where id = v_id and baslangic = v_gun - 20 and yenileme_gunu = v_n
                 and bitis = public.abonman_sonraki_yenileme(v_n, v_gun + 3)) then
-  raise exception 'FAIL 251e: ayar süren abonmanın uzatmasını değiştirdi';
+  raise exception 'FAIL 251c: süren abonmanın uzatması değişti';
 end if;
 update public.otopark_ayarlari set abonman_tam_ay = false where id = 1;
 
-raise notice 'PASS 251: süresi dolan abonman abonman_tam_ay kapalıyken bir sonraki ödeme gününe, açıkken ödediği günden bir ay sürer ve ödeme günü o güne taşınır; süren abonman ve uzatmasız tahsilat değişmez; ayarı yalnızca Yönetici değiştirir (136)';
+raise notice 'PASS 251: geç ödenen abonmanda her ödeme eski bitişten bir ay ekler, iki ay geciken iki ödemede kapanır; ödeme günü, uzatmasız tahsilat ve süren abonman aynı; abonman_tam_ay etkisiz (139)';
 
 --  252  Emin giriş, içeride benzer plaka varken de bilet açar; çıkış sık karışan tek benzeri kapatır (137)
 perform pg_temp.logout();
@@ -18473,6 +18456,130 @@ if v_json ->> 'karar' is distinct from 'KUME' or (select durum from public.bilet
   raise exception 'FAIL 258b: yığın içindeki okuma bileti kapattı (%)', v_json;
 end if;
 raise notice 'PASS 258: 3 dakika çevresinde üç başka plakasız kart varsa (ışık geçişi, insan kalabalığı) okunan plaka işlenmez, karta öneri kalır (138)';
+
+--  PASS 259  Süresi dolan abonman abonman kalır: gece işi, gişe, kamera, ücret, tek plaka (139)
+v_gun := (now() at time zone 'Europe/Istanbul')::date;
+insert into public.abonmanlar (plaka, baslangic, bitis, ucret_kurus, durum)
+values ('34ZTA259', v_gun - 40, v_gun - 1, 100000, 'DOLDU') returning id into v_abonman;
+insert into public.abonmanlar (plaka, baslangic, bitis, ucret_kurus)
+values ('34ZKC259', v_gun - 90, v_gun - 45, 100000) returning id into v_id;
+insert into public.abonmanlar (plaka, baslangic, bitis, ucret_kurus, durum)
+values ('34ZLB259', v_gun - 40, v_gun - 1, 100000, 'BEKLIYOR'), ('34ZLI259', v_gun - 40, v_gun - 1, 100000, 'IPTAL'),
+       ('34ZLY259', v_gun + 1, v_gun + 30, 100000, 'AKTIF');
+perform public.run_gunluk_bakim();
+if (select count(*) from public.abonmanlar where id in (v_abonman, v_id) and durum = 'AKTIF') <> 2
+   or exists (select 1 from public.abonmanlar where durum = 'DOLDU')
+   or pg_get_functiondef('public.run_gunluk_bakim()'::regprocedure) like '%DOLDU%' then
+  raise exception 'FAIL 259a: süresi dolan abonman Aktif kalmadı';
+end if;
+perform pg_temp.login(u_personel);
+select a.gecerli, a.bitis_tarihi::timestamptz into v_bool, v_ts from public.abonman_gecerli_mi('34ZTA259') a;
+v_bilet := public.bilet_ac('34ZTA259', gen_random_uuid());
+v_ucret := public.bilet_ucret_onizle(v_bilet);
+perform public.bilet_yikama(v_bilet, true);
+v_ucret2 := public.bilet_ucret_onizle(v_bilet);
+perform pg_temp.logout();
+if v_bool is not true or v_ts::date <> v_gun - 1
+   or (select abonman_id from public.biletler where id = v_bilet) is distinct from v_abonman
+   or v_ucret <> 0 or v_ucret2 is distinct from (select yikama_kurus from public.biletler where id = v_bilet) or v_ucret2 = 0 then
+  raise exception 'FAIL 259b: dolan abonman gişede ücretsiz girmedi ya da yıkaması alınmadı (% / % / %)', v_bool, v_ucret, v_ucret2;
+end if;
+perform pg_temp.kamera();
+perform public.kamera_tek_kapi('34ZKC259', gen_random_uuid(), now(), null, null, 'GIRDI');
+perform pg_temp.logout();
+if not exists (select 1 from public.biletler where plaka = '34ZKC259' and durum = 'ACIK' and abonman_id = v_id) then
+  raise exception 'FAIL 259c: kameradan giren dolmuş abonmana abonman bileti açılmadı';
+end if;
+foreach v_txt in array array['34ZLB259', '34ZLI259', '34ZLY259'] loop
+  perform pg_temp.login(u_personel);
+  select a.gecerli into v_bool from public.abonman_gecerli_mi(v_txt) a;
+  v_bilet2 := public.bilet_ac(v_txt, gen_random_uuid());
+  perform pg_temp.logout();
+  if v_bool or (select abonman_id from public.biletler where id = v_bilet2) is not null then
+    raise exception 'FAIL 259d: onay bekleyen, iptal ya da başlamamış abonman ücretsiz girdi (%)', v_txt;
+  end if;
+end loop;
+perform pg_temp.login(u_yonetici);
+perform public.abonman_plaka_degistir(v_abonman, '34ZLI259');
+if (select abonman_id from public.biletler where id = v_bilet) is not null
+   or not exists (select 1 from public.biletler where plaka = '34ZLI259' and durum = 'ACIK' and abonman_id = v_abonman) then
+  raise exception 'FAIL 259e: dolmuş abonmanın yeni plakasındaki araç abonmana geçmedi';
+end if;
+begin
+  perform public.abonman_ekle('34ZLI259', 'İkinci', null, 100000, 5, null, null, 100000, 'NAKIT');
+  raise exception 'FAIL 259e: süresi dolmuş abonmanı olan plakaya ikinci abonman eklendi';
+exception when others then
+  if sqlerrm not like '%başka bir abonmanı var%' then raise; end if;
+end;
+update public.abonmanlar set durum = 'IPTAL' where id = v_abonman;
+v_id2 := public.abonman_ekle('34ZLI259', 'İkinci', null, 100000, 5, null, null, 100000, 'NAKIT');
+perform pg_temp.logout();
+if v_id2 is null then raise exception 'FAIL 259f: iptalden sonra yeni abonman eklenemedi'; end if;
+raise notice 'PASS 259: süresi dolan abonman Aktif kalır; gişeden ve kameradan ücretsiz girer, yıkaması alınır; bekleyen, iptal ve başlamamış olan yararlanmaz; plaka başına tek abonman, iptalden sonra yenisi eklenir (139)';
+
+--  PASS 260  İçeride listesi rozetin adını söyletir: anlaşmalı, peşin, yalnız yıkama, elle ücret (140)
+perform pg_temp.login(u_personel);
+v_bilet := public.bilet_ac('34ZRA260', gen_random_uuid());
+perform public.bilet_yikama(v_bilet, true);
+select a.anlasma_kurus, a.giris_modu, a.otopark_kapali_at, a.ucret_elle_kurus, a.ucret_elle_sebep
+  into v_rec from public.acik_bilet_ara('34ZRA260') a where a.id = v_bilet;
+if num_nonnulls(v_rec.anlasma_kurus, v_rec.giris_modu, v_rec.otopark_kapali_at, v_rec.ucret_elle_kurus, v_rec.ucret_elle_sebep) <> 0 then
+  raise exception 'FAIL 260a: değişmemiş bilet listede değişmiş görünüyor (%)', v_rec;
+end if;
+perform public.bilet_otopark(v_bilet, false);
+v_bilet2 := public.bilet_ac('34ZRB260', gen_random_uuid());
+perform public.bilet_anlasma(v_bilet2, 60000, 24);
+v_id := public.bilet_ac('34ZRC260', gen_random_uuid());
+perform public.bilet_ucret_iste(v_id, 5000, 'İtiraz');
+v_id2 := public.bilet_ac('34ZRD260', gen_random_uuid());
+perform public.giris_fisi_bas(v_id2, 'PESIN', 240, null, null, false, false, true, 'NAKIT');
+if (select count(*) from public.acik_bilet_ara(null) a where a.id in (v_bilet, v_bilet2, v_id, v_id2)
+     and case a.id
+         when v_bilet  then a.otopark_kapali_at is not null and a.anlasma_kurus is null and a.ucret_elle_kurus is null
+         when v_bilet2 then a.anlasma_kurus = 60000 and a.giris_modu is distinct from 'PESIN' and a.otopark_kapali_at is null
+         when v_id     then a.ucret_elle_kurus = 5000 and a.ucret_elle_sebep = 'İtiraz' and a.anlasma_kurus is null
+         else               a.anlasma_kurus is not null and a.giris_modu = 'PESIN' and a.ucret_elle_kurus is null end) <> 4 then
+  raise exception 'FAIL 260b: İçeride listesi neyin değiştiğini doğru söylemiyor';
+end if;
+perform pg_temp.logout();
+if has_function_privilege('anon', 'public.acik_bilet_ara(text)', 'execute')
+   or has_function_privilege('service_role', 'public.acik_bilet_ara(text)', 'execute') then
+  raise exception 'FAIL 260c: acik_bilet_ara authenticated dışına açık';
+end if;
+raise notice 'PASS 260: İçeride listesi anlaşmalı, peşin, yalnız yıkama ve elle ücreti ayrı ayrı bildirir; değişmemiş bilette hepsi boştur (140)';
+
+--  261  Personel çözülmüş ve kapatılan kayıtları da görür (141)
+perform pg_temp.logout();
+v_islem := gen_random_uuid();
+perform pg_temp.kamera();
+select public.kamera_okunamadi('GIRIS', v_islem, now() - interval '5 minutes', null, null, null) into v_id;
+select public.kamera_okunamadi('GIRIS', gen_random_uuid(), now() - interval '6 minutes', null, null, null) into v_id2;
+perform pg_temp.logout();
+perform pg_temp.login(u_yonetici);
+perform public.istisna_coz(v_id, 'Test 261');
+perform pg_temp.logout();
+update public.istisnalar set cozuldu_at = now(), cozum_notu = 'Kamera yeniden denedi' where id = v_id2;
+perform pg_temp.login(u_personel);
+select count(*) into v_n from public.istisnalar
+ where (id = v_id and kapatildi is true and cozuldu_by = u_yonetici and cozum_notu = 'Test 261')
+    or (id = v_id2 and cozuldu_at is not null and kapatildi is not true);
+begin
+  update public.istisnalar set cozum_notu = 'x' where id = v_id;
+  raise exception 'FAIL 261b: personel kapatılan kaydı değiştirebiliyor';
+exception when insufficient_privilege then null; end;
+begin
+  delete from public.istisnalar where id = v_id;
+  raise exception 'FAIL 261b: personel kapatılan kaydı silebiliyor';
+exception when insufficient_privilege then null; end;
+perform pg_temp.logout();
+if v_n <> 2 then
+  raise exception 'FAIL 261a: personel çözülmüş / kapatılan kaydı görmüyor (% / 2)', v_n;
+end if;
+perform pg_temp.login(u_pending);
+select count(*) into v_n from public.istisnalar where id in (v_id, v_id2);
+perform pg_temp.logout();
+if v_n <> 0 then raise exception 'FAIL 261c: onaysız kullanıcı kapatılan kaydı görüyor'; end if;
+raise notice 'PASS 261: personel çözülmüş ve kapatılan kayıtları kimin, neden kapattığıyla okur ama değiştiremez, silemez; onaysız hiçbirini görmez (141)';
 
 raise notice '';
 raise notice 'ALL TESTS PASSED (rolled back)';

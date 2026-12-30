@@ -242,22 +242,28 @@ export function zatenKapandi(mesaj: string): boolean {
 }
 
 /**
- * The Değişim box under the price on Tahsilat and Bilet detay (owner 05.12,
+ * The changes box under the price on Tahsilat and Bilet detay (owner 05.12,
  * 119), for the Yönetici: what waits for approval (Bilet iptali, Misafir /
  * Sabit fiyat — the two Onaylar kinds) and what was changed on the ticket
  * (Otopark ücreti, Anlaşmalı fiyat, a hand-set fee, a fee changed at exit).
  * A cancelled ticket shows none. A Misafir price from the Misafirler list is
  * not a change: it is set at entry, nobody changed it (my call).
+ * `rozet` is the badge (owner 31.12, 140): each kind says its own name,
+ * instead of one "Değişim" for all.
  */
 export interface DegisimSatiri {
   tur: 'BEKLIYOR' | 'DEGISIM'
   baslik: string
   kurus: number | null
   sebep: string | null
+  rozet: string | null
 }
 
 type DegisimBileti = {
   durum: string
+  ucret_kurus?: number | null
+  ucretsiz_sebep?: string | null
+  giris_modu?: string | null
   ucret_degistirildi?: boolean | null
   ucret_sebep?: string | null
   iptal_talebi_at?: string | null
@@ -274,13 +280,15 @@ type DegisimBileti = {
 
 /** The fee "Tahsilat al" set (122) — not a change: its own line shows it. */
 const TAHSILAT_ALINDI = 'Tahsilat alındı'
+/** How `bilet_ucretsiz_cikis` (066) starts its fee reason. */
+const UCRETSIZ_ONEK = 'Ücretsiz çıkış — '
 
 export function degisimler(b: DegisimBileti): DegisimSatiri[] {
   if (b.durum === 'IPTAL') return []
   const onTahsilUcreti = !!b.on_tahsil
   const s: DegisimSatiri[] = []
   if (b.iptal_talebi_at) {
-    s.push({ tur: 'BEKLIYOR', baslik: 'Bilet iptali', kurus: null, sebep: b.iptal_talebi_sebep ?? null })
+    s.push({ tur: 'BEKLIYOR', baslik: 'Bilet iptali', kurus: null, sebep: b.iptal_talebi_sebep ?? null, rozet: null })
   }
   if (b.misafir_talebi_at) {
     const k = b.misafir_talebi_kurus ?? 0
@@ -289,27 +297,47 @@ export function degisimler(b: DegisimBileti): DegisimSatiri[] {
       baslik: k > 0 ? 'Sabit fiyat' : 'Misafir',
       kurus: k > 0 ? k : null,
       sebep: b.misafir_talebi_sebep ?? null,
+      rozet: null,
     })
   }
   if (b.otopark_kapali_at) {
-    s.push({ tur: 'DEGISIM', baslik: 'Otopark ücreti kaldırıldı', kurus: null, sebep: null })
+    s.push({ tur: 'DEGISIM', baslik: 'Otopark ücreti kaldırıldı', kurus: null, sebep: null, rozet: 'Sadece yıkama' })
   }
   if (b.anlasma_kurus != null) {
-    s.push({ tur: 'DEGISIM', baslik: 'Anlaşmalı fiyat', kurus: b.anlasma_kurus, sebep: null })
+    // 094: a Peşin fiş is stored as a deal priced from the tariff.
+    const pesin = b.giris_modu === 'PESIN'
+    s.push({
+      tur: 'DEGISIM',
+      baslik: pesin ? 'Peşin ödeme' : 'Anlaşmalı fiyat',
+      kurus: b.anlasma_kurus,
+      sebep: null,
+      rozet: pesin ? 'Peşin' : 'Anlaşmalı',
+    })
   }
-  if (b.ucret_elle_kurus != null) {
+  // 066: let out free although there was a fee. A fee written afterwards
+  // (Çıkışı düzelt) makes it a changed fee again.
+  if (b.ucretsiz_sebep && b.ucret_degistirildi && !b.ucret_kurus) {
+    const sebep = b.ucret_sebep ?? null
+    s.push({
+      tur: 'DEGISIM',
+      baslik: 'Ücretsiz çıkış',
+      kurus: null,
+      sebep: sebep?.startsWith(UCRETSIZ_ONEK) ? sebep.slice(UCRETSIZ_ONEK.length) : sebep,
+      rozet: 'Ücretsiz çıkış',
+    })
+  } else if (b.ucret_elle_kurus != null) {
     if (!(onTahsilUcreti && b.ucret_elle_sebep === TAHSILAT_ALINDI)) {
-      s.push({ tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: b.ucret_elle_kurus, sebep: b.ucret_elle_sebep ?? null })
+      s.push({ tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: b.ucret_elle_kurus, sebep: b.ucret_elle_sebep ?? null, rozet: 'Ücret değişti' })
     }
   } else if (b.ucret_degistirildi && !(onTahsilUcreti && b.ucret_sebep === TAHSILAT_ALINDI)) {
-    s.push({ tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: null, sebep: b.ucret_sebep ?? null })
+    s.push({ tur: 'DEGISIM', baslik: 'Ücret değiştirildi', kurus: null, sebep: b.ucret_sebep ?? null, rozet: 'Ücret değişti' })
   }
   return s
 }
 
-/** The Değişim chip on Gişe cards: something on the ticket was changed. */
-export function degisimVar(b: DegisimBileti): boolean {
-  return degisimler(b).some((x) => x.tur === 'DEGISIM')
+/** The change badges on Gişe cards and the box, one per kind of change. */
+export function rozetler(b: DegisimBileti): string[] {
+  return degisimler(b).flatMap((x) => x.rozet ?? [])
 }
 
 /**

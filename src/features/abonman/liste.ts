@@ -1,5 +1,5 @@
 // Abonmanlar list (owner, 27.11): grouped by payment day by default, or sorted
-// by price; Doldu / İptal by end date, just ended first. Plus the search, the
+// by price; İptal by end date, just ended first. Plus the search, the
 // short "1.12.26" date, the header totals and the "N gün kaldı" chip.
 //
 // Pure and type-only (tests/abonmanListe.check.mjs runs it in Node), so the
@@ -116,8 +116,8 @@ function gunFarki(bugun: string, gun: string): number {
 
 /**
  * The card's warning: only an AKTIF abonman within 4 days of its end — the
- * same window as the "Abonman bitiyor" notice (083). A past end date can still
- * read AKTIF until the nightly job runs.
+ * same window as the "Abonman bitiyor" notice (083). 139: a lapsed one stays
+ * AKTIF and says "Süresi doldu" until it pays or is cancelled.
  */
 export function kalanRozeti(a: Pick<Abonman, 'durum' | 'bitis'>, bugun: string): string | null {
   if (a.durum !== 'AKTIF') return null

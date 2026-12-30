@@ -19,6 +19,8 @@ import {
   pesinEtiketi,
   sureBitisi,
 } from '../../../src/lib/bilet'
+import { abonmanCikisMetni, biletDoldu, dolanHaritasi, DOLDU_ETIKET } from '../../../src/features/abonman/doldu'
+import { kisaTarih } from '../../../src/features/abonman/liste'
 import { onTahsilSecenekleri } from '../../../src/features/fis/fisSecenek'
 import { Y as FIS_Y } from './Fis'
 import { UCRETSIZ_SEBEPLER, sonradanUcretsizMi, ucretsizEtiket, ucretsizHatasi } from '../../../src/lib/ucretsiz'
@@ -84,8 +86,9 @@ import * as G from '../giseIslem'
 import * as I from '../istisnaIslem'
 import { Yapan } from './Gise'
 import { yapanGoster } from '../../../src/lib/olusturan'
+import { sonBasim } from '../../../src/features/fis/sonBasim'
 import { MusteriAlanlari } from './Giris'
-import { SimgeAraba, SimgeCikis, SimgeEtiket, SimgeKasa } from '../simgeler'
+import { SimgeAraba, SimgeCikis, SimgeEtiket, SimgeFis, SimgeKamyon, SimgeKasa, SimgeOk, SimgeTakvim, SimgeUyari, SimgeYikama } from '../simgeler'
 import type { EkranOzellik } from '../main'
 import { biletVerisi } from '../biletVeri'
 
@@ -144,6 +147,8 @@ export function Bilet({
   )
   // 127: the "Yönetici onayına gider" lines only while Tahsilat onayı is on.
   const onayAcik = useYukle(() => G.onayAcik(s), [], 600000, 'onayAcik').veri === true
+  const bugun = istanbulGun()
+  const dolan = useYukle(() => G.dolanAbonmanlar(s, bugun, dolanHaritasi), [bugun], 60000, 'gise:dolan').veri // 139
   const [acik, setAcik] = useState<Acik>(null)
   const [mesgul, calistir] = useTekSefer()
   const [hata, setHata] = useState<string | null>(null)
@@ -247,6 +252,7 @@ export function Bilet({
     )
   }
   const { bilet: b, ucret, yikamaTarife, buyukYikamaTarife, ticariTarife, vardiyam, fisler, adlar, kartSatir } = y.veri
+  const doldu = biletDoldu(b, dolan, istanbulGun)
   const kartUyari = kartSatir
     ? kartCikisUyarisi(kartSatir, {
         saat: formatSaat,
@@ -476,7 +482,7 @@ export function Bilet({
         ) : (
           <p>
             {b.abonman_id
-              ? 'Abonman — ücretsiz çıkış.'
+              ? `${abonmanCikisMetni(doldu !== null, false)}.`
               : b.misafir_kurus === 0
                 ? 'Misafir — ücretsiz çıkış.'
                 : pesin
@@ -860,6 +866,15 @@ export function Bilet({
     return (
       <Kart>
         <p class="kart-baslik">BİLET</p>
+        {doldu && (
+          <button type="button" class="doldu-satir" onClick={() => git({ ekran: 'abonmanDetay', id: b.abonman_id || '' })}>
+            <SimgeUyari boyut={18} />
+            <span class="esnek">
+              {DOLDU_ETIKET} · {kisaTarih(doldu)}
+            </span>
+            <SimgeOk d="m9 5 7 7-7 7" boyut={16} />
+          </button>
+        )}
         <Satir k="Giriş" v={formatTam(b.giris_at)} />
         {b.cikis_at && <Satir k="Çıkış" v={formatTam(b.cikis_at)} />}
         {b.ucret_kurus > 0 && <Satir k="Ücret" v={formatTL(b.ucret_kurus)} />}
@@ -874,7 +889,7 @@ export function Bilet({
         {b.gecikmeli_kayit && b.kaynak_zaman && (
           <Satir k="Kameradan gelme" v={`${formatGoreceli(b.kaynak_zaman)} olayı, sonradan işlendi`} />
         )}
-        {b.abonman_id && <Satir k="Abonman" v="Ücretsiz giriş" />}
+        {b.abonman_id && !doldu && <Satir k="Abonman" v="Ücretsiz giriş" />}
         {/* 097: the guest's fixed price, locked at entry (02.12: Misafir or
             Sabit ücretli, by that price). */}
         {b.misafir_kurus != null && (
@@ -923,16 +938,12 @@ export function Bilet({
       </Kart>
     )
   }
-  function fisDugmesi(tur: 'GIRIS' | 'CIKIS') {
-    const satir = G.fisSatiri(fisler, tur, formatSaat)
+  function cikisFisiDugmesi() {
+    const son = sonBasim(fisler, 'CIKIS', formatSaat)
     return (
       <>
-        <Dugme
-          metin={tur === 'GIRIS' ? 'Giriş fişi yazdır' : 'Çıkış fişi yazdır'}
-          ikincil
-          onBas={() => git({ ekran: tur === 'GIRIS' ? 'fis' : 'cfis', biletId: b.id })}
-        />
-        {satir && <p class="fis-satiri">{satir}</p>}
+        <Dugme metin="Çıkış fişi yazdır" ikincil onBas={() => git({ ekran: 'cfis', biletId: b.id })} />
+        {son && <p class="fis-satiri">Çıkış fişi: {son}</p>}
       </>
     )
   }
@@ -1007,7 +1018,7 @@ export function Bilet({
           </Kart>
         )}
         {acik === null && !(borclu && islem) && <Hata metin={hata} />}
-        {acik === null && b.durum === 'KAPALI' && !borclu && fisDugmesi('CIKIS')}
+        {acik === null && b.durum === 'KAPALI' && !borclu && cikisFisiDugmesi()}
         {biletKarti()}
         {/* Owner 29.11: at the bottom, under the card — beside the fiş button it was easy to tap by mistake. */}
         {/* 095: "Çıkışı düzelt" above it — the main app's order. */}
@@ -1043,6 +1054,9 @@ export function Bilet({
   const anlasmaSaati = anlasmaSaat(Number(anlasmaSayi) || 0, anlasmaBirim)
   const otopark = ucret === null ? null : otoparkKurus(ucret, b.yikama_kurus, ticariUygulanan(b))
   const panelAcik = acik !== null && acik !== 'tahsil' && acik !== 'onTahsil'
+  // 122: Tahsilat al prints no fiş, and a Giriş fişi would reprice it.
+  const girisFisi = !panelAcik && !kart && !b.on_tahsil
+  const girisSon = sonBasim(fisler, 'GIRIS', formatSaat)
   const iptalBekliyor = Boolean(b.iptal_talebi_at)
   const kartGecersiz = kart !== null && !kartSatir
   const elle = elleUcret(b)
@@ -1072,19 +1086,24 @@ export function Bilet({
           class={d.doldu ? 'anlasma-blok doldu' : 'anlasma-blok'}
           onClick={anlasmaAc}
         >
-          <span class="anlasma-baslik">
-            <b>
-              {b.giris_modu === 'PESIN' ? 'Peşin süre' : 'Anlaşma'} {formatTL(b.anlasma_kurus)}
-            </b>
-            {anlasmaSuresi ? ` · ${anlasmaSureEtiketi(anlasmaSuresi)}` : ''}
+          <span class={d.doldu ? 'tile tile-kucuk ton-uyari' : 'tile tile-kucuk ton-marka'}>
+            <SimgeTakvim boyut={20} />
           </span>
-          <span class="cubuk">
-            <span class="cubuk-dolu" style={{ width: `${d.yuzde}%` }} />
-          </span>
-          <span class="anlasma-kalan">
-            {d.doldu
-              ? `Süre doldu · ${kalanMetni(d, formatSure)}`
-              : `${kalanMetni(d, formatSure)} · ${bitisMetni(b.anlasma_bitis)}’e kadar`}
+          <span class="anlasma-govde">
+            <span class="anlasma-baslik">
+              <b>
+                {b.giris_modu === 'PESIN' ? 'Peşin süre' : 'Anlaşma'} {formatTL(b.anlasma_kurus)}
+              </b>
+              {anlasmaSuresi ? ` · ${anlasmaSureEtiketi(anlasmaSuresi)}` : ''}
+            </span>
+            <span class="cubuk">
+              <span class="cubuk-dolu" style={{ width: `${d.yuzde}%` }} />
+            </span>
+            <span class="anlasma-kalan">
+              {d.doldu
+                ? `Süre doldu · ${kalanMetni(d, formatSure)}`
+                : `${kalanMetni(d, formatSure)} · ${bitisMetni(b.anlasma_bitis)}’e kadar`}
+            </span>
           </span>
         </button>
         {anlasmaKaldirilabilir(b) && <Dugme metin="Anlaşmayı kaldır" ikincil onBas={() => ac('anlasmaKaldir')} />}
@@ -1147,12 +1166,12 @@ export function Bilet({
           <p>İptal istendi{b.iptal_talebi_sebep ? `: ${b.iptal_talebi_sebep}` : ''}.</p>
         </Kart>
       )}
-      <div class="ucret-panel">
+      <div class={girisFisi ? 'ucret-panel fisli' : 'ucret-panel'}>
         <p class="tutar">{formatTL(net)}</p>
         <p class="alt">
           {sureMetni(b.giris_at, kartSatir ? kartSatir.cikis_at : null)} · {formatGoreceli(b.giris_at)}
         </p>
-        {b.abonman_id && <p class="not">{b.yikama_kurus ? 'Abonman — otopark ücretsiz, oto yıkama alınır' : 'Abonman — ücretsiz çıkış'}</p>}
+        {b.abonman_id && <p class={doldu ? 'not not-uyari' : 'not'}>{abonmanCikisMetni(doldu !== null, !!b.yikama_kurus)}</p>}
         {misafir && (
           <p class={`not not-${b.misafir_kurus === 0 ? 'sari' : 'tehlike'}`}>
             {b.misafir_kurus === 0
@@ -1176,6 +1195,14 @@ export function Bilet({
           </p>
         )}
       </div>
+      {/* Owner 31.12: the entry fiş is the tear-off end of the price card. */}
+      {girisFisi && (
+        <button type="button" class="fis-koparma" onClick={() => git({ ekran: 'fis', biletId: b.id })}>
+          <SimgeFis boyut={22} />
+          <span class="ad">Giriş fişi yazdır</span>
+          {girisSon && <span class="son">{girisSon}</span>}
+        </button>
+      )}
       {/* 112: an elle fee is the whole fee, with Kaldır — as on the main
           app's Tahsilat. */}
       {elle && !panelAcik && (
@@ -1223,9 +1250,6 @@ export function Bilet({
         </Kart>
       )}
       {acik === 'misafir' && misafirPaneli()}
-      {/* Owner 29.11: the entry fiş right under the amount. */}
-      {/* 122: Tahsilat al prints no fiş, and a Giriş fişi would reprice it. */}
-      {!panelAcik && !kart && !b.on_tahsil && fisDugmesi('GIRIS')}
 
       {acik === 'tahsil' && tahsilSayfasi(false)}
       {acik === 'sadece' && sadeceSayfasi()}
@@ -1295,7 +1319,10 @@ export function Bilet({
               anlasmaBlogu()
             ) : (
               <button type="button" class="anahtar" onClick={anlasmaAc}>
-                <span>Anlaşmalı fiyat</span>
+                <span class="tile tile-kucuk ton-marka">
+                  <SimgeTakvim boyut={20} />
+                </span>
+                <span class="ad">Anlaşmalı fiyat</span>
                 <strong>Ekle</strong>
               </button>
             ))}
@@ -1306,6 +1333,7 @@ export function Bilet({
             <>
               <HizmetAnahtari
                 ad="Otopark"
+                simge={<SimgeAraba boyut={22} />}
                 acik={otoparkD === 'ACIK' || otoparkD === 'KILITLI'}
                 deger={
                   otoparkKapali
@@ -1344,6 +1372,7 @@ export function Bilet({
           {/* 02.12 (owner): on/off switches like the main app's, not text rows. */}
           <HizmetAnahtari
             ad="Oto yıkama"
+            simge={<SimgeYikama boyut={22} />}
             acik={normalYikama}
             deger={normalYikama ? `+${formatTL(b.yikama_kurus as number)}` : yikamaTarife ? `+${formatTL(yikamaTarife)}` : null}
             devreDisi={mesgul}
@@ -1357,6 +1386,7 @@ export function Bilet({
           {(buyukYikama || buyukYikamaTarife !== null) && (
             <HizmetAnahtari
               ad="Büyük oto yıkama"
+              simge={<SimgeYikama boyut={22} />}
               acik={buyukYikama}
               deger={buyukYikama ? `+${formatTL(b.yikama_kurus as number)}` : buyukYikamaTarife ? `+${formatTL(buyukYikamaTarife)}` : null}
               devreDisi={mesgul}
@@ -1369,6 +1399,7 @@ export function Bilet({
           {ticariVar && (
             <HizmetAnahtari
               ad="Büyük araç"
+              simge={<SimgeKamyon boyut={22} />}
               acik={Boolean(b.ticari_kurus)}
               deger={b.ticari_kurus ? `+${formatTL(b.ticari_kurus)}` : ticariTarife ? `+${formatTL(ticariTarife)}` : null}
               devreDisi={mesgul}
@@ -1415,6 +1446,7 @@ export function Bilet({
  */
 function HizmetAnahtari(p: {
   ad: string
+  simge: ComponentChildren
   acik: boolean
   deger: string | null
   rozet?: ComponentChildren
@@ -1431,6 +1463,7 @@ function HizmetAnahtari(p: {
       onClick={p.onBas}
     >
       <span class="dugmecik" aria-hidden="true" />
+      {p.simge}
       <span class="ad">
         <b>{p.ad}</b>
         {/* A space, so the chip can wrap under the label. */}

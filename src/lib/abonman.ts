@@ -43,25 +43,18 @@ export function sonrakiYenileme(gun: number, tarih: string): string | null {
 }
 
 /**
- * The period a payment with "Dönemi uzat" buys (062's `abonman_tahsil`):
- * still running (AKTIF and the end date not yet past) → continues from the
- * end date, the start is kept; otherwise a fresh period from today — days
- * already in the past are never sold. A missing payment day falls back to
- * the end date's day, like the server.
- *
- * `tamAy` (136, `otopark_ayarlari.abonman_tam_ay`): a lapsed abonman gets a
- * whole month from today, and today becomes its payment day.
+ * The period a payment with "Dönemi uzat" buys (139's `abonman_tahsil`,
+ * owner 30.12): always one month from the OLD end date, lapsed or not, so two
+ * months late takes two payments. `bas` is what the screen shows: the start
+ * while it runs, the month being paid once it has lapsed. A missing payment
+ * day falls back to the end date's day, like the server.
  */
 export function yenilemeDonemi(
-  a: Pick<Abonman, 'durum' | 'baslangic' | 'bitis' | 'yenileme_gunu'>,
+  a: Pick<Abonman, 'baslangic' | 'bitis' | 'yenileme_gunu'>,
   bugun: string,
-  tamAy = false,
 ): { bas: string; bit: string | null } {
   const gun = a.yenileme_gunu ?? Number(a.bitis.slice(8, 10))
-  if (a.durum === 'AKTIF' && a.bitis >= bugun) {
-    return { bas: a.baslangic, bit: sonrakiYenileme(gun, a.bitis) }
-  }
-  return { bas: bugun, bit: sonrakiYenileme(tamAy ? Number(bugun.slice(8, 10)) : gun, bugun) }
+  return { bas: a.bitis < bugun ? a.bitis : a.baslangic, bit: sonrakiYenileme(gun, a.bitis) }
 }
 
 // Turkish possessive after a number follows how it is READ: the last

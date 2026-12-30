@@ -70,8 +70,6 @@ export default function OtoparkAyarlari() {
   const [kasa, setKasa] = useState<VardiyaAyarTaslak>({ acilisNakit: '', esik: '' })
   // 135 (owner 27.12): from when Personel may count the till.
   const [sayimBas, setSayimBas] = useState('20:30')
-  // 136 (owner 27.12): a lapsed abonman renews for a month, not to its payment day.
-  const [abonmanTamAy, setAbonmanTamAy] = useState(false)
   const [hata, setHata] = useState<string | null>(null)
   const [kaydedildi, setKaydedildi] = useState(false)
 
@@ -95,7 +93,6 @@ export default function OtoparkAyarlari() {
     setTahsilatOnayi(ayar.onay_acik === true)
     setKasa(vardiyaAyarBaslangic(ayar, PARA))
     setSayimBas((ayar.sayim_baslangic ?? '20:30').slice(0, 5))
-    setAbonmanTamAy(ayar.abonman_tam_ay === true)
   }, [ayar])
 
 
@@ -158,9 +155,8 @@ export default function OtoparkAyarlari() {
     // 127. Sent only once the column exists, so a build that reaches the
     // phone before the migration cannot break Kaydet.
     ...(ayar.onay_acik !== undefined && { onay_acik: tahsilatOnayi }),
-    // 135 and 136, the same way.
+    // 135, the same way.
     ...(ayar.sayim_baslangic !== undefined && { sayim_baslangic: sayimBas }),
-    ...(ayar.abonman_tam_ay !== undefined && { abonman_tam_ay: abonmanTamAy }),
     ...(ayar.kamera_ikinci_okuma !== undefined && { kamera_ikinci_okuma: ikinciOkuma }),
   }
 
@@ -214,7 +210,6 @@ export default function OtoparkAyarlari() {
     fark('Açılış nakdi', formatTL(ayar.vardiya_acilis_nakit_kurus ?? 0), formatTL(k.vardiya_acilis_nakit_kurus))
   }
   fark('Kasa sayımı başlangıcı', (ayar.sayim_baslangic ?? '20:30').slice(0, 5), sayimBas)
-  fark('Süresi dolan abonmana tam ay', acikKapali(ayar.abonman_tam_ay === true), acikKapali(abonmanTamAy))
   fark(
     'Yapay zekâ ile ikinci okuma',
     IKINCI_OKUMA[ayar.kamera_ikinci_okuma ?? 'KAPALI'].ad,
@@ -332,18 +327,6 @@ export default function OtoparkAyarlari() {
             </Select>
           )}
         </Card>
-
-        {ayar.abonman_tam_ay !== undefined && (
-          <Card className="space-y-4">
-            <p className="text-label font-medium tracking-wide text-faint uppercase">Abonman</p>
-            <Toggle
-              checked={abonmanTamAy}
-              onChange={setAbonmanTamAy}
-              label="Süresi dolana tam ay"
-              hint={abonmanTamAy ? 'Ödediği günden bir ay sürer.' : 'Ödeme gününe kadar sürer.'}
-            />
-          </Card>
-        )}
 
         {/* 127 (owner 10.12): Finans › Onay, kept behind a switch. Off: every
             collection and a Personel's new abonman count at once. Only once

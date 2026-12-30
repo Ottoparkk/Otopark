@@ -12,8 +12,8 @@ import { useGiseInvalidate } from '../gise/api'
  * Staff-readable on purpose: two of the four kinds — an exit with no open
  * ticket, and a plate matching several — are everyday typo problems rather
  * than camera problems, and they happen at the gate where they must be fixed.
- * The rows carry no financial data. Since 075 Personel read only the WAITING
- * rows (RLS); the Yönetici reads all three tabs.
+ * The rows carry no financial data. Personel read all three tabs since 141
+ * (owner 31.12; 075 gave them only the waiting ones).
  */
 export function useIstisnalar(sekme: Sekme) {
   return useQuery({
@@ -24,8 +24,7 @@ export function useIstisnalar(sekme: Sekme) {
         .select('*')
         .order('created_at', { ascending: false })
         .limit(200)
-      // 075: the three tabs. Personel can read only waiting rows (RLS); the
-      // screen never asks them for the other two.
+      // 075: the three tabs.
       if (sekme === 'BEKLEYEN') q = q.is('cozuldu_at', null)
       else if (sekme === 'KAPATILAN') q = q.eq('kapatildi', true)
       else q = q.not('cozuldu_at', 'is', null).or('kapatildi.is.null,kapatildi.eq.false')

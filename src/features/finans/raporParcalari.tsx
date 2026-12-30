@@ -1,10 +1,12 @@
 import { useMemo, type ReactNode } from 'react'
 import { IconIleri } from '../../components/ui/icons'
 import { formatTL } from '../../lib/money'
-import { formatSaat } from '../../lib/dates'
+import { formatSaat, istanbulGun } from '../../lib/dates'
 import { formatPlaka } from '../../lib/plaka'
-import { degisimVar, onayDurumu } from '../../lib/bilet'
+import { onayDurumu, rozetler } from '../../lib/bilet'
 import { CikanKart } from '../gise/components'
+import { useDolanAbonmanlar } from '../abonman/api'
+import { biletDoldu } from '../abonman/doldu'
 import { cikanSirala } from '../gise/iceride'
 import { useAdlar } from '../yonetim/api'
 import { islemEtiketi, type Karsilastirma } from './vardiyaEtiket'
@@ -138,7 +140,7 @@ export function KarsilastirmaChip({
  * The "Çıkan araçlar" sheet body (owner 10.12): Gişe's Çıkanlar list — its
  * card (CikanKart) and its order (normal and Sabit ücretli, then Misafir,
  * then Abonman, newest exit first). Both reports are Yönetici-only, so the
- * card shows what a Yönetici sees on Gişe: the approval chip, Değişim, and
+ * card shows what a Yönetici sees on Gişe: the approval chip, the change badges, and
  * every closed-ticket action.
  */
 export function AraclarListesi({
@@ -149,6 +151,7 @@ export function AraclarListesi({
   onAc: (id: string) => void
 }) {
   const adlar = useAdlar()
+  const { data: dolanlar } = useDolanAbonmanlar() // 139
   const sirali = useMemo(() => cikanSirala(biletler), [biletler])
   return (
     <div className="space-y-2">
@@ -158,7 +161,8 @@ export function AraclarListesi({
           bilet={b}
           adlar={adlar}
           onay={onayDurumu(b)}
-          degisim={degisimVar(b)}
+          rozetler={rozetler(b)}
+          doldu={biletDoldu(b, dolanlar, istanbulGun) !== null}
           onClick={() => onAc(b.id)}
         />
       ))}

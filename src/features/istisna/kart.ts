@@ -181,6 +181,28 @@ export function eylemler(i: Istisna): Eylemler {
 /** The three tabs (owner 2026-11-23, 075). */
 export type Sekme = 'BEKLEYEN' | 'COZULMUS' | 'KAPATILAN'
 
+export const SEKMELER: { deger: Sekme; etiket: string }[] = [
+  { deger: 'BEKLEYEN', etiket: 'Bekleyen' },
+  { deger: 'COZULMUS', etiket: 'Çözülmüş' },
+  { deger: 'KAPATILAN', etiket: 'Kapatılan' },
+]
+
+/** What an empty tab says. */
+export const SEKME_BOS: Record<Sekme, { title: string; hint: string }> = {
+  BEKLEYEN: {
+    title: 'Bekleyen kayıt yok',
+    hint: 'Kamera bir araca bilet açamazsa burada görünür.',
+  },
+  COZULMUS: {
+    title: 'Çözülmüş kayıt yok',
+    hint: 'Giriş açılan ya da kameranın çözdüğü kayıtlar burada görünür.',
+  },
+  KAPATILAN: {
+    title: 'Kapatılan kayıt yok',
+    hint: 'Kapat\'a basılan kayıtlar burada görünür.',
+  },
+}
+
 /**
  * Which tab a row belongs to. Waiting = not resolved. Closed = resolved with
  * "Kapat" (`kapatildi`, set only by istisna_coz). Everything else resolved —
@@ -192,7 +214,7 @@ export function sekme(i: Istisna): Sekme {
 }
 
 /**
- * Who did what, for the Yönetici (063 pattern). `ad` is the resolver's name,
+ * Who did what (063 pattern), for everyone since 141 (owner 31.12). `ad` is the resolver's name,
  * already looked up by the caller (adCoz); a resolved row with no resolver was
  * closed by the camera itself. An unknown person is never shown as a wrong
  * name: "Bilinmiyor".

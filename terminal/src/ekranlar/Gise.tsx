@@ -15,6 +15,7 @@ import {
   musteriSuz,
   type MusteriFiltre,
 } from '../../../src/features/gise/musteriTuru'
+import { biletDoldu, dolanHaritasi, DOLDU_ETIKET } from '../../../src/features/abonman/doldu'
 import { fisAdaylari } from '../../../src/features/fis/fisIste'
 import { girisKapaliSeridi } from '../../../src/features/gise/kameraSeridi'
 import { ODEME_DURUM_ETIKET, ODEME_ETIKET, type AcikBilet, type GunlukOzet, type Kaynak } from '../../../src/lib/types'
@@ -28,6 +29,7 @@ import {
   acikIstisnaSayisi,
   adlar as adlarAl,
   cikanlar,
+  dolanAbonmanlar,
   CIKAN_SAYFA,
   girisFisleri,
   icerideAra,
@@ -169,6 +171,7 @@ export function Gise({ s, git }: EkranOzellik) {
   // Çıkanlar: Bugün, or today and the two days before (067). Every page shown
   // so far is fetched again on each poll, so the list never jumps.
   const bugun = istanbulGun()
+  const dolan = useYukle(() => dolanAbonmanlar(s, bugun, dolanHaritasi), [bugun], 60000, 'gise:dolan').veri // 139
   const aralik = cikisAraligi(donem === 'UC_GUN' ? gunEkle(-2, bugun) : bugun, bugun)
   const cikanQ = normalizePlaka(aranan)
   const cikan = useYukle(
@@ -346,7 +349,7 @@ export function Gise({ s, git }: EkranOzellik) {
             </div>
           )}
           {icerde.gorunen.map((b) => (
-            <IcerideSatir key={b.id} s={s} b={b} esik={esikSaat} adlar={ad} fisIste={fisIste.indexOf(b.id) >= 0} git={git} />
+            <IcerideSatir key={b.id} s={s} b={b} esik={esikSaat} adlar={ad} fisIste={fisIste.indexOf(b.id) >= 0} doldu={biletDoldu(b, dolan, istanbulGun) !== null} git={git} />
           ))}
           {icerde.kalan > 0 && (
             <button type="button" class="dugme dugme-ikincil" onClick={() => setIcerdeAdet(icerdeAdet + ICERIDE_SAYFA)}>
@@ -369,7 +372,7 @@ export function Gise({ s, git }: EkranOzellik) {
             </p>
           )}
           {cikanSatir.map((b) => (
-            <CikanSatir key={b.id} s={s} b={b} vardiyam={vardiyam.veri || null} adlar={ad} git={git} />
+            <CikanSatir key={b.id} s={s} b={b} vardiyam={vardiyam.veri || null} adlar={ad} doldu={biletDoldu(b, dolan, istanbulGun) !== null} git={git} />
           ))}
           {cikan.veri && cikan.veri.devam && (
             <button type="button" class="dugme dugme-ikincil" onClick={() => setCikanSayfa(cikanSayfa + 1)}>
@@ -418,6 +421,7 @@ function IcerideSatir({
   esik,
   adlar,
   fisIste,
+  doldu,
   git,
 }: {
   s: EkranOzellik['s']
@@ -425,6 +429,7 @@ function IcerideSatir({
   esik: number | null
   adlar: Map<string, string>
   fisIste: boolean
+  doldu: boolean
   git: EkranOzellik['git']
 }) {
   const mr = misafirRozeti(b.misafir_kurus)
@@ -462,11 +467,21 @@ function IcerideSatir({
           {uzunKalan(b, esik) && <span class="kucuk-cip ton-uyari">Uzun kalış</span>}
           {anlasmaBittiUyarisi(b, Date.now()) && <span class="kucuk-cip ton-uyari">Anlaşma bitti</span>}
           {b.iptal_talebi && <span class="kucuk-cip ton-uyari">İptal bekliyor</span>}
-          {b.abonman_id && <span class="kucuk-cip ton-basari">Abonman</span>}
+          {b.abonman_id && <AbonmanCipi doldu={doldu} />}
           {mr && <span class={`kucuk-cip ton-${mr.ton}`}>{mr.ad}</span>}
         </span>
       </span>
     </button>
+  )
+}
+
+/** 139 (owner 30.12): amber with a warning icon once it has lapsed. */
+function AbonmanCipi({ doldu }: { doldu: boolean }) {
+  return (
+    <span class={doldu ? 'kucuk-cip ton-uyari cip-simge' : 'kucuk-cip ton-basari'}>
+      {doldu && <SimgeUyari boyut={13} />}
+      {doldu ? DOLDU_ETIKET : 'Abonman'}
+    </span>
   )
 }
 
@@ -478,12 +493,14 @@ function CikanSatir({
   b,
   vardiyam,
   adlar,
+  doldu,
   git,
 }: {
   s: EkranOzellik['s']
   b: CikanBilet
   vardiyam: string | null
   adlar: Map<string, string>
+  doldu: boolean
   git: EkranOzellik['git']
 }) {
   const borc = b.ucret_kurus - b.indirim_kurus
@@ -516,7 +533,7 @@ function CikanSatir({
               {toplanacak ? 'Ödeme topla' : ODEME_DURUM_ETIKET[alindi ? 'ALINDI' : 'ALINMADI']}
             </span>
           )}
-          {b.abonman_id && <span class="kucuk-cip ton-basari">Abonman</span>}
+          {b.abonman_id && <AbonmanCipi doldu={doldu} />}
           {mr && <span class={`kucuk-cip ton-${mr.ton}`}>{mr.ad}</span>}
           {alindi && b.odeme_yontemi && <span class={`kucuk-cip odeme-${b.odeme_yontemi}`}>{ODEME_ETIKET[b.odeme_yontemi]}</span>}
         </span>

@@ -10,7 +10,6 @@ import { Pin } from './ekranlar/Pin'
 import { Gise } from './ekranlar/Gise'
 import { Giris } from './ekranlar/Giris'
 import { Okut } from './ekranlar/Okut'
-import { FisOkut } from './ekranlar/FisOkut'
 import { Fis } from './ekranlar/Fis'
 import { Bilet } from './ekranlar/Bilet'
 import { Kayip } from './ekranlar/Kayip'
@@ -38,6 +37,9 @@ const depo = depoAl()
 // Owner 18.12: Rapor (with the Kasa sayımı sheet) and Sayımı düzelt load when
 // opened, about once a day; the room goes to the speed work in the start files.
 const RaporTembel = tembelEkran<Parameters<typeof RaporT>[0]>('Rapor', () => import('./ekranlar/Rapor').then((m) => m.Rapor))
+// 31.12: Fiş okut too (its QR reader already did); the room goes to Çözülmemiş
+// kayıtlar's tabs (141).
+const FisOkutTembel = tembelEkran<EkranOzellik>('Fiş okut', () => import('./ekranlar/FisOkut').then((m) => m.FisOkut))
 const SayimDuzeltTembel = tembelEkran<Parameters<typeof SayimDuzeltT>[0]>('Sayımı düzelt', () =>
   import('./ekranlar/Rapor').then((m) => m.SayimDuzelt),
 )
@@ -178,7 +180,7 @@ function Ekranlar({ yol, o }: { yol: Yol; o: EkranOzellik }) {
     case 'okut':
       return <Okut {...o} />
     case 'fisOkut':
-      return <FisOkut {...o} />
+      return <FisOkutTembel {...o} />
     case 'fis':
       return <Fis key={yol.biletId} {...o} biletId={yol.biletId} />
     case 'cfis':

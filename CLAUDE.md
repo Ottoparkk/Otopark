@@ -41,6 +41,9 @@ bridge is Python, in `tools/kamera-koprusu/`.
 - Personel read closed tickets only from their own open shift or with an
   exit in the last 3 Istanbul days (067, `biletler_select`); acting on a
   closed ticket (collect, free exit, "Araç çıkmadı") stays own shift only.
+- Çözülmemiş kayıtlar (141, owner 31.12): Personel see all three tabs,
+  Bekleyen / Çözülmüş / Kapatılan, with who closed a card and why, in both
+  apps; deleting a card stays the Yönetici's. PASS 94, 261.
 - New signups are `PENDING` with `rol = NULL` and see zero rows — keep that
   case tested.
 - Header add buttons (owner 17.12): "Ekle +", the word first
@@ -156,10 +159,16 @@ bridge is Python, in `tools/kamera-koprusu/`.
   trigger under `app.hareket_geri`, 121 — and Ödeme topla collects only
   the rest, 120) and an excess is refunded by counter-entry; the maker is
   notified (`HAREKET_GERI`). Removals (deal, elle fee, Otopark back on) are
-  not changes. A Yönetici sees a **Değişim** chip on Gişe cards
-  (`acik_bilet_ara.degisim`, `degisimVar`) and a box under the price on
-  Tahsilat and Bilet detay (`DegisimKutusu`); the terminal shows neither,
-  since it does not know the role. List cards have no İçeride chip.
+  not changes. A Yönetici sees what was changed by its own
+  name, never "Değişim" (140, owner 31.12): **Anlaşmalı**, **Peşin** (a Peşin
+  fiş is stored as a deal), **Sadece yıkama** (Otopark off), **Ücret değişti**
+  (by hand), **Ücretsiz çıkış** (only if there was a fee); two changes, two
+  badges. One rule, `rozetler` / `degisimler` in `src/lib/bilet.ts`, for Gişe
+  cards, Rapor's Çıkan araçlar and the box under the price on Tahsilat and
+  Bilet detay (`DegisimKutusu`); `acik_bilet_ara` returns the fields it needs
+  (PASS 260, `tests/degisim.check.mjs`), and its `degisim` column is no longer
+  read. The terminal shows neither badges nor box, since it does not know
+  the role. List cards have no İçeride chip.
 - Abonman approval (115, owner 03.12; only while 127's switch is on): a Personel's new abonman is
   `BEKLIYOR` (listed under Aktif as "Onay bekliyor", no benefit, no
   Tahsilat) until the Yönetici approves it in Finans › Onay › Abone
@@ -169,14 +178,20 @@ bridge is Python, in `tools/kamera-koprusu/`.
   never a Peşin, discounted or collected ticket). Gişe Çıkanlar opens on
   "3 gün" in both apps. Every typed plate uses `PlakaInput` (main app) or
   `PlakaNotu` (terminal): soft warning only.
-- Abonman tahsilatı's "Yeni dönem başlat" / "Dönemi uzat" is a switch with
-  the new dates under it (owner 27.12, both apps), on by default
-  (`tests/abonmanAnahtar.check.mjs`).
-- A lapsed abonman that pays runs to its next payment day (062, owner kept it
-  27.12). `otopark_ayarlari.abonman_tam_ay` (136, default off, Otopark ayarları
-  › Abonman, "Süresi dolana tam ay") gives it a month from the day it pays
-  and moves its payment day there; a running one never changes. Server
-  `abonman_tahsil`, client `yenilemeDonemi(a, bugun, tamAy)` (PASS 251).
+- Expired abonman (139, owner 30.12): never switched to "Doldu". Past its
+  end date it stays AKTIF, one per plate, and enters and leaves free (wash
+  still charged) until it pays or the Yönetici cancels it; the screens only
+  warn. Every payment is one month from the **old** end date, so two months
+  late takes two (`abonman_tahsil`, client `yenilemeDonemi`); 136's
+  `abonman_tam_ay` column stays but nothing reads it. DOLDU cannot be written
+  (trigger `abonman_doldu_yok`), and the list has only Aktif / İptal.
+  One rule for both apps, `src/features/abonman/doldu.ts`: one amber chip
+  with a warning icon, "Abonman doldu", instead of the green Abonman (the car
+  box and "Ücretsiz" stay green; Çıkanlar compares with the exit's own day),
+  an amber line on Bilet that opens the abonman, amber text on Tahsilat and
+  Giriş (PASS 80g, 251, 259, `tests/abonmanDoldu.check.mjs`).
+- Abonman tahsilatı's "Dönemi uzat" is a switch with the new dates under it
+  (owner 27.12, both apps), on by default (`tests/abonmanAnahtar.check.mjs`).
 - An abonman ticket pays only its car wash (`bilet_ucreti`, 078; 112 lost
   it, 116 put it back — PASS 102c, 208).
 - Tahsilat al (122, owner 05.12): on every open ticket except Abonman and
@@ -188,7 +203,7 @@ bridge is Python, in `tools/kamera-koprusu/`.
   alındı") + a peşin row waiting in Onay + `biletler.on_tahsil`; a Peşin
   already paid and points used are deducted, only the rest is collected
   and the price must be above them (`onTahsilOnceden`); the exit collects
-  nothing more. No fiş; not a Değişim; Hizmetler and Kaldır are hidden
+  nothing more. No fiş; no change badge; Hizmetler and Kaldır are hidden
   (`hizmetDegisir`, `elleUcret`); changes after exit go through Çıkışı
   düzelt. Rejecting it in Onay puts back the fee the ticket had before
   (audit `once_elle`) (PASS 218–223).
@@ -424,8 +439,8 @@ bridge is Python, in `tools/kamera-koprusu/`.
   start files in `index.html` count (≤ 100 KB gzip); each lazy chunk
   ≤ 20 KB and all lazy chunks together ≤ 35 KB. New heavy code goes behind
   `import()` (the QR reader, the QR drawer), never into the start files.
-  Speed layer (owner 18.12, "speed is the main goal"): Rapor, Sayımı düzelt
-  and the Kasa sayımı sheet load on open (`tembel.tsx`); `useYukle` takes a
+  Speed layer (owner 18.12, "speed is the main goal"): Rapor, Fiş okut
+  (31.12), Sayımı düzelt and the Kasa sayımı sheet load on open (`tembel.tsx`); `useYukle` takes a
   memory key (`onbellek.ts`: lists and summaries draw their last answer at
   once and refresh behind it, forgotten when the signed-in person changes;
   never a fee to collect); Bilet asks everything in one round trip
@@ -446,6 +461,12 @@ bridge is Python, in `tools/kamera-koprusu/`.
   bar is white like the tabs, not page grey (`AltBar uclu`, `FloatingBar
   yuzey`), and the terminal's spacer follows its height so İptal İste is never
   under it (`tests/tahsilatCubugu.check.mjs`).
+- Tahsilat's Giriş fişi yazdır (owner 31.12, "C, white", both apps): the
+  tear-off end of the price panel, white, a dashed line and two notches
+  between them, the last print ("23:33 · 2 kez") at the right, no line under
+  it (`FisKoparma`; terminal `.fis-koparma`; one rule for the print text,
+  `src/features/fis/sonBasim.ts`, `tests/fisKoparma.check.mjs`). It shows
+  only where the old button did: never after Tahsilat al, nor on a card's exit.
 - Bildirimler (owner 15.12, design "A, three tabs"): no Doluluk chip in
   Gişe's header. A bell with the unread count sits top right on the main
   screens only, the bottom tabs (owner 17.12, `src/app/anaEkranlar.ts`,

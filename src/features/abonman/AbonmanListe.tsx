@@ -48,7 +48,6 @@ function bugununGunu(): number {
 // Owner, 27.11: no "Tümü"; İptal gets its own tab.
 const SEKMELER: { value: AbonmanDurum; label: string }[] = [
   { value: 'AKTIF', label: 'Aktif' },
-  { value: 'DOLDU', label: 'Doldu' },
   { value: 'IPTAL', label: 'İptal' },
 ]
 
@@ -66,7 +65,7 @@ export default function AbonmanListe() {
   const yonetici = isYonetici(profile)
   const onayAcik = useOnayAcik() // 127
   // Remembered (owner, 27.11). An old "TUMU" falls back to Aktif.
-  const [filtre, setFiltre] = useEkranDurumu<AbonmanDurum>('abonman.filtre', 'AKTIF', ['AKTIF', 'DOLDU', 'IPTAL'])
+  const [filtre, setFiltre] = useEkranDurumu<AbonmanDurum>('abonman.filtre', 'AKTIF', ['AKTIF', 'IPTAL'])
   const [sorgu, setSorgu] = useEkranDurumu('abonman.q', '')
   const [siralama, setSiralama] = useEkranDurumu<AbonmanSiralama>('abonman.siralama', 'VARSAYILAN', SIRALAMALAR)
   const { data: liste = [], isPending, error, refetch } = useAbonmanlar(filtre)
@@ -187,7 +186,7 @@ export default function AbonmanListe() {
           bos={
             <EmptyState
               icon={<IconAbonman size={44} />}
-              title={filtre === 'AKTIF' ? 'Abonman yok' : filtre === 'DOLDU' ? 'Dolan abonman yok' : 'İptal edilen abonman yok'}
+              title={filtre === 'AKTIF' ? 'Abonman yok' : 'İptal edilen abonman yok'}
               hint={filtre === 'AKTIF' ? 'Aylık müşterileri buradan ekleyin; girişte tanınırlar.' : undefined}
             />
           }

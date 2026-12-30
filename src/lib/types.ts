@@ -353,8 +353,6 @@ export interface OtoparkAyarlari {
   /** 135 (owner 27.12): 'HH:MM:SS', from when Personel may count the till (to
    *  23:59). Undefined until 135 has run: read as 20:30. */
   sayim_baslangic?: string
-  /** 136: a lapsed abonman renews for a whole month from the day it is paid. */
-  abonman_tam_ay?: boolean
   /** 138: Haiku reads the cards the bridge could not. DENEME only records. */
   kamera_ikinci_okuma?: 'KAPALI' | 'DENEME' | 'ACIK'
   guncelleyen: string | null
@@ -822,9 +820,13 @@ export interface AcikBilet {
   /** 077 — the single-gate bridge last saw this car moving inside the yard.
    *  Optional: absent until 077 has run. */
   iceride_goruldu_at?: string | null
-  /** 119 — the fee was changed (Otopark ücreti off, anlaşma, elle ücret):
-   *  the Yönetici's "Değişim" chip. Optional: absent until 119 has run. */
-  degisim?: boolean
+  /** 140 — what was changed on the ticket, read by `rozetler` for the
+   *  Yönetici's badges. Optional: absent until 140 has run. */
+  anlasma_kurus?: number | null
+  giris_modu?: GirisModu | null
+  otopark_kapali_at?: string | null
+  ucret_elle_kurus?: number | null
+  ucret_elle_sebep?: string | null
   /** 122 — "Tahsilat al": the final fee was paid upfront (the "Tahsilat
    *  alındı" chip). Optional: absent until 122 has run. */
   on_tahsil?: boolean

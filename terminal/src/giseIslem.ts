@@ -13,6 +13,7 @@ import type { fisTahminSecenekleri, parcala, onTahsilSecenekleri } from '../../s
 import type { kademeAraliklari } from '../../src/features/finans/kademe'
 import type { sureMetni } from '../../src/features/fis/fisIcerik'
 import type { onTahsilOnceden } from '../../src/lib/bilet'
+import type { dolanHaritasi, DolanHaritasi } from '../../src/features/abonman/doldu'
 
 export interface PlakaAraclari {
   normalizePlaka: typeof normalizePlaka
@@ -208,14 +209,9 @@ export async function sayimBaslangici(s: Sunucu): Promise<string | null> {
   }
 }
 
-/** 136 (owner 27.12): a lapsed abonman renews for a month from the day it pays. */
-export async function abonmanTamAy(s: Sunucu): Promise<boolean> {
-  try {
-    const r = await s.sec<{ abonman_tam_ay?: boolean }>('otopark_ayarlari', 'select=abonman_tam_ay&limit=1')
-    return !!(r[0] && r[0].abonman_tam_ay === true)
-  } catch (e) {
-    return false
-  }
+/** 139: the abonmans past their end date, for the "Abonman doldu" badges. */
+export function dolanAbonmanlar(s: Sunucu, bugun: string, harita: typeof dolanHaritasi): Promise<DolanHaritasi> {
+  return s.sec<{ id: string; bitis: string }>('abonmanlar', `select=id,bitis&durum=eq.AKTIF&bitis=lt.${bugun}`).then(harita)
 }
 
 /** `elle`: Değiştir's fee, applied at exit with its reason (as the main app). */
@@ -468,16 +464,4 @@ export function kayipBilet(s: Sunucu, plaka: string, yontem: OdemeYontemi, islem
 
 export async function acikIstisnaSayisi(s: Sunucu): Promise<number> {
   return (await s.sec<{ id: string }>('istisnalar', 'select=id&cozuldu_at=is.null&limit=200')).length
-}
-
-/** "Çıkış fişi: 14:05 · 2 kez" from a ticket's prints; null when none of that type. */
-export function fisSatiri(
-  basimlar: { tur: 'GIRIS' | 'CIKIS'; created_at: string }[],
-  tur: 'GIRIS' | 'CIKIS',
-  saat: (iso: string) => string,
-): string | null {
-  const bu = basimlar.filter((b) => b.tur === tur)
-  const son = bu[bu.length - 1]
-  if (!son) return null
-  return `${tur === 'GIRIS' ? 'Giriş fişi' : 'Çıkış fişi'}: ${saat(son.created_at)} · ${bu.length} kez`
 }

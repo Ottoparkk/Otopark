@@ -1,27 +1,49 @@
 import { useState } from 'preact/hooks'
 import { formatPlaka, normalizePlaka, plakaGecerli } from '../../../src/lib/plaka'
-import { formatGoreceli } from '../../../src/lib/dates'
+import { formatGoreceli, formatTam } from '../../../src/lib/dates'
+import { adCoz } from '../../../src/lib/kimYapti'
 import { kartGirissizCikis } from '../../../src/features/gise/degistir'
-import { aciklama, baslangicPlakasi, eylemler, kapatSebebi, kartYonEtiketi, kisaDurum, tahminNotu } from '../../../src/features/istisna/kart'
+import {
+  aciklama,
+  baslangicPlakasi,
+  eylemler,
+  kapatSebebi,
+  kartYonEtiketi,
+  kimSatirlari,
+  kisaDurum,
+  sekme as sekmesi,
+  SEKME_BOS,
+  SEKMELER,
+  tahminNotu,
+  type Sekme,
+} from '../../../src/features/istisna/kart'
 import type { Istisna } from '../../../src/lib/types'
 import { Alan, Bilgi, Dugme, Ekran, Foto, Geri, Hata, Iskelet, Kart, Onay, PlakaNotu, useTekSefer, useYukle } from '../parcalar'
-import { bekleyenIstisnalar, istisnaBiletAc, istisnaGirissizBiletAc, istisnaKapat, kartCikisOnizle } from '../istisnaIslem'
+import { adlar as adlarAl } from '../giseIslem'
+import { istisnalar, istisnaBiletAc, istisnaGirissizBiletAc, istisnaKapat, kartCikisOnizle } from '../istisnaIslem'
 import { kartCikisBiletYok, kartCikisSonucu, type KartCikisi } from '../../../src/features/istisna/cikisSaati'
 import { Bilet } from './Bilet'
 import type { EkranOzellik } from '../main'
 
 const PLAKA = { normalizePlaka, plakaGecerli }
 
+// Remembered while the app is open, like the main app's useEkranDurumu.
+let sonSekme: Sekme = 'BEKLEYEN'
+
 /**
- * Çözülmemiş kayıtlar, waiting ones (owner: "very important"): the camera
- * events it could not match, with their photo and the same actions as the
- * main app — Giriş aç, Giriş aç with a typed time, Çıkış (the plate looked up
+ * Çözülmemiş kayıtlar (owner: "very important"), the main app's three tabs
+ * (141): the camera events it could not match, with their photo and, while
+ * waiting, the same actions as the main app — Giriş aç, Giriş aç with a typed time, Çıkış (the plate looked up
  * at once, a sheet with the exit at the card's time — 100), the ticket,
  * Kapat. Delete stays the Yönetici's.
  */
 export function Istisnalar(o: EkranOzellik) {
   const { s, git } = o
-  const y = useYukle(() => bekleyenIstisnalar(s), [], 15000, 'istisnalar')
+  const [sekme, setSekme] = useState<Sekme>(sonSekme)
+  // The answer carries its tab: the old tab's cards never show under the new one.
+  const y = useYukle(() => istisnalar(s, sekme).then((liste) => ({ sekme, liste })), [sekme], 15000, 'istisnalar:' + sekme)
+  const ad = useYukle(() => adlarAl(s), [], 300000, 'gise:adlar').veri || new Map<string, string>()
+  const liste = y.veri && y.veri.sekme === sekme ? y.veri.liste : null
   const [basari, setBasari] = useState<{
     plaka: string
     biletId: string
@@ -31,6 +53,21 @@ export function Istisnalar(o: EkranOzellik) {
   return (
     <Ekran baslik="Çözülmemiş kayıtlar" ust={<Geri metin="Gişe" onBas={() => git({ ekran: 'gise' })} />}>
       <p class="bilgi">Kameranın bilet açamadığı araçlar</p>
+      <div class="cipler">
+        {SEKMELER.map((x) => (
+          <button
+            key={x.deger}
+            type="button"
+            class={sekme === x.deger ? 'cip secili' : 'cip'}
+            onClick={() => {
+              sonSekme = x.deger
+              setSekme(x.deger)
+            }}
+          >
+            {x.etiket}
+          </button>
+        ))}
+      </div>
       {basari && (
         <Kart ton="basari">
           <p>
@@ -40,13 +77,14 @@ export function Istisnalar(o: EkranOzellik) {
         </Kart>
       )}
       <Hata metin={y.hata} />
-      {!y.veri && !y.hata && <Iskelet adet={2} sayfa />}
-      {y.veri && y.veri.length === 0 && <Bilgi metin="Bekleyen kayıt yok." />}
-      {y.veri &&
-        y.veri.map((i) => (
+      {!liste && !y.hata && <Iskelet adet={2} sayfa />}
+      {liste && liste.length === 0 && <Bilgi metin={SEKME_BOS[sekme].title + '.'} />}
+      {liste &&
+        liste.map((i) => (
           <IstisnaKarti
             key={i.id}
             i={i}
+            kimAdi={adCoz(i.cozuldu_by, ad)}
             s={s}
             git={git}
             bitti={(r) => {
@@ -77,12 +115,15 @@ type Mod = null | 'kapat'
 
 function IstisnaKarti({
   i,
+  kimAdi,
   s,
   git,
   bitti,
   cikisAc,
 }: {
   i: Istisna
+  /** Who resolved it (adCoz). */
+  kimAdi: string | null
   s: EkranOzellik['s']
   git: EkranOzellik['git']
   bitti: (r: { plaka: string; biletId: string } | null) => void
@@ -102,6 +143,8 @@ function IstisnaKarti({
   const [hata, setHata] = useState<string | null>(null)
   const [mesgul, calistir] = useTekSefer()
   const not = tahminNotu(i)
+  const durum = sekmesi(i)
+  const bekliyor = durum === 'BEKLEYEN'
 
   function ac(m: Mod) {
     setMod(m)
@@ -185,19 +228,27 @@ function IstisnaKarti({
         {[kartYonEtiketi(i.yon), formatGoreceli(i.kaynak_zaman || i.created_at)].filter(Boolean).join(' · ')}
       </p>
       <Foto s={s} yol={i.foto_path} yakin={i.yakin_path} etiket={kartYonEtiketi(i.yon) || 'Kamera'} />
-      <p class="durum-satiri">
+      <p class={bekliyor ? 'durum-satiri' : durum === 'COZULMUS' ? 'durum-satiri cozuldu' : 'durum-satiri kapandi'}>
         <span class="durum-nokta" />
         <span class="esnek">{kisaDurum(i)}</span>
       </p>
-      <p class="kucuk">
-        {not ? `${not} ` : ''}
-        {aciklama(i)}
-      </p>
+      {bekliyor && (
+        <p class="kucuk">
+          {not ? `${not} ` : ''}
+          {aciklama(i)}
+        </p>
+      )}
+      {kimSatirlari(i, kimAdi).map((k) => (
+        <p key={k.etiket} class="kucuk kim-satiri">
+          {k.etiket}: <b>{k.ad}</b>
+          {k.zaman ? ` · ${formatTam(k.zaman)}` : ''}
+        </p>
+      ))}
 
       {mod === 'kapat' ? (
         <div class="panel">
           <p class="panel-baslik">Kaydı kapat</p>
-          <p class="kucuk">Kayıt silinmez. Yönetici onu sebebiyle Kapatılan sekmesinde görür.</p>
+          <p class="kucuk">Kayıt silinmez, sebebiyle Kapatılan sekmesine geçer.</p>
           {/* 103 (owner 01.12): everyone writes a reason, as in the main app. */}
           <Alan
             etiket="Sebep"
@@ -247,11 +298,11 @@ function IstisnaKarti({
               />
               <PlakaNotu plaka={plaka} />
             </>
-          ) : (
+          ) : bekliyor || i.plaka ? (
             <p class="buyuk-plaka" style={{ textAlign: 'center' }}>
               {i.plaka ? formatPlaka(i.plaka) : '—'}
             </p>
-          )}
+          ) : null}
           {e.girisSaati && (
             <>
               {/* Araç Girişi's field, as in the main app: no min/max. */}
